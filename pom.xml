@@ -1274,6 +1274,20 @@
                             <failOnWarnings>false</failOnWarnings>
                             <quiet>true</quiet>
                             <source>${compile.version}</source>
+                            <!-- codegen 家族直接 import JDK 内部包（com.sun.tools.javac.*），
+                                 javadoc 默认解析不到 ⇒ 只产出只有 MANIFEST 的空壳 jar。
+                                 Central 要求每个组件都有 javadoc jar，空壳有整批 FAILED 的风险，
+                                 所以把这 4 个包显式 export 给 javadoc 的编译前端。 -->
+                            <additionalOptions>
+                                <additionalOption>--add-exports</additionalOption>
+                                <additionalOption>jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</additionalOption>
+                                <additionalOption>--add-exports</additionalOption>
+                                <additionalOption>jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED</additionalOption>
+                                <additionalOption>--add-exports</additionalOption>
+                                <additionalOption>jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED</additionalOption>
+                                <additionalOption>--add-exports</additionalOption>
+                                <additionalOption>jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED</additionalOption>
+                            </additionalOptions>
                         </configuration>
                         <executions>
                             <execution>
