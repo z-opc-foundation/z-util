@@ -164,6 +164,8 @@ public final class Jwt {
         private long leewaySeconds = 0;
         private boolean requireExp = false;
         private boolean requireHeaderAlg = true;
+        private java.util.function.LongSupplier nowSeconds =
+                () -> System.currentTimeMillis() / 1000L;
 
         public Parser algorithm(SigningAlgorithm algorithm) {
             this.algorithm = algorithm;
@@ -199,6 +201,16 @@ public final class Jwt {
             return this;
         }
 
+        /**
+         * 时钟（秒）。默认系统时钟；注入后 exp/nbf/leeway 的边界可以确定性测试
+         * （消费方如 z-gw 的网关过滤器就是靠固定时钟测容差边界的）。
+         */
+        public Parser clock(java.util.function.LongSupplier nowSeconds) {
+            this.nowSeconds = nowSeconds == null
+                    ? () -> System.currentTimeMillis() / 1000L : nowSeconds;
+            return this;
+        }
+
         public Claims parse(String token) {
             String[] parts = token.split("\\.");
             if (parts.length != 3) throw new JwtException("malformed JWT, expected 3 parts, got " + parts.length);
@@ -222,7 +234,7 @@ public final class Jwt {
                 }
                 // 3) 解析 claims
                 Map<String, Object> data = fromJson(Base64Url.decode(parts[1]));
-                long now = System.currentTimeMillis() / 1000;
+                long now = nowSeconds.getAsLong();
                 Long exp = toLong(data.get("exp"));
                 if (exp != null && now - leewaySeconds > exp) {
                     throw new JwtException("token expired at " + exp);

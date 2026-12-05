@@ -60,4 +60,53 @@ public class JwtAlgStrictTest {
         String token = Jwt.builder().algorithm(Jwt.HS256).secret("k").claims(new Claims().sub("x")).build();
         assertEquals("x", Jwt.parser().algorithm(Jwt.HS256).secret("k").parse(token).sub());
     }
+
+    // ---------------- 时钟注入：exp/nbf/leeway 边界确定性 ----------------
+
+    private static String tokenWithExpOrNbf(String secret, Long exp, Long nbf) throws Exception {
+        Claims claims = new Claims().sub("x");
+        if (exp != null) {
+            claims.exp(exp);
+        }
+        if (nbf != null) {
+            claims.nbf(nbf);
+        }
+        return Jwt.builder().algorithm(Jwt.HS256).secret(secret).claims(claims).build();
+    }
+
+    @Test
+    public void leewayBoundaryWithInjectedClock() throws Exception {
+        final long now = 1_700_000_000L;
+        final long leeway = 60L;
+        java.util.function.LongSupplier clock = () -> now;
+
+        // exp：now-exp == leeway 放行；== leeway+1 拒绝
+        assertEquals("x", Jwt.parser().algorithm(Jwt.HS256).secret("k").leeway(leeway).clock(clock)
+                .parse(tokenWithExpOrNbf("k", now - leeway, null)).sub());
+        try {
+            Jwt.parser().algorithm(Jwt.HS256).secret("k").leeway(leeway).clock(clock)
+                    .parse(tokenWithExpOrNbf("k", now - leeway - 1, null));
+            fail("超出容差 1 秒必须拒");
+        } catch (JwtException expected) {
+            // 期望
+        }
+
+        // nbf：nbf-now == leeway 放行；== leeway+1 拒绝
+        assertEquals("x", Jwt.parser().algorithm(Jwt.HS256).secret("k").leeway(leeway).clock(clock)
+                .parse(tokenWithExpOrNbf("k", null, now + leeway)).sub());
+        try {
+            Jwt.parser().algorithm(Jwt.HS256).secret("k").leeway(leeway).clock(clock)
+                    .parse(tokenWithExpOrNbf("k", null, now + leeway + 1));
+            fail("未生效时间超出容差 1 秒必须拒");
+        } catch (JwtException expected) {
+            // 期望
+        }
+    }
+
+    @Test
+    public void defaultClockStillWorks() throws Exception {
+        long now = System.currentTimeMillis() / 1000L;
+        assertEquals("x", Jwt.parser().algorithm(Jwt.HS256).secret("k")
+                .parse(tokenWithExpOrNbf("k", now + 3600, null)).sub());
+    }
 }
