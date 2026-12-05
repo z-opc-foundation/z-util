@@ -19,10 +19,20 @@ public abstract class PiiRule {
 
     private final Pattern pattern;
     private final String tag;
+    private final int valueGroup;
 
     protected PiiRule(String regex, String tag) {
+        this(regex, tag, 0);
+    }
+
+    /**
+     * @param valueGroup 取值所在的捕获组（0 = 整段匹配）。
+     *                   形如 {@code password=xxx} 的规则要把「值」而不是「键=值」报出来，就传值所在的组号。
+     */
+    protected PiiRule(String regex, String tag, int valueGroup) {
         this.pattern = Pattern.compile(regex);
         this.tag = tag;
+        this.valueGroup = valueGroup;
     }
 
     public abstract SensitiveType type();
@@ -37,9 +47,10 @@ public abstract class PiiRule {
         }
         Matcher matcher = pattern.matcher(text);
         while (matcher.find()) {
-            String candidate = matcher.group();
-            if (accept(candidate)) {
-                matches.add(new SensitiveMatch(type(), candidate, matcher.start(), matcher.end(), tag));
+            String candidate = matcher.group(valueGroup);
+            if (candidate != null && accept(candidate)) {
+                matches.add(new SensitiveMatch(type(), candidate,
+                        matcher.start(valueGroup), matcher.end(valueGroup), tag));
             }
         }
         return matches;
