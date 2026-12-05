@@ -187,7 +187,7 @@ POI/PDFBox 路线的 `z-util-office` 已从仓库删除（模块目录、根 pom
 ```
 z-util/
 ├── pom.xml                # 根聚合 POM：无 parent，<revision> 统一版本，DM 自供全部第三方+自家构件版本
-├── z-util-core/           # 基础库（41 个包：lang/io/jwt/encrypt/ratelimit/resilience/meta/...）
+├── z-util-core/           # 基础库（43 个包：lang/io/jwt/encrypt/ratelimit/resilience/meta/...）
 ├── z-util-{aop,ioc,proxy,cache,validation,bc}/          # 容器、切面、代理、缓存、校验、字节码+源码工具
 ├── z-util-parser/         # 聚合 POM → 8 个格式子模块
 ├── z-util-expr/           # 聚合 POM → 6 个表达式子模块（含 -sql / -obj）
@@ -387,6 +387,9 @@ bash _doc/003_script/install-settings.sh               # 把 server id=central �
   第三方版本交给父链，别在模块里写字面版本。
 - 收编优先于新写：全站的重复实现（ID、分页、JWT、限流…）都往这里收，收一份就删一份调用方的旧码。
 - 提交前跑 `mvn clean install`（JDK 17），PR 只需描述动机与影响面。
+- 一键提交推送（含敏感文件闸）：`bash _doc/003_script/push.sh`（脚本已按规范收进 `_doc/003_script/`，根目录不再放散落 `.sh`）。
+- 发布后对账三件套（收编自 z-boot）：`python3 _doc/003_script/repo1_census.py`（逐坐标点 repo1 四件套）、`python3 _doc/003_script/published_graph_audit.py --only z-util`（发布 pom 的内部依赖边）、`python3 _doc/003_script/central_deployment_status.py`（Central 整批终态，需 `.env` 里的 `CENTRAL_USERNAME`/`CENTRAL_TOKEN`）。
+- 文档收口守门：`python3 _doc/003_script/doc_audit.py z-util` 与 `python3 _doc/003_script/depth_check.py z-util`（CI 的 doc-gate 跑的就是这两条）。
 - 文档只放 `_doc/`，根目录只留 `README.md`（见 `002_项目文档收口规范`）。
 
 ---

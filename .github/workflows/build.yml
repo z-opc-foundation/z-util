@@ -62,6 +62,14 @@ jobs:
         shell: bash
         run: python3 _doc/003_script/check_ignored_bugs.py
 
+      # 反向钉：守卫自己必须被测过 —— 喂坏输入必须红、喂好输入必须绿。
+      # 只跑守卫本身等于「永远绿」，一道没测过的闸门可能一直放行。
+      - name: Guard self-tests (反向钉)
+        shell: bash
+        run: |
+          python3 _doc/003_script/test_check_duplicate_classes.py
+          python3 _doc/003_script/test_check_ignored_bugs.py
+
       - name: Install Xvfb
         # z-util-visualization 的 ChartFrame extends JFrame，构造任何图表都会
         # 创建窗口 —— headless 下必抛 HeadlessException（实测 36 个用例里 20 个 error，

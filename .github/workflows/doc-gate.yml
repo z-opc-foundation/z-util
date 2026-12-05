@@ -1,0 +1,36 @@
+# 文档收口守门（doc gate）：按 lead《002_项目文档收口规范》查本仓。
+#
+# 尺子 vendored 在本仓 _doc/003_script/{doc_audit,depth_check}.py（从 z-boot 复制，更新走 PR 同步）。
+# 规范正文：z-opc-foundation-lead/008_组织规范/002_项目文档收口规范.md
+#
+# ⚠ 尺子默认扫整个组织目录（ORG = 仓根的父目录）。单仓 CI 里仓库被检出到
+#   $GITHUB_WORKSPACE 且没有兄弟仓 ⇒ 必须显式传仓目录名。这里 checkout 时把仓放到
+#   <ws>/z-util，再传 `z-util`，尺子即只扫本仓。
+name: doc-gate
+
+on:
+  push:
+    branches: [main]
+    paths: ['**/*.md', '**/*.py', '**/*.sh', '**/*.sql', 'README.md', '.gitignore', '_doc/**', 'pom.xml']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: doc audit + depth check (lead 002 规范)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: z-util
+
+      - name: Run doc_audit (single repo)
+        run: python3 z-util/_doc/003_script/doc_audit.py z-util
+
+      - name: Run depth_check (single repo)
+        run: python3 z-util/_doc/003_script/depth_check.py z-util

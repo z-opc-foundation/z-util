@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: ./push.sh [commit-message]  — stage changes, commit, push current branch
+# usage: bash _doc/003_script/push.sh [commit-message]  — stage changes, commit, push current branch
 #
 # 2026-11-08 补丁：git add -A 前先过「敏感文件闸」。
 #   背景：2026-11-07 曾因 add -A 把其它未跟踪文件（当时是 push.sh 自身）一起带进 git，
@@ -8,7 +8,8 @@
 #     · 已跟踪文件的修改照常提交（不受影响）。
 set -euo pipefail
 
-cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# 脚本住在 _doc/003_script/ ⇒ 上溯两级才是仓根（规范 R6）
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 repo="$(basename "$PWD")"
 msg="${1:-chore($repo): sync $(date '+%Y-%m-%d %H:%M')}"
 
