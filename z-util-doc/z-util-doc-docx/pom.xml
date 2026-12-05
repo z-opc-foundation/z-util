@@ -9,7 +9,7 @@
     </parent>
 
     <name>z-util :: doc :: docx</name>
-    <description></description>
+    <description>Word 2007+（OOXML docx）读取器：零第三方依赖（JDK Zip + DOM），按 document.xml 解析段落、表格与样式，支持列表与页眉页脚文本。</description>
     <artifactId>z-util-doc-docx</artifactId>
 
     <dependencies>

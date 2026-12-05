@@ -9,7 +9,7 @@
     </parent>
 
     <name>z-util :: doc :: pdf</name>
-    <description></description>
+    <description>PDF 读取器：零第三方依赖，自研对象流 / xref / 流过滤器（Flate/LZW 等）+ ToUnicode CMap 解析，文本按块提取，支持内嵌图片导出。</description>
     <artifactId>z-util-doc-pdf</artifactId>
 
     <dependencies>

@@ -9,7 +9,7 @@
     </parent>
 
     <name>z-util :: doc :: epub</name>
-    <description></description>
+    <description>EPUB 读取器：零第三方依赖（JDK Zip + DOM），container.xml 定位 OPF，按 spine 顺序抽取 XHTML 文本。</description>
     <artifactId>z-util-doc-epub</artifactId>
 
     <dependencies>
