@@ -14,10 +14,7 @@ final class HmacSha256 implements SigningAlgorithm {
     private static final String ALG = "HmacSHA256";
 
     private static boolean constantTimeEquals(byte[] a, byte[] b) {
-        if (a.length != b.length) return false;
-        int diff = 0;
-        for (int i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-        return diff == 0;
+        return com.zifang.util.core.encrypt.ConstantTime.equals(a, b);
     }
 
     @Override

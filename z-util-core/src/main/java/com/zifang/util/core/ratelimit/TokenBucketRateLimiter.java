@@ -1,6 +1,7 @@
 package com.zifang.util.core.ratelimit;
 
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 /**
  * 自研令牌桶限流器（对标 Guava RateLimiter / Bucket4j 经典算法）。
@@ -22,14 +23,25 @@ public class TokenBucketRateLimiter implements RateLimiter {
     /**
      * 全局时钟（无锁），用于跨线程同步。
      */
-    private final AtomicLong nowNanos = new AtomicLong(System.nanoTime());
+    private final LongSupplier nanoClock;
+    private final AtomicLong nowNanos;
 
     public TokenBucketRateLimiter(long permitsPerSecond, long burstCapacity) {
+        this(permitsPerSecond, burstCapacity, System::nanoTime);
+    }
+
+    /**
+     * @param nanoClock 纳秒时钟（默认 {@code System::nanoTime}）；注入后测试可确定性推进时间
+     */
+    public TokenBucketRateLimiter(long permitsPerSecond, long burstCapacity, LongSupplier nanoClock) {
         if (permitsPerSecond <= 0) throw new IllegalArgumentException("permitsPerSecond must be > 0");
         if (burstCapacity <= 0) throw new IllegalArgumentException("burstCapacity must be > 0");
+        if (nanoClock == null) throw new IllegalArgumentException("nanoClock must not be null");
         this.permitsPerSecond = permitsPerSecond;
         this.capacity = burstCapacity;
         this.intervalNanos = 1_000_000_000L / permitsPerSecond;
+        this.nanoClock = nanoClock;
+        this.nowNanos = new AtomicLong(nanoClock.getAsLong());
     }
 
     @Override
@@ -65,7 +77,7 @@ public class TokenBucketRateLimiter implements RateLimiter {
     private long updateNow() {
         // 始终单调递增
         long prev = nowNanos.get();
-        long now = Math.max(System.nanoTime(), prev);
+        long now = Math.max(nanoClock.getAsLong(), prev);
         nowNanos.set(now);
         return now;
     }

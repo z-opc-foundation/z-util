@@ -163,6 +163,7 @@ public final class Jwt {
         private String secret;
         private long leewaySeconds = 0;
         private boolean requireExp = false;
+        private boolean requireHeaderAlg = true;
 
         public Parser algorithm(SigningAlgorithm algorithm) {
             this.algorithm = algorithm;
@@ -187,6 +188,17 @@ public final class Jwt {
             return this;
         }
 
+        /**
+         * 允许 token 头部缺 {@code alg}。
+         * <p>
+         * 默认**缺 alg 即拒**：签名已按 parser 指定的算法验过，但头部不写 alg 会让「alg 混淆」
+         * 这条防线失去锚点（下游若按头部 alg 选算法就可能降级）。仅在兼容历史件时显式打开。
+         */
+        public Parser allowMissingHeaderAlgorithm() {
+            this.requireHeaderAlg = false;
+            return this;
+        }
+
         public Claims parse(String token) {
             String[] parts = token.split("\\.");
             if (parts.length != 3) throw new JwtException("malformed JWT, expected 3 parts, got " + parts.length);
@@ -201,7 +213,11 @@ public final class Jwt {
                 // 2) 解析 header（验证 alg 匹配）
                 Map<String, Object> header = fromJson(Base64Url.decode(parts[0]));
                 String alg = (String) header.get("alg");
-                if (alg != null && !alg.equalsIgnoreCase(algorithm.name())) {
+                if (alg == null) {
+                    if (requireHeaderAlg) {
+                        throw new JwtException("alg header missing (parser=" + algorithm.name() + ")");
+                    }
+                } else if (!alg.equalsIgnoreCase(algorithm.name())) {
                     throw new JwtException("alg mismatch: token=" + alg + " parser=" + algorithm.name());
                 }
                 // 3) 解析 claims

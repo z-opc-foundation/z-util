@@ -3,6 +3,7 @@ package com.zifang.util.core.ratelimit;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * 自研滑动窗口限流器（对标 Bucket4j 的"sliding window" / Resilience4j 的 {@code TimeLimiter} 计数变体）。
@@ -20,13 +21,23 @@ public class SlidingWindowRateLimiter implements RateLimiter {
     private final int maxPermits;
     private final Deque<Long> timestamps = new ArrayDeque<>();
     private final int hardCap;
+    private final LongSupplier nanoClock;
 
     public SlidingWindowRateLimiter(long window, TimeUnit unit, int maxPermits) {
+        this(window, unit, maxPermits, System::nanoTime);
+    }
+
+    /**
+     * @param nanoClock 纳秒时钟（默认 {@code System::nanoTime}）；注入后测试可确定性推进时间
+     */
+    public SlidingWindowRateLimiter(long window, TimeUnit unit, int maxPermits, LongSupplier nanoClock) {
         if (maxPermits <= 0) throw new IllegalArgumentException("maxPermits must be > 0");
         if (window <= 0) throw new IllegalArgumentException("window must be > 0");
+        if (nanoClock == null) throw new IllegalArgumentException("nanoClock must not be null");
         this.windowNanos = unit.toNanos(window);
         this.maxPermits = maxPermits;
         this.hardCap = 1_000_000;   // 防 OOM
+        this.nanoClock = nanoClock;
     }
 
     @Override
@@ -39,7 +50,7 @@ public class SlidingWindowRateLimiter implements RateLimiter {
         if (permits <= 0) throw new IllegalArgumentException("permits must be > 0");
         if (permits > maxPermits) return RateLimitDecision.deny(windowNanos);
 
-        long now = System.nanoTime();
+        long now = nanoClock.getAsLong();
         long cutoff = now - windowNanos;
         // 弹出过期
         while (!timestamps.isEmpty() && timestamps.peekFirst() <= cutoff) {

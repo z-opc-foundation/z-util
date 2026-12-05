@@ -281,16 +281,6 @@ public class MD5Utils {
      * @return 若相等返回 true
      */
     private static boolean constantTimeEquals(String a, String b) {
-        if (a == null || b == null) {
-            return false;
-        }
-        if (a.length() != b.length()) {
-            return false;
-        }
-        int result = 0;
-        for (int i = 0; i < a.length(); i++) {
-            result |= a.charAt(i) ^ b.charAt(i);
-        }
-        return result == 0;
+        return ConstantTime.equals(a, b);
     }
 }

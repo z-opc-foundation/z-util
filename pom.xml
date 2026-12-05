@@ -210,6 +210,10 @@
         <module>z-util-devops</module>
         <!-- z-util-source 已合并到 z-util-bc (2026-10-02)：源码工具迁入 com.zifang.util.bc.source.* -->
         <module>z-util-distribute</module>
+        <!-- 文本能力：中英分词 / BM25 / token 估算 / 哈希向量 / Markdown 切块 (2026-12-05 收编) -->
+        <module>z-util-text</module>
+        <!-- cron：POSIX 5 段 + Quartz 6/7 段两种方言，日/周「或」语义统一 (2026-12-05 收编) -->
+        <module>z-util-cron</module>
         <!-- z-util-proxy 已合并到 z-util-bc (2026-10-02) -->
         <module>z-util-pattern</module>
         <module>z-util-ch</module>
@@ -311,6 +315,16 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-distribute</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-text</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-cron</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>

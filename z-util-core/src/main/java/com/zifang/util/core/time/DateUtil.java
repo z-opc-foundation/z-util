@@ -181,14 +181,14 @@ public class DateUtil {
      * 获取今天的开始时间字符串
      */
     public static String getTodayStartStr() {
-        return format(new Date(), PATTERN_DEFAULT);
+        return format(todayStart(), PATTERN_DEFAULT);
     }
 
     /**
      * 获取今天的结束时间字符串
      */
     public static String getTodayEndStr() {
-        return format(new Date(), PATTERN_DEFAULT);
+        return format(todayEnd(), PATTERN_DEFAULT);
     }
 
     /**
