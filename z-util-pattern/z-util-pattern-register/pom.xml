@@ -11,6 +11,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <name>z-util :: pattern :: register</name>
+    <description>z-util-pattern family: register primitives</description>
     <artifactId>z-util-pattern-register</artifactId>
 
     <dependencies>

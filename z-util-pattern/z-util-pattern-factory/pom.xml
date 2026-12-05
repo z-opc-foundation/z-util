@@ -11,6 +11,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <name>z-util :: pattern :: factory</name>
+    <description>z-util-pattern family: factory primitives</description>
     <artifactId>z-util-pattern-factory</artifactId>
 
     <dependencies>
