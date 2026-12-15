@@ -3,7 +3,7 @@ package com.zifang.util.sensitive.pii;
 import com.zifang.util.sensitive.SensitiveType;
 
 /**
- * 凭据键值对（回灌自 z-sense {@code credential_kv}）。
+ * 凭据键值对（回灌自 z-security-sense {@code credential_kv}）。
  * <p>
  * 只抓「键=值」形态里明显像凭据的值，避免误伤普通文本：
  * {@code password=...} / {@code api_key: ...} / {@code token=...} 等。

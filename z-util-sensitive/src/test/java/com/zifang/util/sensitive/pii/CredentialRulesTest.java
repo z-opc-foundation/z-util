@@ -11,7 +11,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 凭据两条规则（回灌自 z-sense）的正反两侧：
+ * 凭据两条规则（回灌自 z-security-sense）的正反两侧：
  * 只认「键=值」形态里的值、报的是值而不是整段、过短的值不认、非凭据键不误伤。
  */
 public class CredentialRulesTest {
