@@ -83,6 +83,26 @@ public class JsonUtilStackSafeParseTest {
         assertEquals(Integer.valueOf(1), cur);
     }
 
+    /** 深嵌套结果的 toJson/toString（美化输出）同样走显式栈迭代，不爆栈且可回读。 */
+    @Test
+    public void 深嵌套结果美化输出不爆栈且可回读() {
+        int depth = 1500;
+        StringBuilder sb = new StringBuilder(depth * 2 + 1);
+        for (int i = 0; i < depth; i++) sb.append('[');
+        sb.append("42");
+        for (int i = 0; i < depth; i++) sb.append(']');
+        Object parsed = JsonUtil.parse(sb.toString());
+
+        String pretty = JsonUtil.toJson(parsed);
+        assertTrue("美化输出应包含开括号", pretty.startsWith("[\n"));
+        Object back = JsonUtil.parse(pretty);
+        for (int i = 0; i < depth; i++) {
+            assertTrue("第 " + i + " 层应为 JsonArray", back instanceof JsonArray);
+            back = ((JsonArray) back).get(0);
+        }
+        assertEquals(Integer.valueOf(42), back);
+    }
+
     /** 整数/浮点/长整型边界类型与旧 parseScalar 契约一致。 */
     @Test
     public void 数字类型映射保持既有契约() {

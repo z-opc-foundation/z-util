@@ -8,12 +8,12 @@ import java.util.Map;
 
 /**
  * JSON 美化工具类，提供格式化的 JSON 输出功能。
+ * <p>
+ * 输出格式与原递归实现逐字符一致（2 空格缩进、容器前后换行、空容器输出 {@code "{\\n}"}/{@code "[\\n]"}）。
+ * 实现改为显式栈迭代：深嵌套结果（如数千层）不再 StackOverflowError；
+ * 同时去掉了旧的 static {@code callDepth} 计数器（并发调用时该计数器会互相污染缩进）。
  *
  * @author zifang
- */
-
-/**
- * BeautifyJsonUtils类。
  */
 public class BeautifyJsonUtils {
 
@@ -21,68 +21,15 @@ public class BeautifyJsonUtils {
 
     private static final int INDENT_SIZE = 2;
 
-    private static int callDepth = 0;
-
     /**
      * 美化输出 JsonObject，格式化缩进显示。
      *
      * @param jsonObject 待美化的 JsonObject 对象
      * @return 格式化后的 JSON 字符串
      */
-    /**
-     * beautify方法。
-     * * @param jsonObject JsonObject类型参数
-     *
-     * @return static String类型返回值
-     */
     public static String beautify(JsonObject jsonObject) {
-
         StringBuilder sb = new StringBuilder();
-        sb.append(getIndentString());
-        sb.append("{");
-        callDepth++;
-
-        List<Map.Entry<String, Object>> keyValues = jsonObject.getAllKeyValue();
-        int size = keyValues.size();
-        for (int i = 0; i < size; i++) {
-            Map.Entry<String, Object> keyValue = keyValues.get(i);
-
-            String key = keyValue.getKey();
-            Object value = keyValue.getValue();
-
-            sb.append("\n");
-            sb.append(getIndentString());
-            // key 与 value 同样要转义：key 里出现 " 或控制字符、value 里出现换行，
-            // 都会让这段输出不再是可以被解析回来的 JSON。
-            sb.append("\"");
-            sb.append(JsonUtil.escapeString(key));
-            sb.append("\"");
-            sb.append(": ");
-
-            if (value instanceof JsonObject) {
-                sb.append("\n");
-                sb.append(beautify((JsonObject) value));
-            } else if (value instanceof JsonArray) {
-                sb.append("\n");
-                sb.append(beautify((JsonArray) value));
-            } else if (value instanceof String) {
-                sb.append("\"");
-                sb.append(JsonUtil.escapeString((String) value));
-                sb.append("\"");
-            } else {
-                sb.append(value);
-            }
-
-            if (i < size - 1) {
-                sb.append(",");
-            }
-        }
-
-        callDepth--;
-        sb.append("\n");
-        sb.append(getIndentString());
-        sb.append("}");
-
+        write(sb, jsonObject);
         return sb.toString();
     }
 
@@ -92,56 +39,117 @@ public class BeautifyJsonUtils {
      * @param jsonArray 待美化的 JsonArray 对象
      * @return 格式化后的 JSON 字符串
      */
-    /**
-     * beautify方法。
-     * * @param jsonArray JsonArray类型参数
-     *
-     * @return static String类型返回值
-     */
     public static String beautify(JsonArray jsonArray) {
         StringBuilder sb = new StringBuilder();
-        sb.append(getIndentString());
-        sb.append("[");
-        callDepth++;
-
-        int size = jsonArray.size();
-        for (int i = 0; i < size; i++) {
-
-            sb.append("\n");
-
-            Object ele = jsonArray.get(i);
-            if (ele instanceof JsonObject) {
-                sb.append(beautify((JsonObject) ele));
-            } else if (ele instanceof JsonArray) {
-                sb.append(beautify((JsonArray) ele));
-            } else if (ele instanceof String) {
-                sb.append(getIndentString());
-                sb.append("\"");
-                sb.append(JsonUtil.escapeString((String) ele));
-                sb.append("\"");
-            } else {
-                sb.append(getIndentString());
-                sb.append(ele);
-            }
-
-            if (i < size - 1) {
-                sb.append(",");
-            }
-        }
-
-        callDepth--;
-        sb.append("\n");
-        sb.append(getIndentString());
-        sb.append("]");
-
+        write(sb, jsonArray);
         return sb.toString();
     }
 
-    private static String getIndentString() {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < callDepth * INDENT_SIZE; i++) {
+    /** 显式栈上的容器帧：对象帧或数组帧。 */
+    private static final class Frame {
+        final List<Map.Entry<String, Object>> entries;
+        final JsonArray array;
+        final int depth;
+        final int size;
+        int index;
+
+        Frame(JsonObject object, int depth) {
+            this.entries = object.getAllKeyValue();
+            this.array = null;
+            this.depth = depth;
+            this.size = entries.size();
+        }
+
+        Frame(JsonArray array, int depth) {
+            this.entries = null;
+            this.array = array;
+            this.depth = depth;
+            this.size = array.size();
+        }
+
+        boolean isObject() {
+            return entries != null;
+        }
+    }
+
+    private static void write(StringBuilder sb, Object root) {
+        List<Frame> stack = new java.util.ArrayList<>();
+        Frame rootFrame = open(sb, root, 0);
+        stack.add(rootFrame);
+        while (!stack.isEmpty()) {
+            Frame frame = stack.get(stack.size() - 1);
+            if (frame.index >= frame.size) {
+                stack.remove(stack.size() - 1);
+                sb.append('\n');
+                appendIndent(sb, frame.depth);
+                sb.append(frame.isObject() ? '}' : ']');
+                if (!stack.isEmpty()) {
+                    Frame parent = stack.get(stack.size() - 1);
+                    if (parent.index < parent.size) {
+                        sb.append(',');
+                    }
+                }
+                continue;
+            }
+            int i = frame.index++;
+            if (frame.isObject()) {
+                Map.Entry<String, Object> entry = frame.entries.get(i);
+                Object value = entry.getValue();
+                sb.append('\n');
+                appendIndent(sb, frame.depth + 1);
+                sb.append('"');
+                sb.append(JsonUtil.escapeString(entry.getKey()));
+                sb.append("\": ");
+                if (value instanceof JsonObject || value instanceof JsonArray) {
+                    sb.append('\n');
+                    stack.add(open(sb, value, frame.depth + 1));
+                } else {
+                    appendScalar(sb, value);
+                    if (frame.index < frame.size) {
+                        sb.append(',');
+                    }
+                }
+            } else {
+                Object value = frame.array.get(i);
+                sb.append('\n');
+                if (value instanceof JsonObject || value instanceof JsonArray) {
+                    stack.add(open(sb, value, frame.depth + 1));
+                } else {
+                    appendIndent(sb, frame.depth + 1);
+                    appendScalar(sb, value);
+                    if (frame.index < frame.size) {
+                        sb.append(',');
+                    }
+                }
+            }
+        }
+    }
+
+    /** 写出容器的缩进 + 开括号，并返回待处理的帧（空容器下一轮立即闭合）。 */
+    private static Frame open(StringBuilder sb, Object container, int depth) {
+        appendIndent(sb, depth);
+        if (container instanceof JsonObject) {
+            sb.append('{');
+            return new Frame((JsonObject) container, depth);
+        }
+        sb.append('[');
+        return new Frame((JsonArray) container, depth);
+    }
+
+    private static void appendScalar(StringBuilder sb, Object value) {
+        if (value instanceof String) {
+            sb.append('"');
+            sb.append(JsonUtil.escapeString((String) value));
+            sb.append('"');
+        } else {
+            sb.append(value);
+        }
+    }
+
+    private static void appendIndent(StringBuilder sb, int depth) {
+        int spaces = depth * INDENT_SIZE;
+        for (int i = 0; i < spaces; i++) {
             sb.append(SPACE_CHAR);
         }
-        return sb.toString();
     }
 }
