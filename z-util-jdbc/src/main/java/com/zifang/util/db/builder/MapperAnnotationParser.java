@@ -160,7 +160,10 @@ public class MapperAnnotationParser {
 
     private void applyResults(Method method, Annotation[] anns, MappedStatement ms, Class<?> resultType) {
         Annotation results = find(anns, DEFINE_PREFIX + "Results", MYBATIS_PREFIX + "Results");
-        if (results == null) return;
+        if (results == null) {
+            applyResultMapRef(anns, ms);
+            return;
+        }
         Object valueObj = invoke(results, "value");
         if (!(valueObj instanceof Annotation[])) return;
         Annotation[] resultAnns = (Annotation[]) valueObj;
@@ -212,6 +215,26 @@ public class MapperAnnotationParser {
         ms.setResultMapId(id);
     }
 
+    private void applyResultMapRef(Annotation[] anns, MappedStatement ms) {
+        Annotation ref = find(anns, MYBATIS_PREFIX + "ResultMap", DEFINE_PREFIX + "ResultMap");
+        if (ref == null) return;
+        Object v = invoke(ref, "value");
+        String id = null;
+        if (v instanceof String) id = (String) v;
+        else if (v instanceof String[] && ((String[]) v).length > 0) id = ((String[]) v)[0];
+        if (id == null || id.isEmpty()) return;
+        if (configuration.getResultMap(id) != null) {
+            ms.setResultMapId(id);
+            return;
+        }
+        if (id.contains(".")) {
+            ms.setResultMapId(id);
+            return;
+        }
+        // XML 可能尚未解析，按 mapper 接口命名空间延迟定位
+        ms.setResultMapId(mapperInterface.getName() + "." + id);
+    }
+
     private void applySelectKey(Annotation[] anns, MappedStatement ms) {
         Annotation sk = find(anns, DEFINE_PREFIX + "SelectKey", MYBATIS_PREFIX + "SelectKey");
         if (sk == null) return;
@@ -243,7 +266,12 @@ public class MapperAnnotationParser {
             return toClass(inner, Map.class);
         }
         if (raw.isArray()) return raw.getComponentType();
-        if (Map.class.isAssignableFrom(raw)) return raw;
+        if (Map.class.isAssignableFrom(raw)) {
+            if (find(method.getAnnotations(), MYBATIS_PREFIX + "MapKey", DEFINE_PREFIX + "MapKey") != null) {
+                return toClass(secondTypeArg(type), Map.class);
+            }
+            return raw;
+        }
         if (raw == Object.class) return Map.class;
         return raw;
     }
@@ -252,6 +280,14 @@ public class MapperAnnotationParser {
         if (type instanceof ParameterizedType) {
             Type[] args = ((ParameterizedType) type).getActualTypeArguments();
             if (args.length > 0) return args[0];
+        }
+        return null;
+    }
+
+    private static Type secondTypeArg(Type type) {
+        if (type instanceof ParameterizedType) {
+            Type[] args = ((ParameterizedType) type).getActualTypeArguments();
+            if (args.length > 1) return args[1];
         }
         return null;
     }

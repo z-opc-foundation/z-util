@@ -228,7 +228,11 @@ public class TypeHandlerRegistry {
             if (targetType == BigDecimal.class) return new BigDecimal(n.toString());
             if (targetType == BigInteger.class) return new BigInteger(n.toString());
         }
-        if (targetType == boolean.class || targetType == Boolean.class) return value instanceof Boolean ? value : Boolean.parseBoolean(String.valueOf(value));
+        if (targetType == boolean.class || targetType == Boolean.class) {
+            if (value instanceof Boolean) return value;
+            if (value instanceof Number) return ((Number) value).intValue() != 0;
+            return Boolean.parseBoolean(String.valueOf(value));
+        }
         if (targetType.isEnum()) return Enum.valueOf((Class<Enum>) targetType, String.valueOf(value));
         return value;
     }

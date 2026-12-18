@@ -137,8 +137,21 @@ public class MapperProxy implements InvocationHandler {
         List<Object> rows = sqlSession.selectList(statementId, parameter);
         Map result = new LinkedHashMap<>();
         for (Object row : rows) {
-            Object key = row instanceof Map ? ((Map<?, ?>) row).get(mapKey)
-                    : new com.zifang.util.db.support.MetaObject(row).getValue(mapKey);
+            Object key;
+            if (row instanceof Map) {
+                Map<?, ?> rowMap = (Map<?, ?>) row;
+                key = rowMap.get(mapKey);
+                if (key == null && !rowMap.containsKey(mapKey)) {
+                    for (Map.Entry<?, ?> e : rowMap.entrySet()) {
+                        if (e.getKey() != null && String.valueOf(e.getKey()).equalsIgnoreCase(mapKey)) {
+                            key = e.getValue();
+                            break;
+                        }
+                    }
+                }
+            } else {
+                key = new com.zifang.util.db.support.MetaObject(row).getValue(mapKey);
+            }
             result.put(key, row);
         }
         return result;

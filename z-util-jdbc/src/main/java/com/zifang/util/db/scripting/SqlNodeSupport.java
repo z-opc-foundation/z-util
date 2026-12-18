@@ -174,7 +174,13 @@ public final class SqlNodeSupport {
                     }
                 }
             }
-            if (prefix != null && !prefix.isEmpty()) context.appendSql(prefix + " ");
+            if (prefix != null && !prefix.isEmpty()) {
+                String current = context.getSql();
+                if (!current.isEmpty() && !Character.isWhitespace(current.charAt(current.length() - 1))) {
+                    context.appendSql(" ");
+                }
+                context.appendSql(prefix + " ");
+            }
             context.appendSql(text);
             if (suffix != null && !suffix.isEmpty()) context.appendSql(" " + suffix);
             context.appendSql(" ");

@@ -268,6 +268,9 @@ public final class ExpressionEvaluator {
             }
             if ("_parameter".equals(t)) return root;
             if (vars != null && vars.containsKey(t)) return vars.get(t);
+            if ("array".equals(t) && root != null && root.getClass().isArray()) return root;
+            if ("list".equals(t) && root instanceof java.util.List) return root;
+            if ("collection".equals(t) && root instanceof java.util.Collection) return root;
             return property(root, t);
         }
 
