@@ -88,6 +88,9 @@ public class StackObjectPool<T> implements ObjectPool<T> {
 
         T object = null;
         PooledObject<T> pooledObject = null;
+        final long borrowDeadlineNanos = config.getMaxWaitMillis() > 0
+                ? System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(config.getMaxWaitMillis())
+                : 0L;
 
         lock.lock();
         try {
@@ -121,8 +124,8 @@ public class StackObjectPool<T> implements ObjectPool<T> {
                     }
                 }
 
-                // 尝试创建新对象
-                if (numActive.get() < config.getMaxTotal()) {
+                // 尝试创建新对象：总连接数（活跃 + 空闲）不得超过 maxTotal
+                if (numActive.get() + idleObjects.size() < config.getMaxTotal()) {
                     pooledObject = factory.makeObject();
                     if (pooledObject != null) {
                         pooledObject.allocate();
@@ -141,17 +144,19 @@ public class StackObjectPool<T> implements ObjectPool<T> {
                     }
                 }
 
-                // 阻塞等待
+                // 阻塞等待（超时预算在整个 borrow 周期内累计，避免虚假唤醒重置计时）
                 if (config.isBlockWhenExhausted()) {
                     long maxWait = config.getMaxWaitMillis();
                     if (maxWait <= 0) {
                         condition.await();
                     } else {
-                        long nanos = TimeUnit.MILLISECONDS.toNanos(maxWait);
-                        while (nanos > 0 && object == null) {
-                            nanos = condition.awaitNanos(nanos);
+                        long deadline = borrowDeadlineNanos;
+                        long remaining = deadline - System.nanoTime();
+                        if (remaining <= 0) {
+                            throw new NoSuchElementException("Timeout waiting for object");
                         }
-                        if (object == null) {
+                        remaining = condition.awaitNanos(remaining);
+                        if (remaining <= 0 && object == null) {
                             throw new NoSuchElementException("Timeout waiting for object");
                         }
                     }
@@ -172,8 +177,6 @@ public class StackObjectPool<T> implements ObjectPool<T> {
      *      * @param obj T类型参数
      */
     public void returnObject(T obj) throws Exception {
-        checkOpen();
-
         lock.lock();
         try {
             // 找到对应的 pooledObject
@@ -185,35 +188,32 @@ public class StackObjectPool<T> implements ObjectPool<T> {
             // 归还
             pooledObject.returnObject();
 
-            // 验证
-            if (config.isTestOnReturn() && !factory.validateObject(pooledObject)) {
-                destroyObject(pooledObject);
+            try {
+                // 验证
+                if (config.isTestOnReturn() && !factory.validateObject(pooledObject)) {
+                    destroyObject(pooledObject);
+                    return;
+                }
+
+                // 钝化
+                factory.passivateObject(pooledObject);
+
+                // 检查是否应该放入空闲队列
+                if (closed || !pooledObject.isIdle()) {
+                    destroyObject(pooledObject);
+                    return;
+                }
+
+                // 放入空闲栈
+                if (idleObjects.size() < config.getMaxIdle()) {
+                    idleObjects.addFirst(pooledObject);
+                } else {
+                    destroyObject(pooledObject);
+                }
+            } finally {
                 numActive.decrementAndGet();
                 condition.signalAll();
-                return;
             }
-
-            // 钝化
-            factory.passivateObject(pooledObject);
-
-            // 检查是否应该放入空闲队列
-            if (closed || !pooledObject.isIdle()) {
-                destroyObject(pooledObject);
-                numActive.decrementAndGet();
-                condition.signalAll();
-                return;
-            }
-
-            // 放入空闲栈
-            if (idleObjects.size() < config.getMaxIdle()) {
-                idleObjects.addFirst(pooledObject);
-            } else {
-                destroyObject(pooledObject);
-            }
-
-            numActive.decrementAndGet();
-            condition.signalAll();
-
         } finally {
             lock.unlock();
         }
@@ -228,14 +228,24 @@ public class StackObjectPool<T> implements ObjectPool<T> {
         lock.lock();
         try {
             PooledObject<T> pooledObject = allocatedObjects.remove(obj);
-            if (pooledObject == null) {
+            if (pooledObject != null) {
+                pooledObject.invalidate();
+                destroyObject(pooledObject);
+                numActive.decrementAndGet();
+                condition.signalAll();
                 return;
             }
-
-            pooledObject.invalidate();
-            destroyObject(pooledObject);
-            condition.signalAll();
-
+            // 也可能已被归还为空闲对象，需从空闲栈移除并销毁
+            java.util.Iterator<PooledObject<T>> it = idleObjects.iterator();
+            while (it.hasNext()) {
+                PooledObject<T> p = it.next();
+                if (p.getObject() == obj) {
+                    p.invalidate();
+                    it.remove();
+                    destroyObject(p);
+                    return;
+                }
+            }
         } finally {
             lock.unlock();
         }
@@ -359,7 +369,6 @@ public class StackObjectPool<T> implements ObjectPool<T> {
     private void destroyObject(PooledObject<T> pooledObject) {
         try {
             factory.destroyObject(pooledObject);
-            numActive.decrementAndGet();
         } catch (Exception e) {
             // 忽略销毁错误
         }
@@ -371,17 +380,17 @@ public class StackObjectPool<T> implements ObjectPool<T> {
     public void addObject() throws Exception {
         lock.lock();
         try {
-            if (idleObjects.size() >= config.getMaxIdle()) {
+            if (idleObjects.size() >= config.getMaxIdle()
+                    || numActive.get() + idleObjects.size() >= config.getMaxTotal()) {
                 return;
             }
 
             PooledObject<T> pooledObject = factory.makeObject();
             if (pooledObject != null) {
-                pooledObject.returnObject();
-
-                if (idleObjects.size() < config.getMaxIdle()) {
-                    idleObjects.addFirst(pooledObject);
+                if (idleObjects.size() < config.getMaxIdle()
+                        && numActive.get() + idleObjects.size() < config.getMaxTotal()) {
                     factory.passivateObject(pooledObject);
+                    idleObjects.addFirst(pooledObject);
                 } else {
                     destroyObject(pooledObject);
                 }
@@ -442,17 +451,23 @@ public class StackObjectPool<T> implements ObjectPool<T> {
      * Eviction 定时器
      */
     static class EvictionTimer {
+        private final java.util.concurrent.ScheduledExecutorService executor;
         private final ScheduledFuture<?> future;
         private final StackObjectPool<?> pool;
 
         EvictionTimer(final StackObjectPool<?> pool, long delay) {
             this.pool = pool;
-            this.future = Executors.newSingleThreadScheduledExecutor()
-                    .scheduleAtFixedRate(() -> pool.evict(), delay, delay, TimeUnit.MILLISECONDS);
+            this.executor = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "z-pool-evictor");
+                t.setDaemon(true);
+                return t;
+            });
+            this.future = executor.scheduleAtFixedRate(() -> pool.evict(), delay, delay, TimeUnit.MILLISECONDS);
         }
 
         void cancel() {
             future.cancel(false);
+            executor.shutdownNow();
         }
     }
 }

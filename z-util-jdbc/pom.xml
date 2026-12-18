@@ -53,6 +53,12 @@
             <artifactId>z-util-core</artifactId>
         </dependency>
 
+        <!-- 连接池建立在 pattern 模块的 ObjectPool/PooledObjectFactory 之上 -->
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-pattern-pool</artifactId>
+        </dependency>
+
         <!-- MyBatis 分页插件（MyBatisPageInterceptor） -->
         <dependency>
             <groupId>org.mybatis</groupId>
