@@ -230,7 +230,7 @@ z-util/
 | Office | POI 5.5.1（+ `poi-ooxml-full`）、PDFBox 3.0.8 |
 | 字节码 | ASM 9.7（`z-util-bc` 内字面钉 + 根 DM 地板）、cglib 3.3.0、javassist 3.32.0-GA、javaparser 3.28.2、jol-core 0.17 |
 | 运维 | github-api 1.330（根 DM）、JGit 5.13.5.202508271544-r（`z-util-devops-git` 内字面钉）、Docker CLI/HTTP、Nexus REST |
-| 模块内字面版本钉（现状） | 实测仍有 10 处非 `${revision}` 的第三方字面 `<version>`：asm 9.7（bc）、pinyin4j 2.5.1（ch）、luaj-jse 3.0.1（expr-lua）、snakeyaml 2.2（parser-yaml）、mysql-connector-j 26.7.0 / jakarta.persistence-api 3.0.0 / mybatis 3.5.19 / h2 2.2.224（jdbc）、org.eclipse.jgit 5.13.5.202508271544-r（devops-git）、kryo 5.7.0（serialize-it，已钉 test scope）；expr-groovy 走 `${groovy.version}` |
+| 模块内字面版本钉（现状） | 实测仍有 11 处非 `${revision}` 的第三方字面 `<version>`：asm 9.7（bc）、pinyin4j 2.5.1（ch）、luaj-jse 3.0.1（expr-lua）、snakeyaml 2.2（parser-yaml）、mysql-connector-j 26.7.0 / jakarta.persistence-api 3.0.0 / mybatis 3.5.19 / h2 2.2.224 / HikariCP 6.3.3（jdbc，已钉 test scope）、org.eclipse.jgit 5.13.5.202508271544-r（devops-git）、kryo 5.7.0（serialize-it，已钉 test scope）；expr-groovy 走 `${groovy.version}` |
 | Java EE 口径 | `javax.inject 1`（JSR-330 未迁，仍是 javax 命名空间）、`jakarta.annotation-api 2.1.1`、`jakarta.servlet-api 6.0.0`、`jakarta.validation-api 3.0.2`、`jakarta.mail 2.0.1`、`jakarta.persistence-api 3.0.0`（2026-10-30 SB3 火车整体从 javax 迁 jakarta；JAXB 已于 2026-10-13 全域退场，XML Bean 绑定走自研 `z-util-parser-xml`） |
 | 构建 | Maven + flatten-maven-plugin（CI-friendly `${revision}`）；`.env` / `.gnupg` 已被 `.gitignore` 排除 |
 
