@@ -5,8 +5,12 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Utility class for directory and file operations.
@@ -215,6 +219,28 @@ public final class FileDirUtil {
             throw new IOException("Directory path cannot be null or empty");
         }
         deleteDir(new File(dirPath));
+    }
+
+    /**
+     * 递归删除目录（文件或空/非空目录），删除失败不抛异常。
+     *
+     * @param path 待删除路径；null 或不存在时忽略
+     */
+    public static void deleteDirQuietly(Path path) {
+        if (path == null || !Files.exists(path)) {
+            return;
+        }
+        try (Stream<Path> walk = Files.walk(path)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException e) {
+                    logger.debug("Failed to delete path: {}", p, e);
+                }
+            });
+        } catch (IOException e) {
+            logger.debug("Failed to walk path for deletion: {}", path, e);
+        }
     }
 
     /**

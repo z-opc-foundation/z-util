@@ -74,6 +74,21 @@ public class StringUtil {
     }
 
     /**
+     * 返回第一个非空白（trim 后非空）的字符串，并返回其 trim 结果；全为 null/空白时返回 null。
+     */
+    public static String firstNonBlank(String... values) {
+        if (values == null) {
+            return null;
+        }
+        for (String value : values) {
+            if (value != null && !value.trim().isEmpty()) {
+                return value.trim();
+            }
+        }
+        return null;
+    }
+
+    /**
      * Checks if a String is blank.
      * A String is considered blank if it is null, empty, or contains only whitespace.
      *

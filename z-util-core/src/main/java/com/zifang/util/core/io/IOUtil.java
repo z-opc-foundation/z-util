@@ -60,6 +60,35 @@ public class IOUtil {
     }
 
     /**
+     * 读取输入流全部字节，超过最大长度立即抛 {@link IOException}（不读完剩余流、不关闭流）。
+     *
+     * @param in       输入流
+     * @param maxBytes 允许的最大字节数（含）
+     * @return 读到的字节
+     * @throws IOException 读取异常或内容超限
+     */
+    public static byte[] readBytesLimited(InputStream in, int maxBytes) throws IOException {
+        if (in == null) {
+            throw new IOException("input stream is null");
+        }
+        if (maxBytes < 0) {
+            throw new IllegalArgumentException("maxBytes must be >= 0");
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(maxBytes, DEFAULT_BUFFER_SIZE));
+        byte[] chunk = new byte[DEFAULT_BUFFER_SIZE];
+        int total = 0;
+        int n;
+        while ((n = in.read(chunk)) > 0) {
+            total += n;
+            if (total > maxBytes) {
+                throw new IOException("stream exceeds " + maxBytes + " bytes");
+            }
+            out.write(chunk, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    /**
      * 读取输入流的全部字节
      *
      * @param in      输入流

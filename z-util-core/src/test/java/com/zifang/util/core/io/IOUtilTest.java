@@ -296,6 +296,18 @@ public class IOUtilTest {
         out.write(data);
     }
 
+    @Test
+    public void testReadBytesLimited() throws Exception {
+        byte[] source = "hello".getBytes(StandardCharsets.UTF_8);
+        assertArrayEquals(source, IOUtil.readBytesLimited(new ByteArrayInputStream(source), 5));
+        try {
+            IOUtil.readBytesLimited(new ByteArrayInputStream(source), 4);
+            fail("expected IOException when exceeding maxBytes");
+        } catch (java.io.IOException expected) {
+            // expected
+        }
+    }
+
     // ==================== readBytes 与文件输出集成 ====================
 
     @Test

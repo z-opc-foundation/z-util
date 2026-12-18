@@ -477,6 +477,15 @@ public class FileDirUtilTest {
         assertTrue(nested.exists());
     }
 
+    @Test
+    public void testDeleteDirQuietly() throws Exception {
+        java.nio.file.Path dir = tempBaseDir.toPath().resolve("quiet/a");
+        java.nio.file.Files.createDirectories(dir);
+        java.nio.file.Files.write(dir.resolve("x.txt"), "x".getBytes("UTF-8"));
+        FileDirUtil.deleteDirQuietly(tempBaseDir.toPath().resolve("quiet"));
+        assertTrue(!java.nio.file.Files.exists(tempBaseDir.toPath().resolve("quiet")));
+    }
+
     @Test(expected = IOException.class)
     /**
      * testEnsureDirExistsWithNull方法。

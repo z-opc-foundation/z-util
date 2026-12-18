@@ -755,6 +755,13 @@ public class StringUtilTest {
     }
 
     @Test
+    public void testFirstNonBlank() {
+        assertEquals("a", StringUtil.firstNonBlank(null, "  ", " a ", "b"));
+        assertNull(StringUtil.firstNonBlank(null, "  ", "\t"));
+        assertNull(StringUtil.firstNonBlank((String[]) null));
+    }
+
+    @Test
     /**
      * testIsContainChinese方法。包含中文字符即返回 true，纯 ASCII/空白/null 返回 false。
      */
