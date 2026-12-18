@@ -191,18 +191,30 @@ public class DynamicQuery {
     }
 
     public int executeUpdate(SqlSpec spec) {
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(spec.sql())) {
-            bind(ps, spec.params());
-            long started = System.currentTimeMillis();
-            int affected = ps.executeUpdate();
-            if (log.isDebugEnabled()) {
-                log.debug("写入完成 sql:[{}] params:{} affected:{} cost:{}ms",
-                        spec.sql(), spec.params(), affected, System.currentTimeMillis() - started);
+        Connection bound = com.zifang.util.db.transaction.TransactionContext.acquire(dataSource);
+        Connection conn = null;
+        try {
+            conn = bound != null ? bound : dataSource.getConnection();
+            try (PreparedStatement ps = conn.prepareStatement(spec.sql())) {
+                bind(ps, spec.params());
+                long started = System.currentTimeMillis();
+                int affected = ps.executeUpdate();
+                if (log.isDebugEnabled()) {
+                    log.debug("写入完成 sql:[{}] params:{} affected:{} cost:{}ms",
+                            spec.sql(), spec.params(), affected, System.currentTimeMillis() - started);
+                }
+                return affected;
             }
-            return affected;
         } catch (SQLException e) {
             throw failure("写入", spec, e);
+        } finally {
+            if (bound == null && conn != null) {
+                try {
+                    conn.close();
+                } catch (SQLException ignored) {
+                    // ignore
+                }
+            }
         }
     }
 
@@ -268,20 +280,32 @@ public class DynamicQuery {
     }
 
     private <T> T execute(SqlSpec spec, ResultSetWork<T> work) {
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(spec.sql())) {
-            bind(ps, spec.params());
-            if (maxRows > 0) {
-                ps.setMaxRows(maxRows);
-            }
-            if (log.isDebugEnabled()) {
-                log.debug("查询 sql:[{}] params:{}", spec.sql(), spec.params());
-            }
-            try (ResultSet rs = ps.executeQuery()) {
-                return work.run(rs);
+        Connection bound = com.zifang.util.db.transaction.TransactionContext.acquire(dataSource);
+        Connection conn = null;
+        try {
+            conn = bound != null ? bound : dataSource.getConnection();
+            try (PreparedStatement ps = conn.prepareStatement(spec.sql())) {
+                bind(ps, spec.params());
+                if (maxRows > 0) {
+                    ps.setMaxRows(maxRows);
+                }
+                if (log.isDebugEnabled()) {
+                    log.debug("查询 sql:[{}] params:{}", spec.sql(), spec.params());
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    return work.run(rs);
+                }
             }
         } catch (SQLException e) {
             throw failure("查询", spec, e);
+        } finally {
+            if (bound == null && conn != null) {
+                try {
+                    conn.close();
+                } catch (SQLException ignored) {
+                    // ignore
+                }
+            }
         }
     }
 

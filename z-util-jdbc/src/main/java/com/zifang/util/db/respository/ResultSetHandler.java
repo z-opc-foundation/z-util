@@ -130,8 +130,8 @@ public class ResultSetHandler {
         List<Map<String, Object>> li = new ArrayList<>();
         while (resultSet.next()) {
             Map<String, Object> map = new LinkedHashMap<>();
-            for (int i = 1; i < resultSetMetaData.getColumnCount(); i++) {
-                map.put(resultSetMetaData.getColumnName(i), resultSet.getObject(i));
+            for (int i = 1; i <= resultSetMetaData.getColumnCount(); i++) {
+                map.put(resultSetMetaData.getColumnLabel(i), resultSet.getObject(i));
             }
             li.add(map);
         }
