@@ -1,16 +1,14 @@
 package com.zifang.util.db.pool;
 
+import com.zifang.util.core.pattern.pool.ConcurrentObjectPool;
 import com.zifang.util.core.pattern.pool.PoolConfig;
-import com.zifang.util.core.pattern.pool.StackObjectPool;
+import com.zifang.util.core.pattern.pool.PooledObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,12 +17,12 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
 
 /**
- * 连接池核心：基于 z-util-pattern-pool 的 {@link StackObjectPool} / {@link PoolConfig} 扩展出
+ * 连接池核心：基于 z-util-pattern-pool 的 {@link ConcurrentObjectPool} / {@link PoolConfig} 扩展出
  * Hikari 风格的连接生命周期管理（超时、校验、空闲/最长存活淘汰、保活、泄漏检测、挂起与指标）。
+ * 借还快路径对齐 HikariCP：线程本地栈/CAS 抢占、具体代理类无反射分配、状态脏标记按需重置。
  */
 public class ZConnectionPool implements AutoCloseable {
 
@@ -32,15 +30,13 @@ public class ZConnectionPool implements AutoCloseable {
 
     private final ZPoolConfig config;
     private final ConnectionObjectFactory factory;
-    private final StackObjectPool<Connection> objectPool;
-    private final Map<Connection, ZPooledConnectionHandler> activeConnections = new ConcurrentHashMap<>();
+    private final ConcurrentObjectPool<Connection> objectPool;
+    /** 仅开启泄漏检测时维护，避免热路径哈希表开销。 */
+    private final Map<ZPooledConnection, Boolean> activeConnections;
 
-    private final AtomicInteger waitingThreads = new AtomicInteger();
-    private final AtomicLong acquiredCount = new AtomicLong();
-    private final AtomicLong releasedCount = new AtomicLong();
-    private final AtomicLong acquireTimeoutCount = new AtomicLong();
-    private final AtomicLong totalBorrowWaitMs = new AtomicLong();
-    private final AtomicLong leakDetections = new AtomicLong();
+    private final LongAdder discardedCount = new LongAdder();
+    private final LongAdder acquireTimeoutCount = new LongAdder();
+    private final LongAdder leakDetections = new LongAdder();
     private final AtomicBoolean fillScheduled = new AtomicBoolean();
 
     private final Object suspendMonitor = new Object();
@@ -56,8 +52,8 @@ public class ZConnectionPool implements AutoCloseable {
         this.config = config;
         PoolConfig poolConfig = config.validateAndToPoolConfig();
         this.factory = new ConnectionObjectFactory(config);
-        // 连接池复用 pattern 模块的栈式对象池：把 Hikari 配置映射为 PoolConfig
-        this.objectPool = new StackObjectPool<>(factory, poolConfig);
+        this.objectPool = new ConcurrentObjectPool<>(factory, poolConfig);
+        this.activeConnections = config.getLeakDetectionThreshold() > 0 ? new ConcurrentHashMap<>() : null;
         try {
             initialize();
         } catch (RuntimeException e) {
@@ -77,7 +73,7 @@ public class ZConnectionPool implements AutoCloseable {
             Throwable lastError = null;
             while (true) {
                 try {
-                    objectPool.addObject();
+                    objectPool.addEntry();
                     lastError = null;
                     break;
                 } catch (Throwable t) {
@@ -109,40 +105,35 @@ public class ZConnectionPool implements AutoCloseable {
     }
 
     public Connection getConnection() throws SQLException {
-        checkOpen();
-        awaitResume();
         if (closed) {
             throw new SQLException("ZPool " + config.getPoolName() + " has been closed");
         }
-        long start = System.currentTimeMillis();
-        waitingThreads.incrementAndGet();
+        if (suspended) {
+            awaitResume();
+        }
         try {
-            Connection physical = objectPool.borrowObject();
+            PooledObject<Connection> borrowed = objectPool.borrowEntry();
+            ConnectionEntry entry = (ConnectionEntry) borrowed;
             if (closed) {
                 try {
-                    objectPool.invalidateObject(physical);
+                    objectPool.invalidateEntry(entry);
                 } catch (Throwable ignored) {
                     // ignore
                 }
                 throw new SQLException("ZPool " + config.getPoolName() + " has been closed");
             }
-            ZPooledConnectionHandler handler = new ZPooledConnectionHandler(
-                    this, physical, true, config.getLeakDetectionThreshold() > 0);
-            Connection proxy = (Connection) Proxy.newProxyInstance(
-                    ZPooledConnectionHandler.class.getClassLoader(),
-                    new Class<?>[]{Connection.class}, handler);
-            handler.bindProxy(proxy);
-            activeConnections.put(proxy, handler);
-            acquiredCount.incrementAndGet();
-            ensureMinIdleAsync();
+            ZPooledConnection proxy = new ZPooledConnection(this, entry, true);
+            if (activeConnections != null) {
+                activeConnections.put(proxy, Boolean.TRUE);
+            }
             return proxy;
         } catch (NoSuchElementException e) {
-            acquireTimeoutCount.incrementAndGet();
+            acquireTimeoutCount.increment();
             throw new SQLTransientConnectionException(
                     config.getPoolName() + " - Connection is not available, request timed out after "
                             + config.getConnectionTimeout() + "ms (total=" + getNumTotal()
                             + ", active=" + getNumActive() + ", idle=" + getNumIdle()
-                            + ", waiting=" + waitingThreads.get() + ")", "08001", e);
+                            + ", waiting=" + objectPool.getNumWaiters() + ")", "08001", e);
         } catch (SQLException e) {
             throw e;
         } catch (PoolConnectionException e) {
@@ -155,9 +146,6 @@ public class ZConnectionPool implements AutoCloseable {
                     config.getPoolName() + " - Interrupted while waiting for a connection", "08001", e);
         } catch (Exception e) {
             throw new SQLException("Failed to obtain connection from " + config.getPoolName() + ": " + e.getMessage(), e);
-        } finally {
-            waitingThreads.decrementAndGet();
-            totalBorrowWaitMs.addAndGet(Math.max(0L, System.currentTimeMillis() - start));
         }
     }
 
@@ -165,16 +153,14 @@ public class ZConnectionPool implements AutoCloseable {
         if (username == null && password == null) {
             return getConnection();
         }
-        checkOpen();
+        if (closed) {
+            throw new SQLException("ZPool " + config.getPoolName() + " has been closed");
+        }
         try {
             Connection physical = factory.openConnection(username, password);
             factory.applyConnectionSetup(physical);
-            ZPooledConnectionHandler handler = new ZPooledConnectionHandler(this, physical, false, false);
-            Connection proxy = (Connection) Proxy.newProxyInstance(
-                    ZPooledConnectionHandler.class.getClassLoader(),
-                    new Class<?>[]{Connection.class}, handler);
-            handler.bindProxy(proxy);
-            return proxy;
+            ConnectionEntry entry = factory.captureEntry(physical);
+            return new ZPooledConnection(this, entry, false);
         } catch (PoolConnectionException e) {
             throw e.getSqlException();
         } catch (SQLException e) {
@@ -184,47 +170,31 @@ public class ZConnectionPool implements AutoCloseable {
         }
     }
 
-    void releaseConnection(ZPooledConnectionHandler handler) {
-        Connection physical = handler.getDelegate();
-        try {
-            if (closed) {
-                try {
-                    objectPool.invalidateObject(physical);
-                } catch (Throwable ignored) {
-                    // ignore
-                }
-                return;
+    void recycle(ZPooledConnection proxy, ConnectionEntry entry) {
+        if (activeConnections != null) {
+            activeConnections.remove(proxy);
+        }
+        if (closed || entry.isBroken()) {
+            discardedCount.increment();
+            try {
+                objectPool.invalidateEntry(entry);
+            } catch (Throwable t) {
+                log.debug("{} - Failed to invalidate connection: {}", config.getPoolName(), t.getMessage());
             }
-            handler.resetConnectionState();
-            objectPool.returnObject(physical);
+            return;
+        }
+        try {
+            objectPool.returnEntry(entry);
         } catch (Throwable t) {
-            log.debug("{} - Failed to reset/return connection, evicting physical connection: {}",
+            discardedCount.increment();
+            log.debug("{} - Failed to return connection, evicting physical connection: {}",
                     config.getPoolName(), t.getMessage());
             try {
-                objectPool.invalidateObject(physical);
+                objectPool.invalidateEntry(entry);
             } catch (Throwable ignored) {
                 // ignore
             }
-        } finally {
-            releasedCount.incrementAndGet();
-            Connection proxy = handler.getProxy();
-            if (proxy != null) {
-                activeConnections.remove(proxy);
-            }
         }
-    }
-
-    void abortConnection(ZPooledConnectionHandler handler) {
-        Connection proxy = handler.getProxy();
-        if (proxy != null) {
-            activeConnections.remove(proxy);
-        }
-        try {
-            objectPool.invalidateObject(handler.getDelegate());
-        } catch (Throwable t) {
-            log.debug("{} - Failed to abort connection: {}", config.getPoolName(), t.getMessage());
-        }
-        releasedCount.incrementAndGet();
     }
 
     public void suspend() {
@@ -258,16 +228,17 @@ public class ZConnectionPool implements AutoCloseable {
         return closed;
     }
 
+    boolean isLeakDetectionEnabled() {
+        return activeConnections != null;
+    }
+
     private void awaitResume() throws SQLException {
-        if (!suspended) {
-            return;
-        }
         long deadline = System.currentTimeMillis() + config.getConnectionTimeout();
         synchronized (suspendMonitor) {
             while (suspended && !closed) {
                 long remaining = deadline - System.currentTimeMillis();
                 if (remaining <= 0) {
-                    acquireTimeoutCount.incrementAndGet();
+                    acquireTimeoutCount.increment();
                     throw new SQLTransientConnectionException(
                             config.getPoolName() + " - Connection is not available, pool is suspended", "08001");
                 }
@@ -279,12 +250,6 @@ public class ZConnectionPool implements AutoCloseable {
                             config.getPoolName() + " - Interrupted while pool is suspended", "08001", e);
                 }
             }
-        }
-    }
-
-    private void checkOpen() throws SQLException {
-        if (closed) {
-            throw new SQLException("ZPool " + config.getPoolName() + " has been closed");
         }
     }
 
@@ -304,7 +269,7 @@ public class ZConnectionPool implements AutoCloseable {
         if (closed || suspended || config.getMinimumIdle() <= 0) {
             return;
         }
-        if (getNumTotal() >= config.getMinimumIdle()) {
+        if (objectPool.getNumIdle() + objectPool.getNumActive() >= config.getMinimumIdle()) {
             return;
         }
         if (fillScheduled.compareAndSet(false, true)) {
@@ -334,57 +299,62 @@ public class ZConnectionPool implements AutoCloseable {
         }
         int attempts = 0;
         while (!closed && !suspended
-                && getNumTotal() < minIdle
-                && getNumTotal() < config.getMaximumPoolSize()
+                && objectPool.getNumTotal() < minIdle
+                && objectPool.getNumTotal() < config.getMaximumPoolSize()
                 && attempts < minIdle + 2) {
             attempts++;
-            int before = getNumTotal();
+            int before = objectPool.getNumTotal();
             try {
-                objectPool.addObject();
+                objectPool.addEntry();
             } catch (Throwable t) {
                 log.debug("{} - Failed to fill minimumIdle: {}", config.getPoolName(), t.getMessage());
                 return;
             }
-            if (getNumTotal() <= before) {
+            if (objectPool.getNumTotal() <= before) {
                 return;
             }
         }
     }
 
     private void detectLeaks() {
+        if (activeConnections == null) {
+            return;
+        }
         long threshold = config.getLeakDetectionThreshold();
         if (threshold <= 0) {
             return;
         }
         long now = System.currentTimeMillis();
-        for (ZPooledConnectionHandler handler : activeConnections.values()) {
-            if (handler.isClosed()) {
+        for (ZPooledConnection connection : activeConnections.keySet()) {
+            if (connection.isClosed()) {
                 continue;
             }
-            long borrowedFor = now - handler.getBorrowTime();
-            if (borrowedFor > threshold && handler.markLeakReported()) {
-                leakDetections.incrementAndGet();
+            long borrowedFor = now - connection.getBorrowTime();
+            if (borrowedFor > threshold && connection.markLeakReported()) {
+                leakDetections.increment();
                 log.warn("{} - Connection leak detection triggered, connection borrowed for {} ms",
-                        config.getPoolName(), borrowedFor, handler.getBorrowStack());
+                        config.getPoolName(), borrowedFor, connection.getBorrowStack());
             }
         }
     }
 
     public ZPoolMetrics getMetrics() {
+        int active = objectPool.getNumActive();
+        long released = objectPool.getCompletedReturns() + discardedCount.sum();
         return new ZPoolMetrics(
                 config.getPoolName(),
-                objectPool.getNumActive(),
+                active,
                 objectPool.getNumIdle(),
                 getNumTotal(),
-                waitingThreads.get(),
+                objectPool.getNumWaiters(),
                 factory.getCreated(),
                 factory.getDestroyed(),
-                acquiredCount.get(),
-                releasedCount.get(),
-                acquireTimeoutCount.get(),
+                released + active,
+                released,
+                acquireTimeoutCount.sum(),
                 factory.getValidationFailures(),
-                totalBorrowWaitMs.get(),
-                leakDetections.get(),
+                objectPool.getTotalWaitMillis(),
+                leakDetections.sum(),
                 suspended);
     }
 
@@ -397,7 +367,7 @@ public class ZConnectionPool implements AutoCloseable {
     }
 
     public int getNumTotal() {
-        return objectPool.getNumActive() + objectPool.getNumIdle();
+        return objectPool.getNumTotal();
     }
 
     public ZPoolConfig getConfig() {
@@ -422,16 +392,17 @@ public class ZConnectionPool implements AutoCloseable {
         if (executor != null) {
             executor.shutdownNow();
         }
-        List<ZPooledConnectionHandler> handlers = new ArrayList<>(activeConnections.values());
-        for (ZPooledConnectionHandler handler : handlers) {
-            handler.markClosedExternally();
-            try {
-                objectPool.invalidateObject(handler.getDelegate());
-            } catch (Throwable ignored) {
-                // ignore
+        if (activeConnections != null) {
+            for (ZPooledConnection connection : activeConnections.keySet()) {
+                connection.markClosedExternally();
+                try {
+                    objectPool.invalidateEntry(connection.getEntry());
+                } catch (Throwable ignored) {
+                    // ignore
+                }
             }
+            activeConnections.clear();
         }
-        activeConnections.clear();
         try {
             objectPool.close();
         } catch (Throwable t) {

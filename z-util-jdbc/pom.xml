@@ -104,6 +104,13 @@
             <version>2.2.224</version>
             <scope>test</scope>
         </dependency>
+        <!-- 性能基准对比对象（仅测试域） -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>6.3.3</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.github.yuku123</groupId>
             <artifactId>z-util-parser-json</artifactId>

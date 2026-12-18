@@ -96,12 +96,34 @@ public class ZPoolDataSource implements DataSource, java.io.Closeable {
 
     @Override
     public Connection getConnection() throws SQLException {
-        return getPool().getConnection();
+        ZConnectionPool current = pool;
+        if (current == null) {
+            current = initializePool();
+        }
+        return current.getConnection();
     }
 
     @Override
     public Connection getConnection(String username, String password) throws SQLException {
-        return getPool().getConnection(username, password);
+        ZConnectionPool current = pool;
+        if (current == null) {
+            current = initializePool();
+        }
+        return current.getConnection(username, password);
+    }
+
+    private ZConnectionPool initializePool() throws SQLException {
+        synchronized (this) {
+            if (pool == null) {
+                try {
+                    pool = new ZConnectionPool(config);
+                } catch (RuntimeException e) {
+                    throw new SQLException("Failed to initialize connection pool " + config.getPoolName()
+                            + ": " + e.getMessage(), "08001", e);
+                }
+            }
+            return pool;
+        }
     }
 
     @Override

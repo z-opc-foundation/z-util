@@ -1,7 +1,6 @@
 package com.zifang.util.core.pattern.pool;
 
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 
 /**
  * 池化对象包装器
@@ -12,13 +11,22 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class PooledObject<T> {
 
+    private static final PooledObjectState[] STATES = PooledObjectState.values();
+    private static final AtomicIntegerFieldUpdater<PooledObject> STATE_UPDATER =
+            AtomicIntegerFieldUpdater.newUpdater(PooledObject.class, "state");
+
+    private static final int IDLE = PooledObjectState.IDLE.ordinal();
+    private static final int ALLOCATED = PooledObjectState.ALLOCATED.ordinal();
+    private static final int EVICTION = PooledObjectState.EVICTION.ordinal();
+    private static final int INVALID = PooledObjectState.INVALID.ordinal();
+
     private final T object;
-    private final AtomicInteger state;
+    private volatile int state = IDLE;
     private final long createTime;
-    private final AtomicLong lastBorrowTime;
-    private final AtomicLong lastReturnTime;
-    private final AtomicLong borrowCount;
-    private final AtomicLong useCount;
+    private long lastBorrowTime;
+    private long lastReturnTime;
+    private long borrowCount;
+    private long useCount;
 
     /**
      * PooledObject方法。
@@ -26,12 +34,11 @@ public class PooledObject<T> {
      */
     public PooledObject(T object) {
         this.object = object;
-        this.state = new AtomicInteger(PooledObjectState.IDLE.ordinal());
         this.createTime = System.currentTimeMillis();
-        this.lastBorrowTime = new AtomicLong(createTime);
-        this.lastReturnTime = new AtomicLong(createTime);
-        this.borrowCount = new AtomicLong(0);
-        this.useCount = new AtomicLong(0);
+        this.lastBorrowTime = createTime;
+        this.lastReturnTime = createTime;
+        this.borrowCount = 0L;
+        this.useCount = 0L;
     }
 
     /**
@@ -52,65 +59,65 @@ public class PooledObject<T> {
      * 获取最后借用时间
      */
     public long getLastBorrowTime() {
-        return lastBorrowTime.get();
+        return lastBorrowTime;
     }
 
     /**
      * 获取最后归还时间
      */
     public long getLastReturnTime() {
-        return lastReturnTime.get();
+        return lastReturnTime;
     }
 
     /**
      * 获取借用次数
      */
     public long getBorrowCount() {
-        return borrowCount.get();
+        return borrowCount;
     }
 
     /**
      * 获取使用次数
      */
     public long getUseCount() {
-        return useCount.get();
+        return useCount;
     }
 
     /**
      * 获取空闲时间（毫秒）
      */
     public long getIdleTime() {
-        return System.currentTimeMillis() - lastReturnTime.get();
+        return System.currentTimeMillis() - lastReturnTime;
     }
 
     /**
      * 获取使用时间（毫秒）
      */
     public long getActiveTime() {
-        return System.currentTimeMillis() - lastBorrowTime.get();
+        return System.currentTimeMillis() - lastBorrowTime;
     }
 
     /**
      * 是否空闲
      */
     public boolean isIdle() {
-        return state.get() == PooledObjectState.IDLE.ordinal();
+        return state == IDLE;
     }
 
     /**
      * 分配（借用）
      */
     public boolean allocate() {
-        return state.compareAndSet(PooledObjectState.IDLE.ordinal(), PooledObjectState.ALLOCATED.ordinal());
+        return STATE_UPDATER.compareAndSet(this, IDLE, ALLOCATED);
     }
 
     /**
      * 归还
      */
     public void returnObject() {
-        if (state.compareAndSet(PooledObjectState.ALLOCATED.ordinal(), PooledObjectState.IDLE.ordinal())) {
-            lastReturnTime.set(System.currentTimeMillis());
-            useCount.incrementAndGet();
+        if (STATE_UPDATER.compareAndSet(this, ALLOCATED, IDLE)) {
+            lastReturnTime = System.currentTimeMillis();
+            useCount++;
         }
     }
 
@@ -118,14 +125,14 @@ public class PooledObject<T> {
      * 标记为废弃
      */
     public void invalidate() {
-        state.set(PooledObjectState.INVALID.ordinal());
+        state = INVALID;
     }
 
     /**
      * 标记为正在验证
      */
     public boolean startEvictionTest() {
-        return state.compareAndSet(PooledObjectState.IDLE.ordinal(), PooledObjectState.EVICTION.ordinal());
+        return STATE_UPDATER.compareAndSet(this, IDLE, EVICTION);
     }
 
     /**
@@ -133,9 +140,9 @@ public class PooledObject<T> {
      */
     public void endEvictionTest(boolean evictable) {
         if (evictable) {
-            state.set(PooledObjectState.IDLE.ordinal());
+            state = IDLE;
         } else {
-            state.set(PooledObjectState.INVALID.ordinal());
+            state = INVALID;
         }
     }
 
@@ -143,15 +150,15 @@ public class PooledObject<T> {
      * 获取状态
      */
     public PooledObjectState getState() {
-        return PooledObjectState.values()[state.get()];
+        return STATES[state];
     }
 
     /**
      * 记录借用
      */
     public void recordBorrow() {
-        lastBorrowTime.set(System.currentTimeMillis());
-        borrowCount.incrementAndGet();
+        lastBorrowTime = System.currentTimeMillis();
+        borrowCount++;
     }
 
     @Override

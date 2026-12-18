@@ -16,12 +16,17 @@ import java.util.concurrent.atomic.AtomicLong;
  * 基于 pattern 模块 {@link PooledObjectFactory} 的物理连接工厂：
  * 负责建连、连接初始化参数应用、活性校验与销毁。
  */
-class ConnectionObjectFactory implements PooledObjectFactory<Connection> {
+final class ConnectionObjectFactory implements PooledObjectFactory<Connection> {
 
     private static final long ALIVE_BYPASS_WINDOW_MS = 500L;
 
     private final ZPoolConfig config;
     private final String poolName;
+    private final long maxLifetime;
+    private final long idleTimeout;
+    private final long keepaliveTime;
+    private final String connectionTestQuery;
+    private final int validationTimeoutSeconds;
     private final AtomicLong created = new AtomicLong();
     private final AtomicLong destroyed = new AtomicLong();
     private final AtomicLong validationFailures = new AtomicLong();
@@ -29,6 +34,12 @@ class ConnectionObjectFactory implements PooledObjectFactory<Connection> {
     ConnectionObjectFactory(ZPoolConfig config) {
         this.config = config;
         this.poolName = config.getPoolName();
+        this.maxLifetime = config.getMaxLifetime();
+        this.idleTimeout = config.getIdleTimeout();
+        this.keepaliveTime = config.getKeepaliveTime();
+        this.connectionTestQuery = config.getConnectionTestQuery();
+        this.validationTimeoutSeconds = (int) Math.max(1L, Math.min(Integer.MAX_VALUE,
+                (config.getValidationTimeout() + 999L) / 1000L));
         if (config.getDriverClassName() != null && !config.getDriverClassName().isEmpty()) {
             try {
                 Class.forName(config.getDriverClassName());
@@ -94,7 +105,7 @@ class ConnectionObjectFactory implements PooledObjectFactory<Connection> {
             connection = openConnection(null, null);
             applyConnectionSetup(connection);
             created.incrementAndGet();
-            return new PooledObject<>(connection);
+            return captureEntry(connection);
         } catch (SQLException e) {
             closeQuietly(connection);
             throw new PoolConnectionException("Failed to create connection in " + poolName + ": " + e.getMessage(), e);
@@ -102,6 +113,32 @@ class ConnectionObjectFactory implements PooledObjectFactory<Connection> {
             closeQuietly(connection);
             throw e;
         }
+    }
+
+    /**
+     * 按当前连接实际状态与配置快照构造池条目（不打开新连接）。
+     */
+    ConnectionEntry captureEntry(Connection connection) throws SQLException {
+        boolean defaultAutoCommit = config.isAutoCommit();
+        boolean defaultReadOnly = config.isReadOnly();
+        String isolation = config.getTransactionIsolation();
+        int defaultIsolation = isolation == null || isolation.isEmpty()
+                ? connection.getTransactionIsolation()
+                : ZPoolConfig.parseTransactionIsolation(isolation);
+        String defaultCatalog = config.getCatalog() != null && !config.getCatalog().isEmpty()
+                ? config.getCatalog() : connection.getCatalog();
+        String defaultSchema;
+        if (config.getSchema() != null && !config.getSchema().isEmpty()) {
+            defaultSchema = config.getSchema();
+        } else {
+            try {
+                defaultSchema = connection.getSchema();
+            } catch (Throwable ignored) {
+                defaultSchema = null;
+            }
+        }
+        return new ConnectionEntry(connection, defaultAutoCommit, defaultReadOnly,
+                defaultIsolation, defaultCatalog, defaultSchema);
     }
 
     @Override
@@ -116,35 +153,42 @@ class ConnectionObjectFactory implements PooledObjectFactory<Connection> {
 
     @Override
     public boolean validateObject(PooledObject<Connection> p) {
-        Connection connection = p == null ? null : p.getObject();
+        if (p == null) {
+            return false;
+        }
+        if (p instanceof ConnectionEntry && ((ConnectionEntry) p).isBroken()) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (maxLifetime > 0 && now - p.getCreateTime() > maxLifetime) {
+            return false;
+        }
+        Connection connection = p.getObject();
         if (connection == null) {
             return false;
+        }
+        if (p.getState() == PooledObjectState.EVICTION) {
+            long idleTime = now - p.getLastReturnTime();
+            if (idleTimeout > 0 && idleTime > idleTimeout) {
+                return false;
+            }
+            if (keepaliveTime > 0 && idleTime >= keepaliveTime) {
+                return ping(connection);
+            }
+            try {
+                return !connection.isClosed();
+            } catch (Throwable t) {
+                validationFailures.incrementAndGet();
+                return false;
+            }
+        }
+        // 借出校验：回到池中不足 alive bypass 窗口的连接无需任何 JDBC 调用，直接放行
+        if (now - p.getLastReturnTime() < ALIVE_BYPASS_WINDOW_MS) {
+            return true;
         }
         try {
             if (connection.isClosed()) {
                 return false;
-            }
-            long now = System.currentTimeMillis();
-            long maxLifetime = config.getMaxLifetime();
-            if (maxLifetime > 0 && now - p.getCreateTime() > maxLifetime) {
-                return false;
-            }
-            boolean evictionTest = p.getState() == PooledObjectState.EVICTION;
-            long idleTime = p.getIdleTime();
-            if (evictionTest) {
-                long idleTimeout = config.getIdleTimeout();
-                if (idleTimeout > 0 && idleTime > idleTimeout) {
-                    return false;
-                }
-                long keepalive = config.getKeepaliveTime();
-                if (keepalive > 0 && idleTime >= keepalive) {
-                    return ping(connection);
-                }
-                return true;
-            }
-            // 借出校验：回到池中不足 alive bypass 窗口的连接直接放行，降低开销
-            if (idleTime < ALIVE_BYPASS_WINDOW_MS) {
-                return true;
             }
             return ping(connection);
         } catch (Throwable t) {
@@ -155,17 +199,14 @@ class ConnectionObjectFactory implements PooledObjectFactory<Connection> {
 
     private boolean ping(Connection connection) {
         try {
-            String testQuery = config.getConnectionTestQuery();
-            if (testQuery != null && !testQuery.isEmpty()) {
+            if (connectionTestQuery != null && !connectionTestQuery.isEmpty()) {
                 try (Statement statement = connection.createStatement()) {
-                    statement.setQueryTimeout((int) Math.max(1, (config.getValidationTimeout() + 999) / 1000));
-                    statement.execute(testQuery);
+                    statement.setQueryTimeout(validationTimeoutSeconds);
+                    statement.execute(connectionTestQuery);
                 }
                 return true;
             }
-            int timeoutSeconds = (int) Math.max(1, Math.min(Integer.MAX_VALUE,
-                    (config.getValidationTimeout() + 999) / 1000));
-            boolean valid = connection.isValid(timeoutSeconds);
+            boolean valid = connection.isValid(validationTimeoutSeconds);
             if (!valid) {
                 validationFailures.incrementAndGet();
             }
