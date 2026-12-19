@@ -1,6 +1,7 @@
 package com.zifang.util.db.context;
 
 import com.alibaba.druid.pool.DruidDataSource;
+import com.zifang.util.core.lang.StringUtil;
 import com.zifang.util.core.lang.exception.BusinessException;
 import com.zifang.util.core.meta.BaseStatusCode;
 import com.zifang.util.db.dialect.Dialect;
@@ -179,11 +180,7 @@ public class DataSourceRegistry implements AutoCloseable {
     }
 
     private static String trimToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        return StringUtil.trimToNull(value);
     }
 
     private static String requireCode(DataSourceDTO def) {
