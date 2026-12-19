@@ -237,8 +237,15 @@ public class NumberUtil {
         if (value == null) {
             return null;
         }
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        String text = String.valueOf(value).trim();
+        if (text.isEmpty()) {
+            return null;
+        }
         try {
-            return Long.valueOf(String.valueOf(value));
+            return Long.valueOf(text);
         } catch (final NumberFormatException nfe) {
             return null;
         }

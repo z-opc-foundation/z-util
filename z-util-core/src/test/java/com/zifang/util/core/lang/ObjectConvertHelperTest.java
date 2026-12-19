@@ -30,7 +30,10 @@ class ObjectConvertHelperTest {
         assertNull(NumberUtil.toLongOrNull(null));
         assertNull(NumberUtil.toLongOrNull("abc"));
         assertEquals(Long.valueOf(12L), NumberUtil.toLongOrNull("12"));
+        assertEquals(Long.valueOf(12L), NumberUtil.toLongOrNull(" 12 "));
+        assertNull(NumberUtil.toLongOrNull("  "));
         assertEquals(Long.valueOf(7L), NumberUtil.toLongOrNull(Integer.valueOf(7)));
+        assertEquals(Long.valueOf(7L), NumberUtil.toLongOrNull(Double.valueOf(7.9)));
         assertNull(NumberUtil.toIntOrNull(null));
         assertNull(NumberUtil.toIntOrNull("abc"));
         assertEquals(Integer.valueOf(12), NumberUtil.toIntOrNull("12"));
