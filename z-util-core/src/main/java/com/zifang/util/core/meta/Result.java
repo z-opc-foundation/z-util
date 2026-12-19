@@ -97,6 +97,36 @@ public class Result<T> implements Serializable {
     }
 
     /**
+     * 创建失败的返回结果，使用指定的状态码与<b>原样错误消息</b>。
+     *
+     * <p>与 {@link #fail(String)} 的差别：不拼接 {@code BaseStatusCode.FAIL} 的「处理失败」
+     * 前缀（即 message 就是调用方给的 message，不再出现 {@code 处理失败|xxx}）。
+     * 供统一异常处理等自带业务错误码与完整文案的场景使用；既有 {@link #fail(String)}
+     * 行为保持不变，老消费者不受影响。</p>
+     *
+     * @param <T>     数据类型
+     * @param code    业务错误码
+     * @param message 错误消息（原样输出）
+     * @return 失败的Result实例
+     */
+    public static <T> Result<T> fail(int code, String message) {
+        return error(code, message);
+    }
+
+    /**
+     * 创建失败的返回结果，使用 {@link ResultCode} 的错误码与<b>原样错误消息</b>。
+     *
+     * @param <T>        数据类型
+     * @param resultCode 结果码枚举（取 {@link ResultCode#getCode()} 作为 code）
+     * @param message    错误消息（原样输出）
+     * @return 失败的Result实例
+     * @see #fail(int, String)
+     */
+    public static <T> Result<T> fail(ResultCode resultCode, String message) {
+        return error(resultCode.getCode(), message);
+    }
+
+    /**
      * 构建格式化消息，支持占位符替换和参数拼接
      * <p>
      * 如果消息中包含{}占位符，则使用String.format进行格式化；
