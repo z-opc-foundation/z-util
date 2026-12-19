@@ -25,6 +25,28 @@ public class StringUtilTest {
     }
 
     @Test
+    public void trimToNull() {
+        assertNull(StringUtil.trimToNull(null));
+        assertNull(StringUtil.trimToNull(""));
+        assertNull(StringUtil.trimToNull("   "));
+        assertEquals("abc", StringUtil.trimToNull(" abc "));
+    }
+
+    @Test
+    public void trimToEmpty() {
+        assertEquals("", StringUtil.trimToEmpty(null));
+        assertEquals("", StringUtil.trimToEmpty("   "));
+        assertEquals("abc", StringUtil.trimToEmpty(" abc "));
+    }
+
+    @Test
+    public void nullToEmpty() {
+        assertEquals("", StringUtil.nullToEmpty(null));
+        assertEquals("", StringUtil.nullToEmpty(""));
+        assertEquals(" abc ", StringUtil.nullToEmpty(" abc "));
+    }
+
+    @Test
     /**
      * isAllLowerCase方法。
      */

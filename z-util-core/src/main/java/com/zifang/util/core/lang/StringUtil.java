@@ -100,6 +100,40 @@ public class StringUtil {
     }
 
     /**
+     * 值 trim 后为空则返回 null，否则返回 trim 结果。
+     *
+     * @param s 原字符串，可为 null
+     * @return trim 后的字符串；null 或全空白时返回 null
+     */
+    public static String trimToNull(String s) {
+        if (s == null) {
+            return null;
+        }
+        String trimmed = s.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /**
+     * 值 trim 后返回，null 转为空串。
+     *
+     * @param s 原字符串，可为 null
+     * @return trim 后的字符串；null 时返回 ""
+     */
+    public static String trimToEmpty(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    /**
+     * null 转为空串，其余原样返回（不 trim）。
+     *
+     * @param s 原字符串，可为 null
+     * @return 非 null 原值；null 时返回 ""
+     */
+    public static String nullToEmpty(String s) {
+        return s == null ? "" : s;
+    }
+
+    /**
      * Checks if a String is empty.
      * A String is considered empty if it is null or has a length of zero.
      *
