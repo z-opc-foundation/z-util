@@ -1613,6 +1613,13 @@ public class StringUtil {
         return object == null ? nullStr : object.toString();
     }
 
+    /**
+     * 对象转字符串，null 返回 null；其余按 {@link String#valueOf(Object)}。
+     */
+    public static String toString(Object object) {
+        return object == null ? null : String.valueOf(object);
+    }
+
 
     /**
      * 页面中去除字符串中的空格、回车、换行符、制表符

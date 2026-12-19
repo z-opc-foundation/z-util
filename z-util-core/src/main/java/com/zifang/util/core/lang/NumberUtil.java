@@ -214,6 +214,45 @@ public class NumberUtil {
     }
 
     /**
+     * 对象转 long，转换失败返回默认值：Number 直接取 longValue，其他值按字符串 trim 后解析。
+     */
+    public static long toLong(final Object value, final long defaultValue) {
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        if (value == null) {
+            return defaultValue;
+        }
+        try {
+            return Long.parseLong(String.valueOf(value).trim());
+        } catch (final NumberFormatException nfe) {
+            return defaultValue;
+        }
+    }
+
+    /**
+     * 对象转 Long，null 或不可解析返回 null。
+     */
+    public static Long toLongOrNull(final Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Long.valueOf(String.valueOf(value));
+        } catch (final NumberFormatException nfe) {
+            return null;
+        }
+    }
+
+    /**
+     * 对象转 Integer，null 或不可解析返回 null。
+     */
+    public static Integer toIntOrNull(final Object value) {
+        Long result = toLongOrNull(value);
+        return result == null ? null : result.intValue();
+    }
+
+    /**
      * <p>将字符串转换为 float 类型，转换失败时返回 0.0f。</p>
      *
      * <p>如果字符串为 {@code null}，则返回 0.0f。</p>
