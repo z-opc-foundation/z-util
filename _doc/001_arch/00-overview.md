@@ -46,8 +46,7 @@ z-util/
 │       ├── z-util-parser-ini/    #   IniParser / IniG4Parser
 │       ├── z-util-parser-properties/
 │       └── z-util-parser-proto/  #   ProtoParser / ProtoG4Parser
-├── z-util-wf/                    # 内存工作流家族（pom 聚合）
-│   └── z-util-wf-kernel/         # DAG 模型 + BPMN 解析 + runtime + persistence + interfaces（31）
+├── z-util-flow/                  # 内存工作流工具包（jar：DAG 模型 + BPMN 解析 + 状态机/token runtime + persistence + interfaces）
 ├── z-util-http/                  # HTTP 家族（jar + 3 个子件）
 │   ├── z-util-http-core/         #   注解式客户端 / curl 解析 / SSE（19）
 │   ├── z-util-http-proxy/        #   代理（30）
@@ -143,7 +142,7 @@ z-util/
 | `z-util-cli` | `CLI` / `CommandLine` / `DefaultParser` / `OptionGroup` / `help.HelpFormatter` |
 | `z-util-ch` | `PinyinGeneratorUtil` / `IdcardUtil` / `MoneyUtil` / `NumberChineseUtil` / `WeekUtil` |
 | `z-util-visualization` | Swing 图表与算法可视化（`chart.*` / `swing.AlgoVisualizer`） |
-| `z-util-wf-kernel` | 内存工作流：`bpmn.BpmnXmlParser` / `engine.runtime.WorkflowRuntimeEngine` / `engine.runtime.GatewayEvaluator` / `persistence.FileWorkflowPersistencePlugin` |
+| `z-util-flow` | 内存工作流：`bpmn.BpmnXmlParser` / `engine.runtime.WorkflowRuntimeEngine` / `engine.runtime.WorkflowExecutionStateMachine` / `engine.runtime.GatewayEvaluator` / `persistence.FileWorkflowPersistencePlugin` |
 | `z-util-devops-git` | JGit / Shell 的 Git 能力 + GitHub API；GitHub REST 入口切 okhttp 的进度见 `_doc/001_arch/07-roadmap.md` |
 
 ## 4. 对外集成 / 上下游
@@ -171,7 +170,7 @@ z-util/
 1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，121 条
    `dependencyManagement` 全部自供；发布出去的根 pom 在 repo1 可被任何消费者独立解析。
 2. **聚合件 8 个、jar 件 62 个**：8 个 `packaging=pom` 纯聚合件（`z-util-dsl` / `z-util-expr` /
-   `z-util-parser` / `z-util-pattern` / `z-util-serialize` / `z-util-wf` / `z-util-devops` /
+   `z-util-parser` / `z-util-pattern` / `z-util-serialize` / `z-util-devops` /
    `z-util-all`）只做模块编排，不产 jar。
 3. **expr 6 引擎各管一种语言、互不共用 SPI**：`z-util-expr-el` / `-js` / `-groovy` / `-lua` /
    `-sql` / `-obj` 各自独立，避免"万能表达式引擎"变成大杂烩。
@@ -222,8 +221,8 @@ z-util/
 │       ├── z-util-parser-json/src/main/java/com/zifang/util/json/       # 包名是 json 不是 parser
 │       ├── z-util-parser-xml/src/main/java/com/zifang/util/xml/
 │       └── z-util-parser-yaml/src/main/java/com/zifang/util/yaml/
-├── z-util-wf/z-util-wf-kernel/src/main/java/com/zifang/util/wf/kernel/
-│   ├── components/  config/  bpmn/  engine/runtime/  engine/interfaces/  persistence/  json/
+├── z-util-flow/src/main/java/com/zifang/util/flow/
+│   ├── conponents/  config/  bpmn/  engine/runtime/  engine/interfaces/  persistence/  json/
 ├── z-util-http/
 │   ├── z-util-http-core/src/main/java/com/zifang/util/http/{base,client,parser,sse}/
 │   ├── z-util-http-proxy/src/main/java/com/zifang/util/http/client/      # 与 core 同在 http 包下

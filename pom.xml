@@ -195,7 +195,7 @@
         <module>z-util-media</module>
         <module>z-util-dsl</module>
         <!-- z-util-parser / z-util-expr 已收编进 z-util-dsl 家族 (2026-10-02) -->
-        <module>z-util-wf</module>
+        <module>z-util-flow</module>
         <module>z-util-visualization</module>
         <module>z-util-jdbc</module>
         <module>z-util-http</module>
@@ -386,7 +386,7 @@
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-wf</artifactId>
+                <artifactId>z-util-flow</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
@@ -966,11 +966,6 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-aop</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-wf-kernel</artifactId>
                 <version>${revision}</version>
             </dependency>
             <!-- z-util-pattern 家族 18 件：GoF 各自的实现件，传递依赖链最深的一簇，
