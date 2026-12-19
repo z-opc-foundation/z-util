@@ -1,6 +1,6 @@
 # z-util
 
-> 一人公司基座的底层 Java 工具库 —— 94 个模块 POM · Java 8/17 口径 · 按需引用、按需升级。
+> 一人公司基座的底层 Java 工具库 —— 93 个模块 POM · Java 8/17 口径 · 按需引用、按需升级。
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.yuku123/z-util-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.yuku123/z-util-core)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -27,7 +27,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | **当前版本** | `1.2.15`（根 POM `<properties><revision>`，CI-friendly versions + flatten-maven-plugin `resolveCiFriendliesOnly`；2026-10-19 按 pom 现读订正，此前 README 写的 1.0.16 已过期） |
 | **父项目** | **无**（2026-10-03 起本仓是一棵独立的 POM 树：根 POM 不写 `<parent>`，也不 import 任何外部 BOM，发布的根 pom 在 repo1 可被独立解析） |
 | **Maven Central** | 已发布：实测 `1.0.14` 下 **46 个构件的 `.pom` 全部 HTTP 200**（根 `z-util` + 45 个 reactor 模块）。 |
-| **模块数** | 根 POM `<modules>` **29** 个条目；展开后共 **94 个模块 POM = 84 个 jar + 10 个 pom**（10 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr` / `-parser`）/ `z-util-pattern` / `z-util-serialize` / `z-util-codegen` / `z-util-doc`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条） |
+| **模块数** | 根 POM `<modules>` **29** 个条目；展开后共 **93 个模块 POM = 84 个 jar + 9 个 pom**（9 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr` / `-parser`）/ `z-util-pattern` / `z-util-serialize` / `z-util-codegen` / `z-util-doc`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个） |
 | **运行口径** | Java 17（`compile.version=17`，根 POM `maven-compiler-plugin` 钉 `source/target=${compile.version}`；与 `z-boot-parent` 1.2.2 火车口径对齐） |
 | **测试运行 JDK** | 全量 `mvn test` 需 JDK 9+，组织口径用 **JDK 17**（原因见「🧪 测试」） |
 | **默认端口** | 无（这是库，不监听端口）。`z-util-http` 的 `AllPathHttpServer` 基于 JDK `com.sun.net.httpserver`，端口由调用方传入 |
@@ -43,7 +43,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 
 | 模块（`<module>` 顺序） | 类型 | 职责 | 关键入口（实测存在的类） |
 |------|------|------|------|
-| `z-util-core` | jar | 基础工具：集合/字符串/IO/并发/加密/JWT/限流/熔断/调度 | `StringUtil` `CollectionUtil` `BeanUtil` `ReflectUtil` `FileUtil` `ZipUtil` `JarUtil` `XmlUtil` `Assert` `StopWatch` `EventBus`；`jwt.Jwt`/`Claims`/`HmacSha256`；`encrypt.AesUtil`/`RsaUtil`/`MD5Utils`/`Base64Utils`/`HMAC`/`ApiSignUtil`/`Base62`；`ratelimit.SlidingWindowRateLimiter`/`TokenBucketRateLimiter`；`resilience.CircuitBreaker`/`Bulkhead`/`TimeLimiter`；`meta.page.PageResult`；`lang.concurrency.NameThreadFactory`；`pattern.*`（chain/command/composite/factory/state/pool/event/spi） |
+| `z-util-core` | jar | 基础工具：集合/字符串/IO/并发/加密/JWT/限流/熔断/调度 | `StringUtil` `CollectionUtil` `BeanUtil` `ReflectUtil` `FileUtil` `ZipUtil` `JarUtil` `XmlUtil` `Assert` `StopWatch` `EventBus`；`jwt.Jwt`/`Claims`/`HmacSha256`；`encrypt.AesUtil`/`RsaUtil`/`MD5Utils`/`Base64Utils`/`HMAC`/`ApiSignUtil`/`Base62`；`ratelimit.SlidingWindowRateLimiter`/`TokenBucketRateLimiter`；`resilience.CircuitBreaker`/`Bulkhead`/`TimeLimiter`；`meta.page.PageResult`；`lang.concurrency.NameThreadFactory`；`lang` 下对标 Guava 的原生工具：`Preconditions`/`Strings`/`Joiner`/`Splitter`/`CaseFormat`/`Suppliers`/`MoreObjects`/`CharMatcher`/`ComparisonChain`/`IntMath`/`LongMath`，`lang.collection` 下 `Range`/`Multiset`/`Multimap`/`BiMap`/`Table`；`pattern.*`（chain/command/composite/factory/state/pool/event/spi） |
 | `z-util-media` | jar | 图像处理、验证码、GIF、二维码 | `CaptchaUtil`、`GifEncoder`/`GifBuilder`、`ColorUtil`、`graph/QRCode`（encoder + decoder） |
 | `z-util-dsl` | **pom 聚合** | 语言处理家族：`z-util-dsl-kernel`（自研词法/语法/AST + **运行时动态加载 `.g4`**）+ `z-util-expr`（6 引擎）+ `z-util-parser`（8 格式） | kernel：`g4.DynamicLexer`、`DynamicParser`、`G4FileParser`、`ASTFactory`、`ASTNode`、`token.Lexer` |
 | `z-util-flow` | jar | 纯内存工作流工具包：DAG 模型 + BPMN 解析 + 状态机 / token runtime + persistence + interfaces。`JavaEngine`/`PythonEngine` 两个占位实现与 `JavaHandle` 在 test 域（不发布、不挂 @Test） | `conponents.WorkFlowApplication` / `WorkFlowApplicationContext` / `Task`；`config.WorkflowNode` / `Connector` / `Engine`；`bpmn.Bpmn` / `BpmnDiagram` / `BpmnProcess` / `BpmnModelConverter` / `BpmnXmlParser`；`engine.runtime.WorkflowRuntimeEngine` / `WorkflowExecutionStateMachine` / `WorkflowToken` / `ExpressionLexer` / `GatewayEvaluator` / `ExecutionResult`；`engine.interfaces.EngineFactory`（自注册，无 reactor cycle）；`persistence.FileWorkflowPersistencePlugin`；`json.WorkflowConfigurationSerializer` |
@@ -281,7 +281,7 @@ codegen-core / codegen-bean / codegen-mapper / codegen-service / codegen-meta / 
 doc-define / doc-txt / doc-docx / doc-doc / doc-epub / doc-pdf / doc-xlsx / doc-pptx /
 doc-ole / doc-xls / doc-rtf）。
 `z-util-cache`（已降 `z-util-pattern-cache`）、`z-util-ioc`、`z-util-aop`、`z-util-validation`（已降 `z-util-pattern-validation`）与各 `serialize-*`、`codegen-it`、其余 `parser-*` /
-`expr-*` 子模块**不在** `z-util-all` 里 —— 引这些要么显式写版本，要么直接用根 `z-util` POM 的 DM（那里覆盖 **82** 个自家构件，其中 jar 件 **78** 个、聚合 pom 件 4 个）。
+`expr-*` 子模块**不在** `z-util-all` 里 —— 引这些要么显式写版本，要么直接用根 `z-util` POM 的 DM（那里覆盖 **81** 个自家构件，其中 jar 件 **78** 个、聚合 pom 件 3 个）。
 
 ### 本地构建
 
@@ -377,7 +377,7 @@ bash _doc/003_script/install-settings.sh               # 把 server id=central �
 4. **`z-util-pattern-cache` 没有分布式后端**，只有进程内实现（W-TinyLFU / LRU / Loading / Transactional / Metered）。
    需要跨节点一致请另找 z-cache。
 5. **`netty-all` 与 `guava`/`jsoup` 是"账面依赖"**：前者在 `z-util-http` 的 POM 里声明但代码零引用，
-   后两者只在根 DM 里管版本、没有模块使用。别据此推断本仓有 Netty 网关或 Guava 依赖。
+   后两者只在根 DM 里管版本、没有模块使用。别据此推断本仓有 Netty 网关或 Guava 依赖（对标 Guava 的常用工具在 `z-util-core` 的 `lang` / `lang.collection` 里原生实现，不引入 Guava 依赖）。
 
 ---
 
@@ -487,7 +487,7 @@ _Maintained by the z-opc-foundation organization._
 | [z-task](https://github.com/z-opc-foundation/z-task) | 任务协作平台——项目空间/看板/任务卡片（看板范式，对标 Trello·Teambition） |
 | [z-team](https://github.com/z-opc-foundation/z-team) | 数字员工协同域——全栈独立仓，自 z-opc 毕业 |
 | [z-trade](https://github.com/z-opc-foundation/z-trade) | 交易域独立仓——自 z-opc reactor 迁出 |
-| [z-util](https://github.com/z-opc-foundation/z-util) | 底层 Java 工具库——94 个模块 POM，Java 8/17 口径，按需引用按需升级 **（本仓）** |
+| [z-util](https://github.com/z-opc-foundation/z-util) | 底层 Java 工具库——93 个模块 POM，Java 8/17 口径，按需引用按需升级 **（本仓）** |
 | [z-vector](https://github.com/z-opc-foundation/z-vector) | 自研 Java 向量数据库——嵌入式+可独立部署，ANN+Payload 过滤，兼容 Qdrant REST |
 | [z-voice-demo](https://github.com/z-opc-foundation/z-voice-demo) | 语音链路 demo——流式识别→kernel LLM→流式 TTS→可打断 的契约验证实现 |
 | [z-security-watermark](https://github.com/z-opc-foundation/z-security-watermark) | 水印引擎——显式文字/图片隐写/盲水印，三种技术成对「打+验」 |
