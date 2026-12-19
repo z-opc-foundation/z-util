@@ -1,4 +1,5 @@
 package com.zifang.util.wf.kernel.persistence;
+import com.zifang.util.wf.kernel.engine.runtime.WorkflowToken;
 import java.util.List;
 import java.util.Map;
 
@@ -22,6 +23,9 @@ public class WorkflowSnapshot {
     private Map<String, Object> variables;
     private String currentNodeId;
     private String errorMessage;
+    private List<WorkflowToken> activeTokens;
+    private Map<String, Integer> joinArrivalCounts;
+    private Integer forkSequence;
     private long lastUpdatedTime;
 
     public WorkflowSnapshot() {
@@ -100,6 +104,30 @@ public class WorkflowSnapshot {
 
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
+    }
+
+    public List<WorkflowToken> getActiveTokens() {
+        return activeTokens;
+    }
+
+    public void setActiveTokens(List<WorkflowToken> activeTokens) {
+        this.activeTokens = activeTokens;
+    }
+
+    public Map<String, Integer> getJoinArrivalCounts() {
+        return joinArrivalCounts;
+    }
+
+    public void setJoinArrivalCounts(Map<String, Integer> joinArrivalCounts) {
+        this.joinArrivalCounts = joinArrivalCounts;
+    }
+
+    public Integer getForkSequence() {
+        return forkSequence;
+    }
+
+    public void setForkSequence(Integer forkSequence) {
+        this.forkSequence = forkSequence;
     }
 
     public long getLastUpdatedTime() {

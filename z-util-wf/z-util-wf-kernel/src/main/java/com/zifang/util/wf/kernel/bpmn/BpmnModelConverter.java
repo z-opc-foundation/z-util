@@ -341,27 +341,40 @@ public class BpmnModelConverter {
                     targetNode.getConnector().getPre().add(flow.getSourceRef());
                 }
 
-                // For exclusive gateway outgoing flows with condition:
-                // Store the condition on the target node so the runtime can evaluate it.
-                // The WorkflowRuntimeEngine.executeGateway() reads conditions from post-nodes.
-                if (flow.getConditionExpression() != null && !flow.getConditionExpression().isEmpty()) {
-                    // If target already has an invokeParameter (e.g., documentation), 
-                    // preserve it and add condition as a cache entry instead
-                    if (targetNode.getInvokeParameter() != null) {
-                        HashMap<String, String> cache = (HashMap<String, String>) targetNode.getCache();
-                        if (cache == null) {
-                            cache = new HashMap<>();
-                            targetNode.setCache(cache);
+                // 连线条件：
+                // 1) 始终写按源分键的 conditionExpression:<sourceId>，避免同一目标多入线时互相覆盖；
+                // 2) 兼容历史单值写法，目标无 invokeParameter 时仍写 invokeParameter（既有测试与桥接依赖）；
+                // 3) 网关出线无条件的，也写空串标记，告诉运行时不要误把目标节点的 documentation 当条件求值。
+                String condition = flow.getConditionExpression();
+                boolean hasCondition = condition != null && !condition.trim().isEmpty();
+                boolean gatewaySource = sourceNode.getType() != null
+                        && sourceNode.getType().toLowerCase().endsWith("gateway");
+                if (hasCondition || gatewaySource) {
+                    HashMap<String, String> cache = targetNode.getCache();
+                    if (cache == null) {
+                        cache = new HashMap<>();
+                        targetNode.setCache(cache);
+                    }
+                    String sourceKey = "conditionExpression:" + flow.getSourceRef();
+                    if (hasCondition) {
+                        cache.put(sourceKey, condition);
+                    } else if (!cache.containsKey(sourceKey)) {
+                        cache.put(sourceKey, "");
+                    }
+                    if (hasCondition) {
+                        if (targetNode.getInvokeParameter() == null) {
+                            targetNode.setInvokeParameter(condition);
+                        } else {
+                            cache.put("conditionExpression", condition);
                         }
-                        cache.put("conditionExpression", flow.getConditionExpression());
-                    } else {
-                        targetNode.setInvokeParameter(flow.getConditionExpression());
+                    } else if (!cache.containsKey("conditionExpression")) {
+                        cache.put("conditionExpression", "");
                     }
                 }
 
-                // Mark if this is a default flow for the source gateway
+                // 默认流：标准 default 属性（sequenceFlow 上或网关元素上）都由 parser 落到 flow.isDefault
                 if (flow.isDefault()) {
-                    HashMap<String, String> cache = (HashMap<String, String>) sourceNode.getCache();
+                    HashMap<String, String> cache = sourceNode.getCache();
                     if (cache == null) {
                         cache = new HashMap<>();
                         sourceNode.setCache(cache);

@@ -208,6 +208,25 @@ public class BpmnXmlParser {
 
         // Sequence flows
         parseSequenceFlows(processElement, diagram);
+        applyGatewayDefaultFlows(diagram);
+    }
+
+    /**
+     * 把网关上标准 BPMN {@code default="flowId"} 属性回填为对应 sequenceFlow 的 default 标记。
+     */
+    private void applyGatewayDefaultFlows(BpmnDiagram diagram) {
+        for (BpmnDiagram.BpmnNode node : diagram.getNodes()) {
+            String defaultFlowId = node.getProperty("defaultFlow");
+            if (defaultFlowId == null || defaultFlowId.isEmpty()) {
+                continue;
+            }
+            for (BpmnDiagram.BpmnSequenceFlow flow : diagram.getSequenceFlows()) {
+                if (defaultFlowId.equals(flow.getId())) {
+                    flow.setDefault(true);
+                    break;
+                }
+            }
+        }
     }
 
     private void parseNodes(Element parentElement, String elementTag, String type, BpmnDiagram diagram) {
@@ -258,6 +277,12 @@ public class BpmnXmlParser {
             String implementation = element.getAttribute("implementation");
             if (implementation != null && !implementation.isEmpty()) {
                 node.setProperty("implementation", implementation);
+            }
+
+            // Standard BPMN gateway default flow reference: <exclusiveGateway default="Flow_1"/>
+            String defaultFlow = element.getAttribute("default");
+            if (defaultFlow != null && !defaultFlow.isEmpty()) {
+                node.setProperty("defaultFlow", defaultFlow);
             }
 
             // Parse script (scriptTask)

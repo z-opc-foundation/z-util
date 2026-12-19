@@ -1,17 +1,10 @@
 package com.zifang.util.wf.kernel.engine.runtime;
+
+import com.zifang.util.core.state.StateMachine;
 import com.zifang.util.json.JsonUtil;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicInteger;
-import org.w3c.dom.Node;
-
-
 import com.zifang.util.wf.kernel.config.Connector;
 import com.zifang.util.wf.kernel.config.ExecutableWorkflowNode;
+import com.zifang.util.wf.kernel.config.NodeLifeCycle;
 import com.zifang.util.wf.kernel.config.WorkflowConfiguration;
 import com.zifang.util.wf.kernel.config.WorkflowNode;
 import com.zifang.util.wf.kernel.engine.interfaces.AbstractEngine;
@@ -19,19 +12,30 @@ import com.zifang.util.wf.kernel.engine.interfaces.AbstractEngineService;
 import com.zifang.util.wf.kernel.engine.interfaces.EngineFactory;
 import com.zifang.util.wf.kernel.persistence.WorkflowPersistencePlugin;
 import com.zifang.util.wf.kernel.persistence.WorkflowSnapshot;
+import com.zifang.util.wf.kernel.engine.runtime.WorkflowExecutionStateMachine.NodeEvent;
+import com.zifang.util.wf.kernel.engine.runtime.WorkflowExecutionStateMachine.NodeState;
+import com.zifang.util.wf.kernel.engine.runtime.WorkflowExecutionStateMachine.ProcessEvent;
+import com.zifang.util.wf.kernel.engine.runtime.WorkflowExecutionStateMachine.ProcessState;
 
-
-
-
-
-
-
-
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 工作流运行时执行引擎。
- * 负责管理工作流执行、节点连线、网关评估和状态流转。
- * 支持并行网关和排他网关的条件分支执行。
+ * <p>
+ * 以显式状态机 + token 队列驱动执行：
+ * <ul>
+ *   <li>流程/节点生命周期由 {@link WorkflowExecutionStateMachine} 约束，不再散落字符串赋值</li>
+ *   <li>每条执行路径是一个 {@link WorkflowToken}，并行/包容网关通过 token 上的分叉帧汇合</li>
+ *   <li>支持排他网关默认流、包容网关多分支、用户任务正确暂停/恢复、失败态与快照恢复</li>
+ * </ul>
  *
  * @see ExecutionResult
  * @see GatewayEvaluator
@@ -43,6 +47,7 @@ public class WorkflowRuntimeEngine {
     private static final String STATUS_COMPLETED = "COMPLETED";
     private static final String STATUS_FAILED = "FAILED";
     private static final String STATUS_PAUSED = "PAUSED";
+    private static final int DEFAULT_MAX_TRANSITIONS = 100000;
 
     private WorkflowConfiguration configuration;
     private Map<String, ExecutableWorkflowNode> nodeMap;
@@ -53,6 +58,17 @@ public class WorkflowRuntimeEngine {
     private AbstractEngine abstractEngine;
     private WorkflowPersistencePlugin persistencePlugin;
 
+    // -------- 状态机运行时 --------
+    private StateMachine<ProcessState, ProcessEvent, Object> processMachine;
+    private Map<String, StateMachine<NodeState, NodeEvent, Object>> nodeMachines;
+    private Deque<WorkflowToken> tokenQueue;
+    private List<WorkflowToken> waitingTokens;
+    private Map<String, Integer> joinArrivalCounts;
+    private int tokenSequence;
+    private int forkSequence;
+    private int transitionCount;
+    private int maxTransitions = DEFAULT_MAX_TRANSITIONS;
+
     /**
      * 构造函数，初始化运行时引擎。
      */
@@ -61,49 +77,54 @@ public class WorkflowRuntimeEngine {
         this.variables = new HashMap<>();
         this.currentResult = new ExecutionResult();
         this.nodeIdGenerator = new AtomicInteger(0);
+        this.nodeMachines = new HashMap<>();
+        this.tokenQueue = new ArrayDeque<>();
+        this.waitingTokens = new ArrayList<>();
+        this.joinArrivalCounts = new HashMap<>();
+        this.processMachine = WorkflowExecutionStateMachine.newProcessMachine();
     }
 
     /**
      * 使用工作流配置初始化运行时引擎。
-     * 构建节点映射、建立节点连线、设置CountDownLatch。
      *
      * @param configuration 工作流配置
-     * @throws IllegalArgumentException 如果配置为空或节点列表为空
      */
     public void initialize(WorkflowConfiguration configuration) {
         this.configuration = configuration;
         this.processId = "process-" + nodeIdGenerator.getAndIncrement();
         this.nodeMap.clear();
         this.variables.clear();
+        this.nodeMachines.clear();
+        this.tokenQueue.clear();
+        this.waitingTokens.clear();
+        this.joinArrivalCounts.clear();
+        this.transitionCount = 0;
+        this.processMachine = WorkflowExecutionStateMachine.newProcessMachine();
 
-        // Build nodeMap from configuration.nodes
         buildNodeMap();
-
-        // Wire up pre/post connections
         wireConnections();
-
-        // Set countDownLatch on each node based on pre node count
         initializeCountDownLatches();
-
-        // Initialize execution result
         initializeExecutionResult();
     }
 
     private void buildNodeMap() {
+        if (configuration == null) {
+            return;
+        }
+        if (configuration.getConfigurations() != null) {
+            this.abstractEngine = EngineFactory.getEngine(configuration.getConfigurations().getEngine());
+        } else {
+            this.abstractEngine = null;
+        }
         if (configuration.getWorkflowNodeList() == null) {
             return;
         }
-
-        // Initialize engine
-        if (configuration.getConfigurations() != null) {
-            this.abstractEngine = EngineFactory.getEngine(configuration.getConfigurations().getEngine());
-        }
-
         for (WorkflowNode workflowNode : configuration.getWorkflowNodeList()) {
             ExecutableWorkflowNode executableNode = new ExecutableWorkflowNode(workflowNode);
             executableNode.setAbstractEngine(abstractEngine);
-            executableNode.setStatus("prepared");
+            executableNode.setStatus(NodeLifeCycle.PREPARED);
             nodeMap.put(workflowNode.getNodeId(), executableNode);
+            nodeMachines.put(workflowNode.getNodeId(), WorkflowExecutionStateMachine.newNodeMachine());
         }
     }
 
@@ -113,11 +134,9 @@ public class WorkflowRuntimeEngine {
             if (connector == null) {
                 continue;
             }
-
             List<String> preList = connector.getPre();
             List<String> postList = connector.getPost();
 
-            // Wire pre nodes
             if (preList != null) {
                 for (String preId : preList) {
                     ExecutableWorkflowNode preNode = nodeMap.get(preId);
@@ -127,13 +146,12 @@ public class WorkflowRuntimeEngine {
                     }
                 }
             }
-
-            // Wire post nodes
             if (postList != null) {
                 for (String postId : postList) {
                     ExecutableWorkflowNode postNode = nodeMap.get(postId);
                     if (postNode != null) {
                         node.putPost(postNode);
+                        postNode.putPre(node);
                     }
                 }
             }
@@ -145,8 +163,6 @@ public class WorkflowRuntimeEngine {
             CountDownLatch latch = new CountDownLatch(node.getPre().size());
             node.setCountDownLatch(latch);
         }
-
-        // Initialize post count down latches
         for (ExecutableWorkflowNode node : nodeMap.values()) {
             for (ExecutableWorkflowNode postNode : node.getPost()) {
                 node.getPostCountDownLatchList().add(postNode.getCountDownLatch());
@@ -161,68 +177,85 @@ public class WorkflowRuntimeEngine {
                 .variables(new HashMap<>(variables))
                 .completedNodes(new ArrayList<>())
                 .pendingNodes(new ArrayList<>(nodeMap.keySet()))
-                .pendingUserTaskNodes(findUserTaskNodes())
+                .pendingUserTaskNodes(new ArrayList<>())
                 .build();
     }
 
-    private List<String> findUserTaskNodes() {
-        List<String> userTaskNodes = new ArrayList<>();
-        for (Map.Entry<String, ExecutableWorkflowNode> entry : nodeMap.entrySet()) {
-            String type = entry.getValue().getType();
-            if ("userTask".equalsIgnoreCase(type)) {
-                userTaskNodes.add(entry.getKey());
-            }
-        }
-        return userTaskNodes;
-    }
-
     /**
-     * 启动工作流执行，从起始节点开始执行（没有前置节点的节点）。
+     * 启动工作流执行，从没有前置节点的起始节点开始。
      *
      * @return 执行结果
-     * @see #resume(String)
      */
     public ExecutionResult start() {
+        if (tokenQueue == null) {
+            tokenQueue = new ArrayDeque<>();
+        }
+        if (isFailed()) {
+            return currentResult;
+        }
         List<ExecutableWorkflowNode> startNodes = findStartNodes();
         if (startNodes.isEmpty()) {
+            processMachine.fire(ProcessEvent.COMPLETE, null, false);
             currentResult.setStatus(STATUS_COMPLETED);
+            currentResult.setCurrentNodeId(null);
             return currentResult;
         }
 
+        ensureProcessRunning();
         currentResult.setStatus(STATUS_RUNNING);
-
-        // Execute start nodes
         for (ExecutableWorkflowNode startNode : startNodes) {
-            executeNode(startNode);
+            tokenQueue.add(new WorkflowToken(nextTokenId(), startNode.getNodeId()));
         }
-
-        // Check if workflow completed
-        checkWorkflowCompletion();
-
+        runTokenQueue();
+        finalizeProcessState();
         return currentResult;
     }
 
     /**
-     * 在指定节点恢复执行（例如用户完成任务后）。
+     * 恢复指定等待节点的执行（例如用户完成任务后）。
      *
      * @param nodeId 要恢复执行的节点ID
      * @return 执行结果
-     * @throws IllegalStateException 如果节点不存在
      */
     public ExecutionResult resume(String nodeId) {
         ExecutableWorkflowNode node = nodeMap.get(nodeId);
         if (node == null) {
-            currentResult.setStatus(STATUS_FAILED);
-            currentResult.setErrorMessage("Node not found: " + nodeId);
+            failProcess("Node not found: " + nodeId);
+            saveSnapshotQuietly();
             return currentResult;
         }
 
-        // Mark node as ready to execute
-        executeNode(node);
+        WorkflowToken waiting = removeWaitingToken(nodeId);
+        if (waiting == null) {
+            if (currentResult.getPendingUserTaskNodes().contains(nodeId)) {
+                waiting = new WorkflowToken(nextTokenId(), nodeId);
+            } else {
+                failProcess("Node is not waiting for resume: " + nodeId);
+                saveSnapshotQuietly();
+                return currentResult;
+            }
+        }
 
-        // Check if workflow completed
-        checkWorkflowCompletion();
+        ProcessState ps = processMachine.getCurrentState();
+        if (ps == ProcessState.PAUSED) {
+            processMachine.fire(ProcessEvent.RESUME, null, false);
+        } else if (ps == ProcessState.FAILED || ps == ProcessState.COMPLETED) {
+            failProcess("Process is not resumable in state " + ps);
+            return currentResult;
+        }
+        currentResult.setStatus(WorkflowExecutionStateMachine.toStatus(processMachine.getCurrentState()));
+        currentResult.setErrorMessage(null);
 
+        NodeState nodeState = getNodeState(nodeId);
+        if (nodeState == NodeState.PREPARED) {
+            fireNode(nodeId, NodeEvent.START);
+        }
+        completeNode(node);
+        currentResult.removePendingUserTaskNode(nodeId);
+
+        emitOutgoing(node, waiting, postNodes(node));
+        runTokenQueue();
+        finalizeProcessState();
         return currentResult;
     }
 
@@ -236,144 +269,416 @@ public class WorkflowRuntimeEngine {
         return startNodes;
     }
 
-    private void executeNode(ExecutableWorkflowNode node) {
-        String nodeId = node.getNodeId();
-        String type = node.getType();
-
-        currentResult.setCurrentNodeId(nodeId);
-        node.setStatus("started");
-
-        // Handle gateway evaluation
-        if ("exclusiveGateway".equalsIgnoreCase(type)) {
-            executeGateway(node);
-        } else if ("parallelGateway".equalsIgnoreCase(type)) {
-            executeParallelGateway(node);
-        } else {
-            // Regular node execution
-            executeServiceNode(node);
+    private void runTokenQueue() {
+        while (!tokenQueue.isEmpty() && !isFailed()) {
+            WorkflowToken token = tokenQueue.pollFirst();
+            processToken(token);
         }
     }
 
-    private void executeGateway(ExecutableWorkflowNode gatewayNode) {
-        // Evaluate conditions to determine the outgoing path
-        List<ExecutableWorkflowNode> postNodes = gatewayNode.getPost();
-        GatewayEvaluator evaluator = new GatewayEvaluator();
+    private void processToken(WorkflowToken token) {
+        if (token == null || token.getNodeId() == null) {
+            return;
+        }
+        ExecutableWorkflowNode node = nodeMap.get(token.getNodeId());
+        if (node == null) {
+            failProcess("Node not found: " + token.getNodeId());
+            return;
+        }
+        if (++transitionCount > maxTransitions) {
+            failNode(node);
+            failProcess("Maximum transitions exceeded: " + maxTransitions);
+            return;
+        }
 
-        String condition = (String) gatewayNode.getInvokeParameter();
-        ExecutableWorkflowNode selectedNode = null;
+        if (isJoinGateway(node)) {
+            if (!awaitJoin(node, token)) {
+                return;
+            }
+        } else {
+            prepareNodeForStart(node);
+        }
+
+        String nodeId = node.getNodeId();
+        String type = node.getType() == null ? "" : node.getType();
+        String lowerType = type.toLowerCase();
+        currentResult.setCurrentNodeId(nodeId);
+
+        try {
+            if ("exclusivegateway".equals(lowerType)) {
+                executeExclusiveGateway(node, token);
+            } else if ("parallelgateway".equals(lowerType)) {
+                completeNode(node);
+                emitOutgoing(node, token, postNodes(node));
+            } else if ("inclusivegateway".equals(lowerType)) {
+                executeInclusiveGateway(node, token);
+            } else if ("userTask".equalsIgnoreCase(type)) {
+                if (!invokeEngineService(node)) {
+                    return;
+                }
+                waitNode(node);
+                waitingTokens.add(token);
+                currentResult.addPendingUserTaskNode(nodeId);
+            } else if ("endEvent".equalsIgnoreCase(type)) {
+                if (!invokeEngineService(node)) {
+                    return;
+                }
+                completeNode(node);
+            } else {
+                if (!invokeEngineService(node)) {
+                    return;
+                }
+                completeNode(node);
+                emitOutgoing(node, token, postNodes(node));
+            }
+        } catch (Exception e) {
+            failNode(node);
+            failProcess("Node execution failed: " + nodeId + " - " + e.getMessage());
+        }
+    }
+
+    private boolean isJoinGateway(ExecutableWorkflowNode node) {
+        if (node.getPre().size() <= 1) {
+            return false;
+        }
+        String type = node.getType();
+        return "parallelGateway".equalsIgnoreCase(type) || "inclusiveGateway".equalsIgnoreCase(type);
+    }
+
+    /**
+     * 分叉分支到达汇合网关。未到齐返回 false（token 被汇合点吸收等待）；
+     * 到齐时弹出分叉帧并把节点从 waiting 推回 active，返回 true 继续执行网关。
+     */
+    private boolean awaitJoin(ExecutableWorkflowNode node, WorkflowToken token) {
+        WorkflowToken.ForkFrame frame = token.peekFork();
+        boolean useFrame = frame != null;
+        int expected = useFrame ? frame.getBranchCount() : node.getPre().size();
+        if (expected < 1) {
+            expected = 1;
+        }
+        String bucketKey = node.getNodeId() + "|" + (useFrame ? frame.getGroupId() : "__default__");
+        int arrived = joinArrivalCounts.getOrDefault(bucketKey, 0) + 1;
+        joinArrivalCounts.put(bucketKey, arrived);
+
+        NodeState state = getNodeState(node.getNodeId());
+        if (state == NodeState.COMPLETED || state == NodeState.FAILED || state == NodeState.SKIPPED) {
+            fireNode(node.getNodeId(), NodeEvent.RESET);
+            state = NodeState.PREPARED;
+        }
+        if (state == NodeState.PREPARED) {
+            fireNode(node.getNodeId(), NodeEvent.START);
+            fireNode(node.getNodeId(), NodeEvent.WAIT);
+        } else if (state == NodeState.ACTIVE) {
+            fireNode(node.getNodeId(), NodeEvent.WAIT);
+        }
+
+        if (arrived < expected) {
+            return false;
+        }
+        if (useFrame) {
+            token.popFork();
+        }
+        joinArrivalCounts.remove(bucketKey);
+        fireNode(node.getNodeId(), NodeEvent.RESUME);
+        return true;
+    }
+
+    private void executeExclusiveGateway(ExecutableWorkflowNode gatewayNode, WorkflowToken token) {
+        List<ExecutableWorkflowNode> postNodes = postNodes(gatewayNode);
+        String defaultTarget = defaultFlowTarget(gatewayNode);
+        GatewayEvaluator evaluator = new GatewayEvaluator();
+        ExecutableWorkflowNode selected = null;
 
         for (ExecutableWorkflowNode postNode : postNodes) {
-            String postCondition = (String) postNode.getInvokeParameter();
-            if (evaluator.evaluate(postCondition, variables)) {
-                selectedNode = postNode;
+            if (defaultTarget != null && defaultTarget.equals(postNode.getNodeId())) {
+                continue;
+            }
+            String condition = conditionOf(gatewayNode, postNode);
+            if (evaluator.evaluate(condition, variables)) {
+                selected = postNode;
                 break;
             }
         }
+        if (selected == null && defaultTarget != null) {
+            for (ExecutableWorkflowNode postNode : postNodes) {
+                if (defaultTarget.equals(postNode.getNodeId())) {
+                    selected = postNode;
+                    break;
+                }
+            }
+        }
 
-        gatewayNode.setStatus("executed");
-        currentResult.addCompletedNode(gatewayNode.getNodeId());
-        currentResult.removePendingNode(gatewayNode.getNodeId());
-
-        if (selectedNode != null) {
-            executeNode(selectedNode);
+        if (selected == null && !postNodes.isEmpty()) {
+            throw new IllegalStateException("No outgoing sequence flow matched for exclusive gateway: "
+                    + gatewayNode.getNodeId());
+        }
+        completeNode(gatewayNode);
+        if (selected != null) {
+            emitOutgoing(gatewayNode, token, Collections.singletonList(selected), postNodes.size() > 1);
         }
     }
 
-    private void executeParallelGateway(ExecutableWorkflowNode gatewayNode) {
-        // For parallel gateway, activate all outgoing nodes
-        List<ExecutableWorkflowNode> postNodes = gatewayNode.getPost();
+    private void executeInclusiveGateway(ExecutableWorkflowNode gatewayNode, WorkflowToken token) {
+        List<ExecutableWorkflowNode> postNodes = postNodes(gatewayNode);
+        String defaultTarget = defaultFlowTarget(gatewayNode);
+        GatewayEvaluator evaluator = new GatewayEvaluator();
+        List<ExecutableWorkflowNode> selected = new ArrayList<>();
 
-        gatewayNode.setStatus("executed");
-        currentResult.addCompletedNode(gatewayNode.getNodeId());
-        currentResult.removePendingNode(gatewayNode.getNodeId());
-
-        // Notify all post nodes
         for (ExecutableWorkflowNode postNode : postNodes) {
-            postNode.getCountDownLatch().countDown();
-            executeNode(postNode);
+            if (defaultTarget != null && defaultTarget.equals(postNode.getNodeId())) {
+                continue;
+            }
+            String condition = conditionOf(gatewayNode, postNode);
+            if (evaluator.evaluate(condition, variables)) {
+                selected.add(postNode);
+            }
         }
+        if (selected.isEmpty() && defaultTarget != null) {
+            for (ExecutableWorkflowNode postNode : postNodes) {
+                if (defaultTarget.equals(postNode.getNodeId())) {
+                    selected.add(postNode);
+                    break;
+                }
+            }
+        }
+
+        completeNode(gatewayNode);
+        emitOutgoing(gatewayNode, token, selected, postNodes.size() > 1);
     }
 
-    private void executeServiceNode(ExecutableWorkflowNode node) {
-        String nodeId = node.getNodeId();
-        String serviceUnit = node.getServiceUnit();
+    private String defaultFlowTarget(ExecutableWorkflowNode gatewayNode) {
+        Map<String, String> cache = gatewayNode.getCache();
+        if (cache == null) {
+            return null;
+        }
+        String target = cache.get("defaultFlow");
+        return target == null || target.trim().isEmpty() ? null : target.trim();
+    }
 
+    /**
+     * 读取 source→target 这条出线的条件表达式。
+     * 优先级：按源分键 conditionExpression:&lt;sourceId&gt; &gt; 单值 conditionExpression &gt; invokeParameter。
+     */
+    private String conditionOf(ExecutableWorkflowNode source, ExecutableWorkflowNode target) {
+        Map<String, String> cache = target.getCache();
+        if (cache != null) {
+            String key = "conditionExpression:" + source.getNodeId();
+            if (cache.containsKey(key)) {
+                String value = cache.get(key);
+                return value == null ? "" : value;
+            }
+            if (cache.containsKey("conditionExpression")) {
+                String value = cache.get("conditionExpression");
+                return value == null ? "" : value;
+            }
+        }
+        Object parameter = target.getInvokeParameter();
+        return parameter instanceof String ? (String) parameter : "";
+    }
+
+    private void prepareNodeForStart(ExecutableWorkflowNode node) {
+        String nodeId = node.getNodeId();
+        NodeState state = getNodeState(nodeId);
+        if (state == NodeState.WAITING || state == NodeState.COMPLETED
+                || state == NodeState.FAILED || state == NodeState.SKIPPED) {
+            fireNode(nodeId, NodeEvent.RESET);
+            state = NodeState.PREPARED;
+        }
+        if (state == NodeState.PREPARED) {
+            fireNode(nodeId, NodeEvent.START);
+        }
+        node.setStatus(WorkflowExecutionStateMachine.toStatus(getNodeState(nodeId)));
+    }
+
+    private boolean invokeEngineService(ExecutableWorkflowNode node) {
         try {
-            // Initialize engine service if not already done
             if (node.getAbstractEngineService() == null && abstractEngine != null) {
-                AbstractEngineService engineService = abstractEngine.getRegisteredEngineService(serviceUnit);
+                AbstractEngineService engineService = abstractEngine.getRegisteredEngineService(node.getServiceUnit());
                 node.setAbstractEngineService(engineService);
             }
-
-            // Execute the service
             if (node.getAbstractEngineService() != null) {
                 node.getAbstractEngineService().setInvokeParameter(node.getInvokeParameter());
                 node.getAbstractEngineService().exec(node);
             }
+            return true;
+        } catch (Exception e) {
+            failNode(node);
+            failProcess("Node execution failed: " + node.getNodeId() + " - " + e.getMessage());
+            return false;
+        }
+    }
 
-            node.setStatus("executed");
-            currentResult.addCompletedNode(nodeId);
-            currentResult.removePendingNode(nodeId);
+    private void waitNode(ExecutableWorkflowNode node) {
+        if (getNodeState(node.getNodeId()) == NodeState.ACTIVE) {
+            fireNode(node.getNodeId(), NodeEvent.WAIT);
+        }
+    }
 
-            // Handle user task nodes specially
-            if ("userTask".equalsIgnoreCase(node.getType())) {
-                currentResult.addPendingUserTaskNode(nodeId);
-                currentResult.setStatus(STATUS_PAUSED);
-                saveSnapshot();
+    private void completeNode(ExecutableWorkflowNode node) {
+        String nodeId = node.getNodeId();
+        NodeState state = getNodeState(nodeId);
+        if (state == NodeState.WAITING) {
+            fireNode(nodeId, NodeEvent.RESUME);
+            state = getNodeState(nodeId);
+        }
+        if (state == NodeState.ACTIVE) {
+            fireNode(nodeId, NodeEvent.COMPLETE);
+        } else if (state != NodeState.COMPLETED) {
+            fireNode(nodeId, NodeEvent.RESET);
+            fireNode(nodeId, NodeEvent.START);
+            fireNode(nodeId, NodeEvent.COMPLETE);
+        }
+        currentResult.addCompletedNode(nodeId);
+        currentResult.removePendingNode(nodeId);
+        currentResult.removePendingUserTaskNode(nodeId);
+    }
+
+    private void failNode(ExecutableWorkflowNode node) {
+        String nodeId = node.getNodeId();
+        NodeState state = getNodeState(nodeId);
+        if (state == NodeState.ACTIVE || state == NodeState.WAITING) {
+            fireNode(nodeId, NodeEvent.FAIL);
+        } else {
+            fireNode(nodeId, NodeEvent.RESET);
+            fireNode(nodeId, NodeEvent.START);
+            fireNode(nodeId, NodeEvent.FAIL);
+        }
+    }
+
+    private void emitOutgoing(ExecutableWorkflowNode node, WorkflowToken token,
+                              List<ExecutableWorkflowNode> targets) {
+        emitOutgoing(node, token, targets, false);
+    }
+
+    private void emitOutgoing(ExecutableWorkflowNode node, WorkflowToken token,
+                              List<ExecutableWorkflowNode> targets, boolean forceForkFrame) {
+        if (targets == null || targets.isEmpty()) {
+            return;
+        }
+        if (targets.size() == 1 && !forceForkFrame) {
+            tokenQueue.addLast(token.copyForNode(targets.get(0).getNodeId()));
+            return;
+        }
+        String groupId = "fork@" + node.getNodeId() + "#" + (++forkSequence);
+        int branchCount = targets.size();
+        for (ExecutableWorkflowNode target : targets) {
+            WorkflowToken child = token.copyForNode(target.getNodeId());
+            child.pushFork(groupId, branchCount);
+            tokenQueue.addLast(child);
+        }
+    }
+
+    private List<ExecutableWorkflowNode> postNodes(ExecutableWorkflowNode node) {
+        return node.getPost() == null ? Collections.<ExecutableWorkflowNode>emptyList() : node.getPost();
+    }
+
+    private String nextTokenId() {
+        return processId + "-token-" + (++tokenSequence);
+    }
+
+    private WorkflowToken removeWaitingToken(String nodeId) {
+        for (int i = 0; i < waitingTokens.size(); i++) {
+            WorkflowToken token = waitingTokens.get(i);
+            if (nodeId.equals(token.getNodeId())) {
+                waitingTokens.remove(i);
+                return token;
+            }
+        }
+        return null;
+    }
+
+    private void finalizeProcessState() {
+        if (isFailed()) {
+            currentResult.setStatus(STATUS_FAILED);
+            saveSnapshotQuietly();
+            return;
+        }
+        if (!waitingTokens.isEmpty()) {
+            if (processMachine.getCurrentState() == ProcessState.RUNNING) {
+                processMachine.fire(ProcessEvent.SUSPEND, null, false);
+            }
+            currentResult.setStatus(STATUS_PAUSED);
+            saveSnapshotQuietly();
+            return;
+        }
+        if (tokenQueue.isEmpty()) {
+            if (!joinArrivalCounts.isEmpty()) {
+                failProcess("Join gateway is still waiting for unresolved branches");
+                saveSnapshotQuietly();
                 return;
             }
-
-            // Notify post nodes
-            notifyPostNodes(node);
-
-        } catch (Exception e) {
-            node.setStatus("failed");
-            currentResult.setStatus(STATUS_FAILED);
-            currentResult.setErrorMessage("Node execution failed: " + nodeId + " - " + e.getMessage());
-            saveSnapshot();
-        }
-    }
-
-    private void notifyPostNodes(ExecutableWorkflowNode node) {
-        List<ExecutableWorkflowNode> postNodes = node.getPost();
-
-        for (ExecutableWorkflowNode postNode : postNodes) {
-            // Decrement the post node's countdown latch
-            CountDownLatch latch = postNode.getCountDownLatch();
-            if (latch != null && latch.getCount() > 0) {
-                latch.countDown();
-            }
-
-            // If all pre nodes are done, execute this post node
-            if (postNode.getCountDownLatch().getCount() == 0) {
-                // Check if node is not already executed
-                if (!"executed".equals(postNode.getStatus())) {
-                    executeNode(postNode);
-                }
-            }
-        }
-    }
-
-    private void checkWorkflowCompletion() {
-        boolean allCompleted = true;
-        for (ExecutableWorkflowNode node : nodeMap.values()) {
-            if (!"executed".equals(node.getStatus())) {
-                allCompleted = false;
-                break;
-            }
-        }
-
-        if (allCompleted) {
+            processMachine.fire(ProcessEvent.COMPLETE, null, false);
             currentResult.setStatus(STATUS_COMPLETED);
             currentResult.setCurrentNodeId(null);
-            saveSnapshot();
+            saveSnapshotQuietly();
+        } else {
+            currentResult.setStatus(STATUS_RUNNING);
         }
     }
+
+    private void ensureProcessRunning() {
+        ProcessState state = processMachine.getCurrentState();
+        if (state == ProcessState.PAUSED) {
+            processMachine.fire(ProcessEvent.RESUME, null, false);
+        } else if (state == ProcessState.COMPLETED || state == ProcessState.FAILED) {
+            processMachine.fire(ProcessEvent.RESET, null, false);
+        }
+    }
+
+    private boolean isFailed() {
+        return processMachine.getCurrentState() == ProcessState.FAILED
+                || STATUS_FAILED.equals(currentResult.getStatus());
+    }
+
+    private void failProcess(String message) {
+        ProcessState state = processMachine.getCurrentState();
+        if (state == ProcessState.PAUSED) {
+            processMachine.fire(ProcessEvent.FAIL, null, false);
+        } else if (state == ProcessState.RUNNING) {
+            processMachine.fire(ProcessEvent.FAIL, null, false);
+        } else if (state == ProcessState.COMPLETED) {
+            processMachine.fire(ProcessEvent.RESET, null, false);
+            processMachine.fire(ProcessEvent.FAIL, null, false);
+        }
+        currentResult.setStatus(STATUS_FAILED);
+        currentResult.setErrorMessage(message);
+    }
+
+    // -------- 节点状态机辅助 --------
+
+    private StateMachine<NodeState, NodeEvent, Object> nodeMachine(String nodeId) {
+        StateMachine<NodeState, NodeEvent, Object> machine = nodeMachines.get(nodeId);
+        if (machine == null) {
+            machine = WorkflowExecutionStateMachine.newNodeMachine();
+            nodeMachines.put(nodeId, machine);
+        }
+        return machine;
+    }
+
+    private NodeState getNodeState(String nodeId) {
+        return nodeMachine(nodeId).getCurrentState();
+    }
+
+    private void fireNode(String nodeId, NodeEvent event) {
+        StateMachine<NodeState, NodeEvent, Object> machine = nodeMachine(nodeId);
+        machine.fire(event, null, false);
+        ExecutableWorkflowNode node = nodeMap.get(nodeId);
+        if (node != null) {
+            node.setStatus(WorkflowExecutionStateMachine.toStatus(machine.getCurrentState()));
+        }
+    }
+
+    private void forceNodeState(ExecutableWorkflowNode node, NodeState state) {
+        StateMachine<NodeState, NodeEvent, Object> machine = WorkflowExecutionStateMachine.newNodeMachine();
+        machine.forceState(state);
+        nodeMachines.put(node.getNodeId(), machine);
+        node.setStatus(WorkflowExecutionStateMachine.toStatus(state));
+    }
+
+    // -------- 公共查询 / 变量 --------
 
     /**
      * 获取当前执行结果。
-     *
-     * @return 当前执行结果
      */
     public ExecutionResult getCurrentResult() {
         return currentResult;
@@ -381,18 +686,20 @@ public class WorkflowRuntimeEngine {
 
     /**
      * 获取待处理的用户任务节点列表。
-     *
-     * @return 待处理用户任务节点ID列表
      */
     public List<String> getPendingUserTasks() {
         return currentResult.getPendingUserTaskNodes();
     }
 
     /**
+     * 获取当前等待恢复的 token 数量（含并行等待用户任务）。
+     */
+    public int getWaitingTokenCount() {
+        return waitingTokens == null ? 0 : waitingTokens.size();
+    }
+
+    /**
      * 设置运行时变量。
-     *
-     * @param key   变量键名
-     * @param value 变量值
      */
     public void setVariable(String key, Object value) {
         variables.put(key, value);
@@ -403,37 +710,40 @@ public class WorkflowRuntimeEngine {
 
     /**
      * 获取运行时变量。
-     *
-     * @param key 变量键名
-     * @return 变量值，如果不存在则返回null
      */
     public Object getVariable(String key) {
         return variables.get(key);
     }
 
     /**
-     * 获取所有运行时变量。
-     *
-     * @return 变量映射表的副本
+     * 获取所有运行时变量副本。
      */
     public Map<String, Object> getVariables() {
         return new HashMap<>(variables);
     }
 
+    /**
+     * 设置最大状态转移步数，防止环路导致无限执行。
+     */
+    public void setMaxTransitions(int maxTransitions) {
+        if (maxTransitions <= 0) {
+            throw new IllegalArgumentException("maxTransitions must be positive");
+        }
+        this.maxTransitions = maxTransitions;
+    }
+
+    public int getMaxTransitions() {
+        return maxTransitions;
+    }
+
     // -------- Persistence Plugin Methods --------
 
-    /**
-     * Set the persistence plugin for snapshot save/restore.
-     *
-     * @param plugin the persistence plugin implementation
-     */
     public void setPersistencePlugin(WorkflowPersistencePlugin plugin) {
         this.persistencePlugin = plugin;
     }
 
     /**
-     * Save the current workflow state as a snapshot.
-     * If no persistence plugin is set, this method does nothing.
+     * 保存当前流程状态快照。未设置持久化插件时不做任何事。
      */
     public void saveSnapshot() {
         if (persistencePlugin == null) {
@@ -443,9 +753,14 @@ public class WorkflowRuntimeEngine {
         persistencePlugin.save(snapshot);
     }
 
+    private void saveSnapshotQuietly() {
+        if (persistencePlugin != null) {
+            saveSnapshot();
+        }
+    }
+
     /**
-     * Restore workflow state from a previously saved snapshot.
-     * This reconstructs the nodeMap, variables, execution result, etc.
+     * 从快照恢复流程状态，包括节点状态、变量、等待 token 与流程状态机状态。
      *
      * @param processId the process ID to restore
      */
@@ -453,20 +768,17 @@ public class WorkflowRuntimeEngine {
         if (persistencePlugin == null) {
             throw new IllegalStateException("Persistence plugin is not set");
         }
-
         WorkflowSnapshot snapshot = persistencePlugin.load(processId);
         if (snapshot == null) {
             throw new IllegalArgumentException("No snapshot found for process: " + processId);
         }
 
-        // Restore basic state
         this.processId = snapshot.getProcessId();
         this.variables = new HashMap<>();
         if (snapshot.getVariables() != null) {
             this.variables.putAll(snapshot.getVariables());
         }
 
-        // Reconstruct configuration from JSON
         if (snapshot.getWorkflowConfigurationJson() != null) {
             try {
                 this.configuration = JsonUtil.fromJson(snapshot.getWorkflowConfigurationJson(), WorkflowConfiguration.class);
@@ -475,34 +787,69 @@ public class WorkflowRuntimeEngine {
             }
         }
 
-        // Rebuild nodeMap from configuration
         this.nodeMap.clear();
-        if (configuration != null && configuration.getWorkflowNodeList() != null) {
-            for (WorkflowNode workflowNode : configuration.getWorkflowNodeList()) {
-                ExecutableWorkflowNode executableNode = new ExecutableWorkflowNode(workflowNode);
-                nodeMap.put(workflowNode.getNodeId(), executableNode);
-            }
+        this.nodeMachines.clear();
+        this.tokenQueue = new ArrayDeque<>();
+        this.waitingTokens = new ArrayList<>();
+        this.joinArrivalCounts = new HashMap<>();
+        if (snapshot.getJoinArrivalCounts() != null) {
+            this.joinArrivalCounts.putAll(snapshot.getJoinArrivalCounts());
         }
+        this.transitionCount = 0;
+        this.forkSequence = snapshot.getForkSequence() == null ? 0 : snapshot.getForkSequence();
+        buildNodeMap();
+        wireConnections();
+        initializeCountDownLatches();
 
-        // Restore node statuses
         if (snapshot.getCompletedNodes() != null) {
             for (String nodeId : snapshot.getCompletedNodes()) {
                 ExecutableWorkflowNode node = nodeMap.get(nodeId);
                 if (node != null) {
-                    node.setStatus("executed");
+                    forceNodeState(node, NodeState.COMPLETED);
                 }
             }
         }
-        if (snapshot.getPendingNodes() != null) {
-            for (String nodeId : snapshot.getPendingNodes()) {
+        if (snapshot.getPendingUserTaskNodes() != null) {
+            for (String nodeId : snapshot.getPendingUserTaskNodes()) {
                 ExecutableWorkflowNode node = nodeMap.get(nodeId);
-                if (node != null && node.getStatus() == null) {
-                    node.setStatus("pending");
+                if (node != null && getNodeState(nodeId) != NodeState.COMPLETED) {
+                    forceNodeState(node, NodeState.WAITING);
                 }
             }
         }
 
-        // Restore currentResult
+        if (snapshot.getActiveTokens() != null) {
+            for (WorkflowToken token : snapshot.getActiveTokens()) {
+                if (token == null || token.getNodeId() == null) {
+                    continue;
+                }
+                ExecutableWorkflowNode node = nodeMap.get(token.getNodeId());
+                if (node == null) {
+                    continue;
+                }
+                NodeState state = getNodeState(node.getNodeId());
+                if (state == NodeState.WAITING) {
+                    waitingTokens.add(token);
+                } else if (state == NodeState.PREPARED) {
+                    if (snapshot.getPendingUserTaskNodes() != null
+                            && snapshot.getPendingUserTaskNodes().contains(token.getNodeId())) {
+                        forceNodeState(node, NodeState.WAITING);
+                        waitingTokens.add(token);
+                    } else {
+                        tokenQueue.addLast(token);
+                    }
+                } else {
+                    tokenQueue.addLast(token);
+                }
+            }
+        } else if (snapshot.getPendingUserTaskNodes() != null) {
+            for (String nodeId : snapshot.getPendingUserTaskNodes()) {
+                if (nodeMap.containsKey(nodeId)) {
+                    waitingTokens.add(new WorkflowToken(nextTokenId(), nodeId));
+                }
+            }
+        }
+
         this.currentResult = new ExecutionResult();
         this.currentResult.setProcessId(snapshot.getProcessId());
         this.currentResult.setStatus(snapshot.getStatus());
@@ -511,7 +858,6 @@ public class WorkflowRuntimeEngine {
         this.currentResult.setCompletedNodes(new ArrayList<>());
         this.currentResult.setPendingNodes(new ArrayList<>());
         this.currentResult.setPendingUserTaskNodes(new ArrayList<>());
-
         if (snapshot.getCompletedNodes() != null) {
             this.currentResult.getCompletedNodes().addAll(snapshot.getCompletedNodes());
         }
@@ -521,14 +867,12 @@ public class WorkflowRuntimeEngine {
         if (snapshot.getPendingUserTaskNodes() != null) {
             this.currentResult.getPendingUserTaskNodes().addAll(snapshot.getPendingUserTaskNodes());
         }
-        if (snapshot.getVariables() != null) {
-            this.currentResult.setVariables(new HashMap<>(snapshot.getVariables()));
-        }
+        this.currentResult.setVariables(new HashMap<>(variables));
+
+        this.processMachine = WorkflowExecutionStateMachine.newProcessMachine();
+        this.processMachine.forceState(WorkflowExecutionStateMachine.fromStatus(snapshot.getStatus()));
     }
 
-    /**
-     * Build a WorkflowSnapshot from the current engine state.
-     */
     private WorkflowSnapshot buildSnapshot() {
         WorkflowSnapshot snapshot = new WorkflowSnapshot();
         snapshot.setProcessId(processId);
@@ -539,9 +883,18 @@ public class WorkflowRuntimeEngine {
         snapshot.setVariables(new HashMap<>(variables));
         snapshot.setCurrentNodeId(currentResult.getCurrentNodeId());
         snapshot.setErrorMessage(currentResult.getErrorMessage());
+        List<WorkflowToken> activeTokens = new ArrayList<>();
+        if (waitingTokens != null) {
+            activeTokens.addAll(waitingTokens);
+        }
+        if (tokenQueue != null) {
+            activeTokens.addAll(tokenQueue);
+        }
+        snapshot.setActiveTokens(activeTokens);
+        snapshot.setJoinArrivalCounts(new HashMap<>(joinArrivalCounts));
+        snapshot.setForkSequence(forkSequence);
         snapshot.setLastUpdatedTime(System.currentTimeMillis());
 
-        // Serialize configuration to JSON
         if (configuration != null) {
             try {
                 snapshot.setWorkflowConfigurationJson(JsonUtil.toJson(configuration));
@@ -549,35 +902,19 @@ public class WorkflowRuntimeEngine {
                 throw new RuntimeException("Failed to serialize workflow configuration for process: " + processId, e);
             }
         }
-
         return snapshot;
     }
 
-    // -------- Getters and Setters --------
+    // -------- Getters --------
 
-    /**
-     * 获取工作流配置。
-     *
-     * @return 工作流配置
-     */
     public WorkflowConfiguration getConfiguration() {
         return configuration;
     }
 
-    /**
-     * 获取节点映射表。
-     *
-     * @return 节点ID到可执行节点的映射
-     */
     public Map<String, ExecutableWorkflowNode> getNodeMap() {
         return nodeMap;
     }
 
-    /**
-     * 获取流程实例ID。
-     *
-     * @return 流程实例ID
-     */
     public String getProcessId() {
         return processId;
     }

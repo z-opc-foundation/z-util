@@ -11,7 +11,10 @@ package com.zifang.util.wf.kernel.config;
  *   <li>PREPARED - 准备就绪状态</li>
  *   <li>STARTED - 运行状态</li>
  *   <li>INTERRRUPTED - 被强行中止状态</li>
+ *   <li>WAITING - 等待外部事件（用户任务）恢复</li>
  *   <li>EXECUTED - 执行完毕状态</li>
+ *   <li>FAILED - 执行失败状态</li>
+ *   <li>SKIPPED - 被跳过状态</li>
  * </ul>
  *
  * @see ExecutableWorkflowNode
@@ -36,9 +39,24 @@ public interface NodeLifeCycle {
     String INTERRRUPTED = "interrupted";
 
     /**
+     * 等待外部事件（如用户任务）恢复
+     */
+    String WAITING = "waiting";
+
+    /**
      * 已经执行完毕
      */
     String EXECUTED = "executed";
+
+    /**
+     * 执行失败
+     */
+    String FAILED = "failed";
+
+    /**
+     * 被跳过（无匹配条件分支等）
+     */
+    String SKIPPED = "skipped";
 
     /**
      * 获得得到当前节点的状况
