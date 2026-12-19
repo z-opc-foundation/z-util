@@ -255,8 +255,21 @@ public class NumberUtil {
      * 对象转 Integer，null 或不可解析返回 null。
      */
     public static Integer toIntOrNull(final Object value) {
-        Long result = toLongOrNull(value);
-        return result == null ? null : result.intValue();
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number) {
+            return ((Number) value).intValue();
+        }
+        String text = String.valueOf(value).trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(text);
+        } catch (final NumberFormatException nfe) {
+            return null;
+        }
     }
 
     /**
