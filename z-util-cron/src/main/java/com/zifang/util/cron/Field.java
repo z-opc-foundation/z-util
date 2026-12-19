@@ -1,5 +1,6 @@
 package com.zifang.util.cron;
 
+import java.io.Serializable;
 import java.util.Locale;
 import java.util.Map;
 
@@ -12,7 +13,9 @@ import java.util.Map;
  * 不支持 {@code L} / {@code W} / {@code #} —— 解析期直接抛错，不做静默降级
  * （收编前 z-schedule 对 {@code #} 也是显式报错，保持同一口径）。
  */
-final class Field {
+final class Field implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private final boolean[] allowed;
     private final boolean unlimited;
@@ -59,6 +62,9 @@ final class Field {
             }
             return new Field(allowed, true, text);
         }
+        if (text.indexOf('?') >= 0) {
+            throw new IllegalArgumentException(label + " 字段 '?' 只允许整段使用: " + raw);
+        }
 
         for (String item : text.split(",")) {
             parseItem(item.trim(), allowed, min, max, names, label, wrapValue);
@@ -74,6 +80,7 @@ final class Field {
         int step = 1;
         String range = item;
         int slash = item.indexOf('/');
+        boolean stepped = slash >= 0;
         if (slash >= 0) {
             range = item.substring(0, slash);
             String stepText = item.substring(slash + 1);
@@ -99,7 +106,8 @@ final class Field {
                 to = value(range.substring(dash + 1), names, label, item);
             } else {
                 from = value(range, names, label, item);
-                to = from;
+                // Quartz 语义: "5/2" 表示从 5 起按步长走到上界，不是只匹配 5
+                to = stepped ? max : from;
             }
             if (from < min || from > max || to < min || to > max) {
                 throw new IllegalArgumentException(label + " 字段取值越界（允许 " + min + "-" + max + "）: " + item);
@@ -133,6 +141,18 @@ final class Field {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(label + " 字段取值非法: " + item);
         }
+    }
+
+    /**
+     * Quartz 星期字段：1=SUN..7=SAT，同时兼容 POSIX 写法 0=SUN。
+     * 解析时把 0 别名到 1，后续匹配仍只用 1..7。
+     */
+    static Field parseQuartzDayOfWeek(String raw, Map<String, Integer> names) {
+        Field field = parse(raw, 0, 7, names, "周", -1);
+        if (field.allowed[0]) {
+            field.allowed[1] = true;
+        }
+        return field;
     }
 
     private static void mark(boolean[] allowed, int value, int wrapValue) {

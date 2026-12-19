@@ -1,5 +1,6 @@
 package com.zifang.util.cron;
 
+import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZonedDateTime;
@@ -23,13 +24,15 @@ import java.util.Optional;
  * <p>
  * 线程安全：解析在构造期一次完成，实例不可变，可跨线程共享。
  */
-public final class CronExpression {
+public final class CronExpression implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     /** 推进算法的兜底步数：任何表达式都不会死循环。 */
     private static final int MAX_STEPS = 200_000;
 
-    /** 搜索窗口上限（年）：超出即认为「永不匹配」，返回空。 */
-    private static final int YEAR_HORIZON = 5;
+    /** 搜索上限年份（与 z-schedule 原实现的 MAX_YEAR 对齐）；超出即认为「永不匹配」，返回空。 */
+    private static final int MAX_YEAR = 2299;
 
     private static final Map<String, Integer> MONTH_NAMES = new HashMap<>();
     private static final Map<String, Integer> DOW_NAMES_POSIX = new HashMap<>();
@@ -83,7 +86,7 @@ public final class CronExpression {
             this.hours = Field.parse(parts[2], 0, 23, null, "时", -1);
             this.daysOfMonth = Field.parse(parts[3], 1, 31, null, "日", -1);
             this.months = Field.parse(parts[4], 1, 12, MONTH_NAMES, "月", -1);
-            this.daysOfWeek = Field.parse(parts[5], 1, 7, DOW_NAMES_QUARTZ, "周", -1);
+            this.daysOfWeek = Field.parseQuartzDayOfWeek(parts[5], DOW_NAMES_QUARTZ);
             this.years = parts.length == 7 ? Field.parse(parts[6], 1970, 2299, null, "年", -1) : null;
         }
     }
@@ -144,7 +147,7 @@ public final class CronExpression {
             return Optional.empty();
         }
         ZonedDateTime t = after.plusSeconds(1).withNano(0);
-        int maxYear = after.getYear() + YEAR_HORIZON;
+        int maxYear = MAX_YEAR;
 
         for (int step = 0; step < MAX_STEPS; step++) {
             if (t.getYear() > maxYear) {

@@ -78,6 +78,20 @@ public class CronExpressionTest {
     }
 
     @Test
+    public void startValueWithStepRunsToFieldMax() {
+        CronExpression cron = CronExpression.parsePosix("5/10 * * * *");
+        assertTrue(cron.matches(at(2026, 12, 5, 10, 5, 0)));
+        assertTrue(cron.matches(at(2026, 12, 5, 10, 15, 0)));
+        assertTrue(cron.matches(at(2026, 12, 5, 10, 55, 0)));
+        assertFalse(cron.matches(at(2026, 12, 5, 10, 10, 0)));
+
+        CronExpression quartz = CronExpression.parseQuartz("0/15 * * * * ?");
+        assertTrue(quartz.matches(at(2026, 12, 5, 10, 0, 0)));
+        assertTrue(quartz.matches(at(2026, 12, 5, 10, 0, 45)));
+        assertFalse(quartz.matches(at(2026, 12, 5, 10, 0, 10)));
+    }
+
+    @Test
     public void posixRangeWithStep() {
         CronExpression cron = CronExpression.parsePosix("0-30/10 * * * *");
         assertTrue(cron.matches(at(2026, 12, 5, 10, 10, 0)));
@@ -117,6 +131,25 @@ public class CronExpressionTest {
         // Quartz 1=SUN：下一个周日是 12-06
         assertEquals(at(2026, 12, 6, 0, 0, 0),
                 CronExpression.parseQuartz("0 0 0 ? * 1").nextFireAfter(BASE).orElseThrow(AssertionError::new));
+    }
+
+    @Test
+    public void quartzDayOfWeekZeroAlsoMeansSunday() {
+        // 兼容 POSIX 写法：0 与 1 同为周日
+        assertEquals(at(2026, 12, 6, 12, 0, 0),
+                CronExpression.parseQuartz("0 0 12 ? * 0").nextFireAfter(BASE).orElseThrow(AssertionError::new));
+        assertEquals(
+                CronExpression.parseQuartz("0 0 12 ? * 0").nextFireAfter(BASE).orElseThrow(AssertionError::new),
+                CronExpression.parseQuartz("0 0 12 ? * 1").nextFireAfter(BASE).orElseThrow(AssertionError::new));
+    }
+
+    @Test
+    public void quartzFarYearBeyondFiveYearHorizon() {
+        // 原 z-schedule 支持到 2299；不能因为搜索窗口只有 5 年就把远期年份当"无未来时间"
+        assertEquals(at(2035, 1, 1, 0, 0, 0),
+                CronExpression.parseQuartz("0 0 0 1 1 ? 2035").nextFireAfter(BASE).orElseThrow(AssertionError::new));
+        assertEquals(at(2299, 1, 1, 0, 0, 0),
+                CronExpression.parseQuartz("0 0 0 1 1 ? 2299").nextFireAfter(BASE).orElseThrow(AssertionError::new));
     }
 
     // ---------------- 通用语义 ----------------
@@ -240,6 +273,16 @@ public class CronExpressionTest {
             fail("区间起点大于终点必须拒");
         } catch (IllegalArgumentException expected) {
             // 期望
+        }
+    }
+
+    @Test
+    public void embeddedQuestionMarkRejected() {
+        try {
+            CronExpression.parseQuartz("0 0 12 1? * *");
+            fail("'?' 只能整段出现");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("?"));
         }
     }
 }
