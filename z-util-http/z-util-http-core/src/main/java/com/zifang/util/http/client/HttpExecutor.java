@@ -181,7 +181,26 @@ public class HttpExecutor {
      * 异步
      */
     public CompletableFuture<HttpExecutionResult> sendAsync(HttpRequestDefinition def) {
-        return CompletableFuture.supplyAsync(() -> execute(def));
+        // 异步在公共池线程执行：提交时捕获 MDC（traceparent/grayTag 等），
+        // 否则 worker 线程拿不到调用方上下文，出站头会丢。
+        final Map<String, String> captured = MDC.getCopyOfContextMap();
+        return CompletableFuture.supplyAsync(() -> {
+            Map<String, String> previous = MDC.getCopyOfContextMap();
+            if (captured != null) {
+                MDC.setContextMap(captured);
+            } else {
+                MDC.clear();
+            }
+            try {
+                return execute(def);
+            } finally {
+                if (previous != null) {
+                    MDC.setContextMap(previous);
+                } else {
+                    MDC.clear();
+                }
+            }
+        });
     }
 
     // =================================================================
@@ -270,6 +289,7 @@ public class HttpExecutor {
                     rb.header(e.getKey(), e.getValue());
                 }
             }
+            applyTraceHeaders(rb, def.getHttpRequestHeader());
             Request req = rb.build();
             return doCall(req, "UPLOAD", start);
         } catch (Exception e) {
@@ -302,32 +322,34 @@ public class HttpExecutor {
         if (body != null) rb.method(method, body);
         else rb.method(method, null);
 
-        boolean hasTraceparent = false;
         if (def.getHttpRequestHeader() != null) {
             for (Map.Entry<String, String> e : def.getHttpRequestHeader().entrySet()) {
                 rb.header(e.getKey(), e.getValue());
-                if ("traceparent".equalsIgnoreCase(e.getKey())) {
-                    hasTraceparent = true;
-                }
             }
         }
-        // 出站自动透传 W3C traceparent：从 MDC 取（z-util-core TraceContextHolder 绑定上下文时写入），
-        // http-core 不依赖 z-util-core，保持对外 SDK 依赖面最小。
-        if (!hasTraceparent) {
+        applyTraceHeaders(rb, def.getHttpRequestHeader());
+
+        return rb.build();
+    }
+
+    /**
+     * 出站自动透传 W3C traceparent 与全链路灰度标签。
+     * <p>从 MDC 取（z-util-core TraceContextHolder / GrayContext 绑定上下文时写入），
+     * http-core 不依赖 z-util-core，保持对外 SDK 依赖面最小；调用方显式传入的头优先。
+     */
+    private static void applyTraceHeaders(Request.Builder rb, Map<String, String> headers) {
+        if (headers == null || !containsHeader(headers, "traceparent")) {
             String traceparent = MDC.get("traceparent");
             if (traceparent != null && !traceparent.isEmpty()) {
                 rb.header("traceparent", traceparent);
             }
         }
-        // 全链路灰度：灰度标签同样从 MDC 回填，调用方显式传入的 X-Gray-Tag 优先
-        if (def.getHttpRequestHeader() == null || !containsHeader(def.getHttpRequestHeader(), "X-Gray-Tag")) {
+        if (headers == null || !containsHeader(headers, "X-Gray-Tag")) {
             String grayTag = MDC.get("grayTag");
             if (grayTag != null && !grayTag.isEmpty()) {
                 rb.header("X-Gray-Tag", grayTag);
             }
         }
-
-        return rb.build();
     }
 
     private static boolean containsHeader(Map<String, String> headers, String name) {

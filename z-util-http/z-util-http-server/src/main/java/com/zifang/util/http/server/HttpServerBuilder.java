@@ -3,6 +3,10 @@ package com.zifang.util.http.server;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
+import com.zifang.util.core.gray.GrayContext;
+import com.zifang.util.core.trace.TraceContext;
+import com.zifang.util.core.trace.TraceContextHolder;
+import com.zifang.util.core.trace.TraceIds;
 import com.zifang.util.http.base.define.*;
 
 import java.io.IOException;
@@ -267,6 +271,7 @@ public class HttpServerBuilder {
      * @param queryString 查询字符串
      */
     private void handleRequest(HttpExchange exchange, RouteHandler handler, String queryString) {
+        beginInboundTrace(exchange);
         try {
             // 解析路径参数
             Map<String, String> pathParams = extractPathParams(handler, exchange.getRequestURI().getPath());
@@ -300,7 +305,27 @@ public class HttpServerBuilder {
             sendResponse(exchange, 500, "Internal Server Error: " + (cause != null ? cause.getMessage() : e.getMessage()));
         } catch (Exception e) {
             sendResponse(exchange, 500, "Internal Server Error: " + e.getMessage());
+        } finally {
+            TraceContextHolder.stop();
+            GrayContext.clear();
         }
+    }
+
+    /**
+     * 解析入站 W3C {@code traceparent} 与 {@code X-Gray-Tag}，续接 trace 并绑定到当前线程上下文。
+     * 合法 traceparent 沿用 traceId、以上游 spanId 为父并生成本段新 spanId；缺失/非法则新建 trace。
+     */
+    private void beginInboundTrace(HttpExchange exchange) {
+        String traceparent = exchange.getRequestHeaders().getFirst("traceparent");
+        TraceContext parsed = TraceIds.parseTraceparent(traceparent);
+        TraceContext local;
+        if (parsed == null) {
+            local = new TraceContext(TraceIds.newTraceId(), TraceIds.newSpanId(), null);
+        } else {
+            local = new TraceContext(parsed.traceId(), TraceIds.newSpanId(), parsed.parentSpanId());
+        }
+        TraceContextHolder.startWith(local);
+        GrayContext.set(exchange.getRequestHeaders().getFirst(GrayContext.HEADER));
     }
 
     /**
@@ -473,6 +498,11 @@ public class HttpServerBuilder {
         try {
             byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=UTF-8");
+            TraceContext current = TraceContextHolder.current();
+            if (current != null) {
+                exchange.getResponseHeaders().set("X-Trace-Id", current.traceId());
+                exchange.getResponseHeaders().set("X-Span-Id", current.spanId());
+            }
             exchange.sendResponseHeaders(statusCode, bytes.length);
             try (OutputStream os = exchange.getResponseBody()) {
                 os.write(bytes);
@@ -527,8 +557,14 @@ public class HttpServerBuilder {
             if (handler != null) {
                 handleRequest(exchange, handler, queryString);
             } else {
-                // 404 Not Found
-                sendResponse(exchange, 404, "Not Found");
+                // 404 Not Found：同样绑定/清理上下文，并回传响应追踪头
+                beginInboundTrace(exchange);
+                try {
+                    sendResponse(exchange, 404, "Not Found");
+                } finally {
+                    TraceContextHolder.stop();
+                    GrayContext.clear();
+                }
             }
         }
     }

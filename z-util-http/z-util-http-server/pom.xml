@@ -29,6 +29,19 @@
             <version>${revision}</version>
         </dependency>
 
+        <!-- test 域日志绑定：TraceContextHolder 写 MDC 需要 SLF4J 实现（无 Provider 时 NOP 不落 MDC） -->
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-slf4j2-impl</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- 入站/出站链路传播：TraceContextHolder / GrayContext / TraceIds -->
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-core</artifactId>
+        </dependency>
+
         <!-- HttpServerProxy 用 aop.proxy.ProxyUtil 织入服务端代理 -->
         <dependency>
             <groupId>io.github.yuku123</groupId>
