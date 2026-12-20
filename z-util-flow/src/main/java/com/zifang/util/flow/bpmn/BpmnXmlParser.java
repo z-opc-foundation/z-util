@@ -1,5 +1,6 @@
 package com.zifang.util.flow.bpmn;
 import java.io.ByteArrayInputStream;
+import com.zifang.util.core.lang.StringUtil;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -608,7 +609,7 @@ public class BpmnXmlParser {
         }
         if (list.getLength() > 0) {
             String text = list.item(0).getTextContent();
-            return text != null ? text.trim() : null;
+            return StringUtil.trim(text);
         }
         return null;
     }

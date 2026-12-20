@@ -1,6 +1,7 @@
 package com.zifang.util.yaml;
 
 import com.zifang.util.core.io.IOUtil;
+import com.zifang.util.core.lang.StringUtil;
 import com.zifang.util.dsl.core.ASTNode;
 import com.zifang.util.yaml.exception.YamlParseException;
 import com.zifang.util.yaml.model.YamlArray;
@@ -177,7 +178,7 @@ public class YamlG4Parser {
             case "seq":
                 return astToSeq(node);
             case "blockScalar":
-                return text != null ? text.trim() : null;
+                return StringUtil.trim(text);
             case "pair":
                 return astToPair(node);
             case "mapPair":
