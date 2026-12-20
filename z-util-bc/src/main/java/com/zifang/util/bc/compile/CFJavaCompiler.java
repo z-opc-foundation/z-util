@@ -17,6 +17,10 @@ import java.util.Map;
 public class CFJavaCompiler {
     private static final Logger log = LoggerFactory.getLogger(CFJavaCompiler.class);
 
+    /** 编译结果：成功标志 + 产物 + 诊断文本（失败时调用方可直接展示给用户） */
+    public record CompileResult(boolean success, Map<String, BytesJavaFileObject> classes, String diagnostics) {
+    }
+
     /**
      * 将javaCode 编译成为类
      */
@@ -38,8 +42,19 @@ public class CFJavaCompiler {
      * 需要按锚点类 codeSource 拼出的真实类路径。
      */
     public static Map<String, BytesJavaFileObject> compile(String className, String javaCode, String classpath) throws Exception {
+        CompileResult result = compileDetailed(className, javaCode, classpath);
+        return result.success() ? result.classes() : new HashMap<>(0);
+    }
 
+    /**
+     * 带诊断输出的编译：成功返回产物，失败返回带行/列号的诊断文本。
+     */
+    public static CompileResult compileDetailed(String className, String javaCode, String classpath) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        if (compiler == null) {
+            return new CompileResult(false, new HashMap<>(0),
+                    "当前 JVM 无 javac（ToolProvider.getSystemJavaCompiler() 为空，需用 JDK 运行）");
+        }
 
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
 
@@ -61,33 +76,23 @@ public class CFJavaCompiler {
         // 编译源代码
         boolean success = task.call();
 
-        if (success) {
-            return fileManager.getFileObjectHashMap();
-        } else {
-
-            log.info(javaCode);
-
-            //如果想得到具体的编译错误，可以对Diagnostics进行扫描
-            StringBuilder error = new StringBuilder();
-            for (Diagnostic diagnostic : diagnostics.getDiagnostics()) {
-                error.append(compilePrint(diagnostic));
+        StringBuilder diagText = new StringBuilder();
+        for (Diagnostic<? extends JavaFileObject> d : diagnostics.getDiagnostics()) {
+            if (d.getKind() == Diagnostic.Kind.ERROR) {
+                long line = d.getLineNumber();
+                long col = d.getColumnNumber();
+                diagText.append("行 ").append(line >= 0 ? line : "?").append(", 列 ")
+                        .append(col >= 0 ? col : "?").append(": ")
+                        .append(d.getMessage(null)).append('\n');
             }
-            log.error("编译失败. \noutWriter:{} \ndiagnostics info:{}", outWriter.toString(), error.toString());
         }
 
-        return new HashMap<>(0);
-    }
-
-
-    private static String compilePrint(Diagnostic diagnostic) {
-        return "Code:[" + diagnostic.getCode() + "]\n" +
-                "Kind:[" + diagnostic.getKind() + "]\n" +
-                "Position:[" + diagnostic.getPosition() + "]\n" +
-                "Start Position:[" + diagnostic.getStartPosition() + "]\n" +
-                "End Position:[" + diagnostic.getEndPosition() + "]\n" +
-                "Source:[" + diagnostic.getSource() + "]\n" +
-                "Message:[" + diagnostic.getMessage(null) + "]\n" +
-                "LineNumber:[" + diagnostic.getLineNumber() + "]\n" +
-                "ColumnNumber:[" + diagnostic.getColumnNumber() + "]\n";
+        if (success) {
+            return new CompileResult(true, fileManager.getFileObjectHashMap(), diagText.toString());
+        } else {
+            log.info(javaCode);
+            log.error("编译失败. \noutWriter:{} \ndiagnostics info:{}", outWriter.toString(), diagText);
+            return new CompileResult(false, new HashMap<>(0), diagText.toString());
+        }
     }
 }
