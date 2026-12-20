@@ -627,6 +627,17 @@ public class FrameComputer {
         }
 
         @Override
+        public void pushArrayType(int componentClassIndex, int pc) {
+            String internal = helper.classInternalName(componentClassIndex);
+            if (internal == null) {
+                throw new ClassVerifyException("无法解析 anewarray 组件类 #" + componentClassIndex, pc);
+            }
+            // 组件本身是数组类时（anewarray [I），操作数已经是数组描述符
+            String descriptor = internal.charAt(0) == '[' ? internal : "[L" + internal + ";";
+            push(typeOf(descriptor));
+        }
+
+        @Override
         public VerificationType constantType(int cpIndex, int pc) {
             return constantTypeOf(cpIndex, pc);
         }

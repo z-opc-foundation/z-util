@@ -55,6 +55,9 @@ final class OpcodeEffects {
         /** newarray 压入的数组引用类型 */
         VerificationType arrayType(int atype);
 
+        /** anewarray 组件类下标 → 压入对应数组引用类型（栈上是数组，不是组件） */
+        void pushArrayType(int componentClassIndex, int pc);
+
         /** getstatic/getfield */
         void pushFieldType(int cpIndex, int pc);
 
@@ -499,7 +502,9 @@ final class OpcodeEffects {
                 return;
             case Opcodes.ANEWARRAY:
                 ops.popCat1(pc);
-                ops.push(VerificationType.object(insn.u2Operand()));
+                // JVMS §6.5：anewarray 压栈的是「组件类型的数组」，栈帧表必须记数组类，
+                // 直接记组件类会让重算后的类过不了校验
+                ops.pushArrayType(insn.u2Operand(), pc);
                 return;
             case Opcodes.MULTIANEWARRAY:
                 // 三字节指令：u2 是类下标，第三个字节才是维度数

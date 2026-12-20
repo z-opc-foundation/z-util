@@ -258,6 +258,26 @@ public class InstructionBuilder {
         return op(Opcodes.DUP);
     }
 
+    /**
+     * 复制栈顶 2 个槽位（long/double 原始值或两项 cat1 值）
+     *
+     * @return InstructionBuilder类型返回值
+     */
+    public InstructionBuilder dup2() {
+        return op(Opcodes.DUP2);
+    }
+
+    /**
+     * new 一个引用类型数组
+     *
+     * @param internalName 组件类型内部名
+     * @param pool         常量池
+     * @return InstructionBuilder类型返回值
+     */
+    public InstructionBuilder anewarray(String internalName, ConstantPoolBuilder pool) {
+        return op2(Opcodes.ANEWARRAY, pool.clazz(internalName));
+    }
+
     public InstructionBuilder pop() {
         return op(Opcodes.POP);
     }
