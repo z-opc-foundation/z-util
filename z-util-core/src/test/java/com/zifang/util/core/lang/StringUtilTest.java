@@ -33,6 +33,15 @@ public class StringUtilTest {
     }
 
     @Test
+    public void trimPreservesNullKeepsEmpty() {
+        assertNull(StringUtil.trim(null));
+        assertEquals("", StringUtil.trim(""));
+        assertEquals("", StringUtil.trim("   "));
+        assertEquals("abc", StringUtil.trim(" abc "));
+        assertEquals("abc", StringUtil.trim("\t abc \n"));
+    }
+
+    @Test
     public void trimToEmpty() {
         assertEquals("", StringUtil.trimToEmpty(null));
         assertEquals("", StringUtil.trimToEmpty("   "));

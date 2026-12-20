@@ -1918,13 +1918,14 @@ public class StringUtil {
     }
 
     /**
-     * trim方法。
-     * * @param originStr String类型参数
+     * null 保留 trim（与 {@link String#trim()} 同口径）：
+     * null 返回 null；否则去掉首尾全部空白（≤ U+0020），空串/全空白返回 ""。
      *
-     * @return static String类型返回值
+     * @param originStr 源字符串，可为 null
+     * @return trim 后的字符串；null 时返回 null
      */
     public static String trim(String originStr) {
-        return trim(originStr, " ");
+        return originStr == null ? null : originStr.trim();
     }
 
 
@@ -1934,7 +1935,7 @@ public class StringUtil {
      * than one will be removed)
      * @description: 去除原始字符串中开头和结尾的指定字符串(多个都会去除)
      * @time: 2020-09-28 14:46:00
-     * @params: [originStr, trim] 源字符串，首尾要去除的空格
+     * @params: [originStr, trim] 源字符串，首尾要去除的指定字符串
      * @return: java.lang.String 转换后字符串
      */
     public static String trim(String originStr, String trim) {
