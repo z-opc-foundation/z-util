@@ -47,6 +47,33 @@ public class StringUtilTest {
     }
 
     @Test
+    public void csvEscapeAndMarkdownCell() {
+        assertEquals("", StringUtil.csvEscape(null));
+        assertEquals("plain", StringUtil.csvEscape("plain"));
+        assertEquals("\"a,b\"", StringUtil.csvEscape("a,b"));
+        assertEquals("\"say \"\"hi\"\"\"", StringUtil.csvEscape("say \"hi\""));
+        assertEquals("\"line\nnext\"", StringUtil.csvEscape("line\nnext"));
+        assertEquals("\"cr\rnext\"", StringUtil.csvEscape("cr\rnext"));
+
+        assertEquals("", StringUtil.markdownCell(null));
+        assertEquals("a\\|b", StringUtil.markdownCell("a|b"));
+        assertEquals("one two", StringUtil.markdownCell("one\ntwo"));
+    }
+
+    @Test
+    public void rootCauseAndRootMessage() {
+        Throwable root = new IllegalStateException("deep boom");
+        Throwable wrapped = new RuntimeException("outer", new RuntimeException("mid", root));
+        assertSame(root, ExceptionUtil.rootCause(wrapped));
+        assertEquals("deep boom", ExceptionUtil.rootMessage(wrapped));
+        assertEquals("boom", ExceptionUtil.rootMessage(new RuntimeException("boom")));
+        Throwable noMsg = new IllegalStateException();
+        assertEquals("IllegalStateException", ExceptionUtil.rootMessage(new RuntimeException("x", noMsg)));
+        assertNull(ExceptionUtil.rootCause(null));
+        assertNull(ExceptionUtil.rootMessage(null));
+    }
+
+    @Test
     /**
      * isAllLowerCase方法。
      */

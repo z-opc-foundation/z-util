@@ -1160,6 +1160,29 @@ public class StringUtil {
     }
 
     /**
+     * CSV 单元格转义：null 变空串；含逗号、双引号、换行、回车时整体加引号并把双引号翻倍。
+     */
+    public static String csvEscape(String value) {
+        if (value == null) {
+            return "";
+        }
+        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
+            return "\"" + value.replace("\"", "\"\"") + "\"";
+        }
+        return value;
+    }
+
+    /**
+     * Markdown 表格单元格转义：null 变空串；竖线转义成 \|，换行压成空格。
+     */
+    public static String markdownCell(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("|", "\\|").replace("\n", " ");
+    }
+
+    /**
      * htmlDecode方法。
      * * @param encodedHtml String类型参数
      *

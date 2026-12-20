@@ -47,6 +47,32 @@ public class ExceptionUtil {
     }
 
     /**
+     * 取因果链最深处（根因），自引用 cause 会停止下钻。
+     */
+    public static Throwable rootCause(Throwable throwable) {
+        if (throwable == null) {
+            return null;
+        }
+        Throwable cursor = throwable;
+        while (cursor.getCause() != null && cursor.getCause() != cursor) {
+            cursor = cursor.getCause();
+        }
+        return cursor;
+    }
+
+    /**
+     * 根因消息：取 {@link #rootCause(Throwable)} 的 message；为空时退回根因类名。
+     */
+    public static String rootMessage(Throwable throwable) {
+        Throwable root = rootCause(throwable);
+        if (root == null) {
+            return null;
+        }
+        String message = root.getMessage();
+        return message == null || message.isBlank() ? root.getClass().getSimpleName() : message;
+    }
+
+    /**
      * toString方法。
      * * @param e Throwable类型参数
      *
