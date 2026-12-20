@@ -1,5 +1,7 @@
 package com.zifang.util.parser.csv;
 
+import com.zifang.util.core.lang.StringUtil;
+
 import java.io.*;
 import java.util.List;
 
@@ -151,7 +153,7 @@ public class CsvWriter implements Closeable, Flushable {
             if (i > 0) {
                 writer.write(delimiter);
             }
-            String field = trimFields ? (fields[i] != null ? fields[i].trim() : "") : (fields[i] != null ? fields[i] : "");
+            String field = trimFields ? StringUtil.trimToEmpty(fields[i]) : StringUtil.nullToEmpty(fields[i]);
             writer.write(escapeField(field));
         }
         writer.write("\n");
@@ -170,7 +172,7 @@ public class CsvWriter implements Closeable, Flushable {
             if (i > 0) {
                 writer.write(delimiter);
             }
-            String field = trimFields ? (fields.get(i) != null ? fields.get(i).trim() : "") : (fields.get(i) != null ? fields.get(i) : "");
+            String field = trimFields ? StringUtil.trimToEmpty(fields.get(i)) : StringUtil.nullToEmpty(fields.get(i));
             writer.write(escapeField(field));
         }
         writer.write("\n");

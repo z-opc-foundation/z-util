@@ -1,5 +1,6 @@
 package com.zifang.util.expr.sql.function;
 
+import com.zifang.util.core.lang.StringUtil;
 import com.zifang.util.expr.sql.SqlException;
 import com.zifang.util.expr.sql.annotation.SqlFunction;
 
@@ -142,7 +143,7 @@ public final class SqlFunctions {
 
     @SqlFunction("TRIM")
     public static Object trim(Map<String, Object> row, Object s) {
-        return s == null ? null : s.toString().trim();
+        return StringUtil.trim(StringUtil.toString(s));
     }
 
     @SqlFunction("LTRIM")
