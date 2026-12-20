@@ -14,9 +14,28 @@ import java.io.IOException;
  */
 public class TypeAnnotation {
 
-    private static final int EMPTY_TARGET = 0x12;
-    private static final int METHOD_FORMAL_PARAMETER = 0x13;
-    private static final int LOCALVAR_TARGET = 0x15;
+    private static final int CLASS_TYPE_PARAMETER = 0x00;
+    private static final int METHOD_TYPE_PARAMETER = 0x01;
+    private static final int CLASS_EXTENDS = 0x10;
+    private static final int CLASS_TYPE_PARAMETER_BOUND = 0x11;
+    private static final int METHOD_TYPE_PARAMETER_BOUND = 0x12;
+    private static final int FIELD_TARGET = 0x13;
+    private static final int METHOD_RETURN = 0x14;
+    private static final int METHOD_RECEIVER = 0x15;
+    private static final int METHOD_FORMAL_PARAMETER = 0x16;
+    private static final int THROWS_TARGET = 0x17;
+    private static final int LOCAL_VARIABLE = 0x40;
+    private static final int RESOURCE_VARIABLE = 0x41;
+    private static final int EXCEPTION_PARAMETER = 0x42;
+    private static final int INSTANCEOF_TARGET = 0x43;
+    private static final int NEW_TARGET = 0x44;
+    private static final int CONSTRUCTOR_REFERENCE = 0x45;
+    private static final int METHOD_REFERENCE = 0x46;
+    private static final int CAST_TARGET = 0x47;
+    private static final int CONSTRUCTOR_INVOCATION_TYPE_ARGUMENT = 0x48;
+    private static final int METHOD_INVOCATION_TYPE_ARGUMENT = 0x49;
+    private static final int CONSTRUCTOR_REFERENCE_TYPE_ARGUMENT = 0x4A;
+    private static final int METHOD_REFERENCE_TYPE_ARGUMENT = 0x4B;
 
     private final U1 targetType;
     private final U1 typePathLength;
@@ -48,32 +67,41 @@ public class TypeAnnotation {
      */
     private static byte[] readTargetInfo(ByteReader reader, int targetType) {
         switch (targetType) {
-            case EMPTY_TARGET:
-            case METHOD_FORMAL_PARAMETER:
-                // 这两个 target_type 的 target_info 为空
+            case FIELD_TARGET:
+            case METHOD_RETURN:
+            case METHOD_RECEIVER:
+                // 这三个 target_type 的 target_info 为空
                 return new byte[0];
-            case 0x00:                                       // CLASS_TYPE_PARAMETER: u1
+            case CLASS_TYPE_PARAMETER:
+            case METHOD_TYPE_PARAMETER:
+            case METHOD_FORMAL_PARAMETER:
+                // type_parameter_index / formal_parameter_index: u1
                 return reader.readFully(1);
-            case 0x10:                                       // CLASS_TYPE_PARAMETER_BOUND: u1,u1
-            case 0x11:                                       // METHOD_TYPE_PARAMETER_BOUND: u1,u1
+            case CLASS_TYPE_PARAMETER_BOUND:
+            case METHOD_TYPE_PARAMETER_BOUND:
+                // type_parameter_index u1, bound_index u1
                 return reader.readFully(2);
-            case LOCALVAR_TARGET: {
+            case CLASS_EXTENDS:
+            case THROWS_TARGET:
+            case EXCEPTION_PARAMETER:
+            case INSTANCEOF_TARGET:
+            case NEW_TARGET:
+            case CONSTRUCTOR_REFERENCE:
+            case METHOD_REFERENCE:
+            case CAST_TARGET:
+                // supertype_index / throws_type_index / exception_table_index / offset: u2
+                return reader.readFully(2);
+            case LOCAL_VARIABLE:
+            case RESOURCE_VARIABLE: {
                 // localvar_target: u2 table_length + table_length 组 (start_pc, length, index)
                 int tableLength = reader.readU2().intValue();
                 return reader.readFully(tableLength * 6);
             }
-            case 0x01:                                       // CLASS_EXTENDS: u2 supertype_index
-            case 0x14:                                       // THROWS: u2
-            case 0x16:                                       // CATCH: u2 catch_type_index
-            case 0x17:                                       // OFFSET: u2
-                return reader.readFully(2);
-            case 0x40:                                       // TYPE_ARGUMENT
-            case 0x41:                                       // NEW
-            case 0x42:                                       // CAST
-            case 0x43:                                       // INSTANCEOF
-            case 0x44:                                       // CONSTRUCTOR_INVOCATION_TYPE_ARGUMENT
-            case 0x45:                                       // METHOD_INVOCATION_TYPE_ARGUMENT
-                // 这六个统一用 type_argument_target: u2 offset, u1 type_argument_index
+            case CONSTRUCTOR_INVOCATION_TYPE_ARGUMENT:
+            case METHOD_INVOCATION_TYPE_ARGUMENT:
+            case CONSTRUCTOR_REFERENCE_TYPE_ARGUMENT:
+            case METHOD_REFERENCE_TYPE_ARGUMENT:
+                // type_argument_target: u2 offset, u1 type_argument_index
                 return reader.readFully(3);
             default:
                 throw new IllegalStateException(

@@ -214,6 +214,8 @@
         <module>z-util-text</module>
         <!-- cron：POSIX 5 段 + Quartz 6/7 段两种方言，日/周「或」语义统一 (2026-12-05 收编) -->
         <module>z-util-cron</module>
+        <!-- kv：LSM-Tree 嵌入式有序 KV 引擎，WAL/SSTable/快照/写批/分级压缩 (2026-12-22 收编自 z-kv) -->
+        <module>z-util-kv</module>
         <!-- z-util-proxy 已合并到 z-util-bc (2026-10-02) -->
         <module>z-util-pattern</module>
         <module>z-util-ch</module>
@@ -325,6 +327,11 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-cron</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-kv</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
