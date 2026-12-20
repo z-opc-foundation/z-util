@@ -1,6 +1,7 @@
 package com.zifang.util.db.meta;
 
 import java.util.ArrayList;
+import com.zifang.util.core.lang.StringUtil;
 import java.util.List;
 import java.util.Objects;
 
@@ -27,7 +28,7 @@ public class TableDTO {
             throw new IllegalArgumentException("表名不能为空白");
         }
         this.tableName = trimmedName;
-        this.comment = comment == null ? "" : comment.trim();
+        this.comment = StringUtil.trimToEmpty(comment);
         this.entityName = ColumnDTO.underlineToCamelUpper(trimmedName);
     }
 

@@ -1,6 +1,7 @@
 package com.zifang.util.db.meta;
 
 import java.util.Objects;
+import com.zifang.util.core.lang.StringUtil;
 
 
 /**
@@ -32,7 +33,7 @@ public class ColumnDTO {
         this.columnSize = Math.max(columnSize, 0);
         this.nullable = nullable;
         this.isPrimaryKey = isPrimaryKey;
-        this.comment = comment == null ? "" : comment.trim();
+        this.comment = StringUtil.trimToEmpty(comment);
         this.javaFieldName = underlineToCamel(this.columnName);
         this.javaType = mapDbTypeToJavaType(this.dataType);
     }
