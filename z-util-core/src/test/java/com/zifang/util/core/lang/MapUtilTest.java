@@ -219,6 +219,36 @@ public class MapUtilTest {
         assertEquals("value", MapUtil.parseStringValue(map, "key"));
     }
 
+    // --- parseStringList ---
+
+    @Test
+    public void testParseStringList_MissingOrNull() {
+        assertTrue(MapUtil.parseStringList(null, "key").isEmpty());
+        Map<String, Object> map = new HashMap<>();
+        assertTrue(MapUtil.parseStringList(map, "key").isEmpty());
+        map.put("key", null);
+        assertTrue(MapUtil.parseStringList(map, "key").isEmpty());
+    }
+
+    @Test
+    public void testParseStringList_ConvertsElements() {
+        Map<String, Object> map = new HashMap<>();
+        map.put("key", java.util.Arrays.asList("a", 1, true));
+        assertEquals(java.util.Arrays.asList("a", "1", "true"), MapUtil.parseStringList(map, "key"));
+    }
+
+    @Test
+    public void testParseStringList_NotAListThrowsWithLabel() {
+        Map<String, Object> map = new HashMap<>();
+        map.put("key", "not-a-list");
+        IllegalArgumentException plain = assertThrows(IllegalArgumentException.class,
+                () -> MapUtil.parseStringList(map, "key"));
+        assertEquals("key 必须是列表", plain.getMessage());
+        IllegalArgumentException labeled = assertThrows(IllegalArgumentException.class,
+                () -> MapUtil.parseStringList(map, "key", "owner 的 key"));
+        assertEquals("owner 的 key 必须是列表", labeled.getMessage());
+    }
+
     // --- parseByteValue ---
 
     @Test

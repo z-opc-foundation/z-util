@@ -150,6 +150,37 @@ public class MapUtil {
     }
 
     /**
+     * 从Map中根据key获取列表值，并逐元素转为String。
+     * <p>key缺失或为null时返回空列表；值不是List时抛 {@link IllegalArgumentException}。
+     *
+     * @param map Map对象
+     * @param key 键
+     * @return 字符串列表（key缺失时为空列表，不为null）
+     */
+    public static <K, V> List<String> parseStringList(Map<K, V> map, K key) {
+        return parseStringList(map, key, key);
+    }
+
+    /**
+     * 同 {@link #parseStringList(Map, Object)}，但用 {@code label} 拼装类型不匹配时的错误消息
+     * （例如 {@code owner + " 的 " + key + " 必须是列表"}）。
+     */
+    public static <K, V> List<String> parseStringList(Map<K, V> map, K key, Object label) {
+        Object value = map == null ? null : map.get(key);
+        if (value == null) {
+            return new ArrayList<>();
+        }
+        if (!(value instanceof List<?> list)) {
+            throw new IllegalArgumentException(label + " 必须是列表");
+        }
+        List<String> result = new ArrayList<>(list.size());
+        for (Object element : list) {
+            result.add(String.valueOf(element));
+        }
+        return result;
+    }
+
+    /**
      * 从Map中根据key获取对应的值，并转换为Byte类型
      *
      * @param map Map对象
