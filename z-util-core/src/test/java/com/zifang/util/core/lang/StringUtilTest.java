@@ -42,6 +42,18 @@ public class StringUtilTest {
     }
 
     @Test
+    public void trimUpperAndLowerCasePreserveNull() {
+        assertNull(StringUtil.trimUpperCase(null));
+        assertEquals("", StringUtil.trimUpperCase("   "));
+        assertEquals("ABC", StringUtil.trimUpperCase(" abc "));
+        assertEquals("ABC", StringUtil.trimUpperCase(" abc ", java.util.Locale.ROOT));
+        assertNull(StringUtil.trimLowerCase(null));
+        assertEquals("", StringUtil.trimLowerCase("   "));
+        assertEquals("abc", StringUtil.trimLowerCase(" ABC "));
+        assertEquals("abc", StringUtil.trimLowerCase(" ABC ", java.util.Locale.ROOT));
+    }
+
+    @Test
     public void trimToEmpty() {
         assertEquals("", StringUtil.trimToEmpty(null));
         assertEquals("", StringUtil.trimToEmpty("   "));

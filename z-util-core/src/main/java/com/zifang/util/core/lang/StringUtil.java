@@ -1928,6 +1928,36 @@ public class StringUtil {
         return originStr == null ? null : originStr.trim();
     }
 
+    /**
+     * null 保留 trim 后转大写（与 {@link String#toUpperCase()} 同口径）：
+     * null 返回 null；否则先 trim 再转大写。
+     */
+    public static String trimUpperCase(String originStr) {
+        return originStr == null ? null : originStr.trim().toUpperCase();
+    }
+
+    /**
+     * null 保留 trim 后按指定 Locale 转大写。
+     */
+    public static String trimUpperCase(String originStr, Locale locale) {
+        return originStr == null ? null : originStr.trim().toUpperCase(locale);
+    }
+
+    /**
+     * null 保留 trim 后转小写（与 {@link String#toLowerCase()} 同口径）：
+     * null 返回 null；否则先 trim 再转小写。
+     */
+    public static String trimLowerCase(String originStr) {
+        return originStr == null ? null : originStr.trim().toLowerCase();
+    }
+
+    /**
+     * null 保留 trim 后按指定 Locale 转小写。
+     */
+    public static String trimLowerCase(String originStr, Locale locale) {
+        return originStr == null ? null : originStr.trim().toLowerCase(locale);
+    }
+
 
     /**
      * @author: zifang
