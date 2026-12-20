@@ -12,6 +12,7 @@ import okhttp3.sse.EventSourceListener;
 import okhttp3.sse.EventSources;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
 import java.io.File;
 import java.io.IOException;
@@ -301,13 +302,39 @@ public class HttpExecutor {
         if (body != null) rb.method(method, body);
         else rb.method(method, null);
 
+        boolean hasTraceparent = false;
         if (def.getHttpRequestHeader() != null) {
             for (Map.Entry<String, String> e : def.getHttpRequestHeader().entrySet()) {
                 rb.header(e.getKey(), e.getValue());
+                if ("traceparent".equalsIgnoreCase(e.getKey())) {
+                    hasTraceparent = true;
+                }
+            }
+        }
+        // 出站自动透传 W3C traceparent：从 MDC 取（z-util-core TraceContextHolder 绑定上下文时写入），
+        // http-core 不依赖 z-util-core，保持对外 SDK 依赖面最小。
+        if (!hasTraceparent) {
+            String traceparent = MDC.get("traceparent");
+            if (traceparent != null && !traceparent.isEmpty()) {
+                rb.header("traceparent", traceparent);
+            }
+        }
+        // 全链路灰度：灰度标签同样从 MDC 回填，调用方显式传入的 X-Gray-Tag 优先
+        if (def.getHttpRequestHeader() == null || !containsHeader(def.getHttpRequestHeader(), "X-Gray-Tag")) {
+            String grayTag = MDC.get("grayTag");
+            if (grayTag != null && !grayTag.isEmpty()) {
+                rb.header("X-Gray-Tag", grayTag);
             }
         }
 
         return rb.build();
+    }
+
+    private static boolean containsHeader(Map<String, String> headers, String name) {
+        for (String k : headers.keySet()) {
+            if (name.equalsIgnoreCase(k)) return true;
+        }
+        return false;
     }
 
     // =================================================================

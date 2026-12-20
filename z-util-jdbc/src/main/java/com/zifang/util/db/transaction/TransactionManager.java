@@ -29,10 +29,24 @@ public class TransactionManager {
             ThreadLocal.withInitial(HashMap::new);
 
     private final DataSource dataSource;
+    private volatile boolean routeReadOnlyToSlave;
 
     public TransactionManager(DataSource dataSource) {
         if (dataSource == null) throw new IllegalArgumentException("dataSource");
         this.dataSource = dataSource;
+    }
+
+    /**
+     * 只读事务是否自动路由到 {@link com.zifang.util.db.routing.ReadWriteDataSource} 的从库。
+     * 默认关闭：事务连接始终落主库，用户需要显式 opt-in。
+     */
+    public TransactionManager routeReadOnlyToSlave(boolean enabled) {
+        this.routeReadOnlyToSlave = enabled;
+        return this;
+    }
+
+    public boolean isRouteReadOnlyToSlave() {
+        return routeReadOnlyToSlave;
     }
 
     private static int toJdbc(Isolation i) {
@@ -129,7 +143,7 @@ public class TransactionManager {
 
     private ConnectionHolder openConnection(Isolation isolation, boolean readOnly, boolean owner) {
         try {
-            Connection conn = dataSource.getConnection();
+            Connection conn = acquireConnection(readOnly);
             conn.setAutoCommit(false);
             if (readOnly) {
                 conn.setReadOnly(true);
@@ -140,6 +154,22 @@ public class TransactionManager {
             return new ConnectionHolder(conn, owner);
         } catch (SQLException e) {
             throw new TransactionException("无法从 DataSource 获取 Connection: " + e.getMessage(), e);
+        }
+    }
+
+    private Connection acquireConnection(boolean readOnly) throws SQLException {
+        if (!routeReadOnlyToSlave || !readOnly
+                || com.zifang.util.db.routing.RoutingContext.target() != null) {
+            return dataSource.getConnection();
+        }
+        try {
+            return com.zifang.util.db.routing.RoutingContext.withTarget(
+                    com.zifang.util.db.routing.RouteHint.SLAVE, () -> dataSource.getConnection());
+        } catch (Exception e) {
+            if (e instanceof SQLException) {
+                throw (SQLException) e;
+            }
+            throw new SQLException(e.getMessage(), e);
         }
     }
 

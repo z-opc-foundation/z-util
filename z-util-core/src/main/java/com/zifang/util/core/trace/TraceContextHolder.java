@@ -30,6 +30,7 @@ public final class TraceContextHolder {
     public static final String MDC_TRACE_ID = "traceId";
     public static final String MDC_SPAN_ID = "spanId";
     public static final String MDC_PARENT_SPAN_ID = "parentSpanId";
+    public static final String MDC_TRACEPARENT = "traceparent";
 
     private static final ThreadLocal<TraceContext> CURRENT = new ThreadLocal<>();
 
@@ -90,6 +91,18 @@ public final class TraceContextHolder {
     }
 
     /**
+     * 从 W3C traceparent 头续接链路：合法则沿用 traceId 并以新 spanId 作为本段，
+     * 头缺失/非法则新建一条 trace。无论哪种情况都绑定为当前线程上下文。
+     */
+    public static TraceContext startFromTraceparent(String traceparentHeader) {
+        TraceContext parsed = TraceIds.parseTraceparent(traceparentHeader);
+        if (parsed == null) {
+            return startNew();
+        }
+        return startWith(parsed);
+    }
+
+    /**
      * 清除当前上下文（关闭 trace）。
      */
     public static void stop() {
@@ -97,6 +110,7 @@ public final class TraceContextHolder {
         MDC.remove(MDC_TRACE_ID);
         MDC.remove(MDC_SPAN_ID);
         MDC.remove(MDC_PARENT_SPAN_ID);
+        MDC.remove(MDC_TRACEPARENT);
     }
 
     /**
@@ -131,5 +145,6 @@ public final class TraceContextHolder {
         MDC.put(MDC_TRACE_ID, ctx.traceId());
         MDC.put(MDC_SPAN_ID, ctx.spanId());
         MDC.put(MDC_PARENT_SPAN_ID, ctx.parentSpanId());
+        MDC.put(MDC_TRACEPARENT, TraceIds.formatTraceparent(ctx));
     }
 }
