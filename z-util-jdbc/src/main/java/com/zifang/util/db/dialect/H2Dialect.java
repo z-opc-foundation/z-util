@@ -1,6 +1,7 @@
 package com.zifang.util.db.dialect;
 
 import com.zifang.util.db.meta.DataSourceDTO;
+import com.zifang.util.core.lang.StringUtil;
 
 /**
  * H2 方言。host 留空或写作 {@code mem} 时走内存库，否则按 TCP server 连接。
@@ -24,7 +25,7 @@ public class H2Dialect extends AbstractDialect {
     @Override
     public String buildUrl(DataSourceDTO def) {
         String db = def.getSchemaMark() == null ? "test" : def.getSchemaMark().trim();
-        String host = def.getDatasourceUrl() == null ? "" : def.getDatasourceUrl().trim();
+        String host = StringUtil.trimToEmpty(def.getDatasourceUrl());
         if (host.isEmpty() || MEM.equalsIgnoreCase(host)) {
             return "jdbc:h2:mem:" + db + ";DB_CLOSE_DELAY=-1";
         }
