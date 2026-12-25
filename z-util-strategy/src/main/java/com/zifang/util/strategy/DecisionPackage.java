@@ -16,8 +16,9 @@ import java.util.List;
  * 不允许就地改：就地改会让"正在跑的灰度"和"你以为在跑的灰度"不是同一份配置，回滚也无从谈起。
  * <p>
  * 引擎侧用 {@code AtomicReference} 持有它，切换 = 换引用 = 原子，回滚 = 换回旧包引用。
+ * 实现 {@link Decider}：与模型背书（{@code ModelDecider}）共享引擎槽位类型。
  */
-public class DecisionPackage {
+public class DecisionPackage implements Decider {
 
     private final String name;
     private final String version;

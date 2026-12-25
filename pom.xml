@@ -221,6 +221,10 @@
         <module>z-util-ch</module>
         <!-- 决策引擎：决策包 / 灰度 / 试运行 / 对照组 (2026-10-13) -->
         <module>z-util-strategy</module>
+        <!-- 总决策中心统筹层（裁定 12 / 011 ②）：多场景引擎登记 + 结论分发 + 检索路由（2026-12-25） -->
+        <module>z-util-strategy-center</module>
+        <!-- 总决策中心可执行 REST 面（裁定 12 / 011 ②）：判定/装卸/回滚/状态 + laya 桥接（2026-12-25） -->
+        <module>z-util-strategy-admin</module>
         <!-- 敏感识别引擎：敏感词 DFA + PII 校验位 + 脱敏 (2026-10-13) -->
         <module>z-util-sensitive</module>
         <module>z-util-cli</module>
@@ -439,6 +443,16 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-strategy</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-strategy-center</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-strategy-admin</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
