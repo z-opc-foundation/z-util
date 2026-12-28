@@ -7,11 +7,15 @@ import com.zifang.util.bc.bytecode.model.ConstantPoolHelper;
 import com.zifang.util.bc.bytecode.model.attribute.AbstractAttribute;
 import com.zifang.util.bc.bytecode.model.attribute.AnnotationsAttribute;
 import com.zifang.util.bc.bytecode.model.attribute.Code;
+import com.zifang.util.bc.bytecode.model.attribute.LineNumberTable;
+import com.zifang.util.bc.bytecode.model.attribute.LocalVariableTable;
+import com.zifang.util.bc.bytecode.model.attribute.LocalVariableTypeTableAttribute;
 import com.zifang.util.bc.bytecode.model.attribute.RuntimeVisibleAnnotationsAttribute;
 import com.zifang.util.bc.bytecode.model.attribute.StackMapTableAttribute;
 import com.zifang.util.bc.bytecode.model.constantpool.AbstractConstantPool;
 import com.zifang.util.bc.bytecode.model.field.FieldInfo;
 import com.zifang.util.bc.bytecode.model.method.MethodInfo;
+import com.zifang.util.bc.bytecode.model.readtype.U1;
 import com.zifang.util.bc.bytecode.model.readtype.U2;
 import com.zifang.util.bc.bytecode.model.readtype.U4;
 import com.zifang.util.bc.bytecode.resolver.ByteCodeResolver;
@@ -299,6 +303,73 @@ public class ClassEditor {
             throw new IllegalStateException("方法不存在: " + name + descriptor);
         }
         return method;
+    }
+
+    /**
+     * 在指定方法体开头插入一段指令（织入类场景）
+     * <p>
+     * 头插会让既有指令整体后移且 switch 的对齐 pad 可能变化，本方法按重排后的
+     * 真实布局重建指令流，并同步平移异常表与行号/局部变量表；输出前由
+     * {@link FrameComputer} 重算该方法的 max_stack/max_locals 与栈帧表。
+     * 保留原方法体所有指令与顺序，方法名不变、不新增成员。
+     *
+     * @param name       方法名
+     * @param descriptor 方法描述符
+     * @param prefix     插入到方法体开头的指令字节
+     * @return ClassEditor类型返回值
+     * @throws IllegalStateException 方法无方法体，或方法体含 jsr/ret（栈帧重算不支持）
+     */
+    public ClassEditor insertAtMethodStart(String name, String descriptor, byte[] prefix) {
+        MethodInfo method = requireMethod(name, descriptor);
+        Code code = codeOf(method);
+        if (code == null) {
+            throw new IllegalStateException("方法没有 Code 属性，无法头插: " + name + descriptor);
+        }
+        List<U1> raw = code.getCode();
+        byte[] old = new byte[raw.size()];
+        for (int i = 0; i < old.length; i++) {
+            old[i] = raw.get(i).value;
+        }
+        if (CodeShift.usesLegacyJsr(old)) {
+            throw new IllegalStateException("方法体含 jsr/ret，栈帧重算不支持，暂不织入: " + name + descriptor);
+        }
+        CodeShift.Shifted shifted = CodeShift.insertAtStart(old, prefix);
+        ClassWriter.setCodeBytes(code, shifted.code);
+        for (Code.ExceptionInfo e : code.getExceptionTable()) {
+            e.getStartPc().setValue(mapped(shifted.mapping, e.getStartPc().intValue(), name));
+            e.getEndPc().setValue(mapped(shifted.mapping, e.getEndPc().intValue(), name));
+            e.getHandlerPc().setValue(mapped(shifted.mapping, e.getHandlerPc().intValue(), name));
+        }
+        shiftPcAttributes(code.getAttributes(), shifted.mapping, name);
+        dirtyMethods.add(key(name, descriptor));
+        return this;
+    }
+
+    private static int mapped(int[] mapping, int oldPc, String method) {
+        if (oldPc < 0 || oldPc >= mapping.length || mapping[oldPc] < 0) {
+            throw new IllegalStateException("异常表偏移未落在指令边界: " + method + " @" + oldPc);
+        }
+        return mapping[oldPc];
+    }
+
+    /** 行号/局部变量表里的 start_pc 是码内绝对偏移，按映射平移 */
+    private static void shiftPcAttributes(List<AbstractAttribute> attributes, int[] mapping, String method) {
+        for (AbstractAttribute a : attributes) {
+            if (a instanceof LineNumberTable) {
+                for (LineNumberTable.LineNumberInfo info : ((LineNumberTable) a).getLineNumberTable()) {
+                    info.getStartPc().setValue(mapped(mapping, info.getStartPc().intValue(), method));
+                }
+            } else if (a instanceof LocalVariableTable) {
+                for (LocalVariableTable.LocalVariableInfo info : ((LocalVariableTable) a).getLocalVariableTable()) {
+                    info.getStartPc().setValue(mapped(mapping, info.getStartPc().intValue(), method));
+                }
+            } else if (a instanceof LocalVariableTypeTableAttribute) {
+                for (LocalVariableTypeTableAttribute.LocalVariableTypeInfo info
+                        : ((LocalVariableTypeTableAttribute) a).getEntries()) {
+                    info.startPc.setValue(mapped(mapping, info.startPc.intValue(), method));
+                }
+            }
+        }
     }
 
     private static Code codeOf(MethodInfo method) {

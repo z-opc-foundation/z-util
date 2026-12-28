@@ -11,9 +11,10 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * ASM 字节级织入端到端：读既有 class → 织入入口钩子 → 定义 → 执行。
+ * 自研字节级织入端到端：读既有 class → 织入入口钩子 → 定义 → 执行。
+ * 覆盖普通方法、final、tableswitch、lookupswitch、try/catch、循环回边。
  */
-public class AsmEntryWeaveTest {
+public class EntryWeaveTest {
 
     private byte[] wovenBytes;
 
@@ -64,6 +65,30 @@ public class AsmEntryWeaveTest {
         Object instance = woven.getDeclaredConstructor().newInstance();
         assertEquals("stable", woven.getMethod("stable").invoke(instance));
         assertTrue(WeaveRecorder.ENTRIES.contains(wovenClass() + "#stable"));
+    }
+
+    @Test
+    public void switchAndExceptionAndLoopMethodsStayCorrect() throws Exception {
+        // switch 的对齐 pad 头插后会重排，异常表与回边跳转要跟着平移：
+        // 这些方法织入后必须语义不变且钩子齐全，是重排正确性的直接考验
+        ClassLoader childFirst = new ChildFirstClassLoader(
+                Collections.singletonMap(EchoService.class.getName(), wovenBytes),
+                getClass().getClassLoader());
+        Class<?> woven = childFirst.loadClass(EchoService.class.getName());
+        Object instance = woven.getDeclaredConstructor().newInstance();
+
+        assertEquals(30, woven.getMethod("grade", int.class).invoke(instance, 3));
+        assertEquals(-1, woven.getMethod("grade", int.class).invoke(instance, 9));
+        assertEquals(2, woven.getMethod("sparse", int.class).invoke(instance, 1000));
+        assertEquals(0, woven.getMethod("sparse", int.class).invoke(instance, 42));
+        assertEquals("npe", woven.getMethod("guarded", String.class).invoke(instance, (Object) null));
+        assertEquals("ok:2", woven.getMethod("guarded", String.class).invoke(instance, "ab"));
+        assertEquals(6, woven.getMethod("sum", int.class).invoke(instance, 4));
+
+        assertTrue(WeaveRecorder.ENTRIES.contains(wovenClass() + "#grade"));
+        assertTrue(WeaveRecorder.ENTRIES.contains(wovenClass() + "#sparse"));
+        assertTrue(WeaveRecorder.ENTRIES.contains(wovenClass() + "#guarded"));
+        assertTrue(WeaveRecorder.ENTRIES.contains(wovenClass() + "#sum"));
     }
 
     private static byte[] readAll(InputStream is) throws Exception {

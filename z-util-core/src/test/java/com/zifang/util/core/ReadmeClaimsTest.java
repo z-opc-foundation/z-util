@@ -83,9 +83,8 @@ class ReadmeClaimsTest {
             {"解析", "Guava", "guava"},
             {"Office", "POI", "poi"},
             {"Office", "PDFBox", "pdfbox"},
-            {"字节码", "ASM", "asm"},
-            {"字节码", "cglib", "cglib"},
-            {"字节码", "javassist", "javassist"},
+            // ASM/cglib/javassist 三格已删（2026-12-28）：字节码面全走自研 z-util-bc，
+            // org.ow2.asm 依赖退场，cglib/javassist 早已无消费方，声明与坐标一并退场。
             {"字节码", "javaparser", "javaparser-core"},
             {"字节码", "jol-core", "jol-core"},
             {"数据", "Druid", "druid"},

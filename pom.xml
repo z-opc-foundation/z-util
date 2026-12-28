@@ -165,9 +165,10 @@
              本仓这条 DM 直接条目**覆盖**了 parent 的 guava.version，
              抬之前实际生效版本被拉回 33.6.0-jre（= 本轮 OSV 全量复核的真漏洞点之一）。 -->
         <guava.version>33.7.2-jre</guava.version>
-        <cglib.version>3.3.0</cglib.version>
         <!-- gson.version 这一格不存在：全仓 pom 里没有一条 gson 依赖、0 个 java 文件 import com.google.gson。 -->
         <!-- jackson.version 与其 4 条 DM 已删（2026-10-15）：本仓全域零 Jackson，锚点失去消费方。 -->
+        <!-- cglib/javassist/asm 三格 DM 与版本属性已删（2026-12-28）：字节码面全走自研 z-util-bc，
+             仓内零 org.ow2.asm / cglib / javassist 消费方，锚点失去消费方。 -->
         <okhttp.version>4.12.0</okhttp.version>
         <!-- netty 4.1.138.Final：2026-09-28「同坐标单版本」从 4.1.137 升上来对齐 CVE 口径。 -->
         <netty.version>4.1.138.Final</netty.version>
@@ -175,8 +176,6 @@
         <protobuf-java.version>3.25.5</protobuf-java.version>
         <antlr.version>4.13.2</antlr.version>
         <jsoup.version>1.23.2</jsoup.version>
-        <!-- 3.32.0-GA：高版本默认开启 module 支持，Java 17+ 消费侧兼容。 -->
-        <javassist.version>3.32.0-GA</javassist.version>
         <jol.version>0.17</jol.version>
         <javaparser.version>3.28.2</javaparser.version>
         <pdfbox.version>3.0.8</pdfbox.version>
@@ -676,12 +675,6 @@
             </dependency>
 
             <dependency>
-                <groupId>cglib</groupId>
-                <artifactId>cglib</artifactId>
-                <version>${cglib.version}</version>
-            </dependency>
-
-            <dependency>
                 <groupId>jakarta.servlet</groupId>
                 <artifactId>jakarta.servlet-api</artifactId>
                 <version>6.0.0</version>
@@ -723,13 +716,6 @@
                 <groupId>org.antlr</groupId>
                 <artifactId>antlr4-runtime</artifactId>
                 <version>${antlr.version}</version>
-            </dependency>
-
-            <!-- Javassist (高版本默认开启 module 支持，修复 Java 17+ 兼容性) -->
-            <dependency>
-                <groupId>org.javassist</groupId>
-                <artifactId>javassist</artifactId>
-                <version>${javassist.version}</version>
             </dependency>
 
             <!-- JOL (Java Object Layout) -->
@@ -875,12 +861,6 @@
                 <groupId>org.objenesis</groupId>
                 <artifactId>objenesis</artifactId>
                 <version>3.3</version>
-            </dependency>
-            <!-- z-util-proxy 直钉 asm 9.7；其余 4 个模块经 javaparser 传递拿到的 asm 被地板压成 9.2 -->
-            <dependency>
-                <groupId>org.ow2.asm</groupId>
-                <artifactId>asm</artifactId>
-                <version>9.7</version>
             </dependency>
             <!-- poi 5.5.1 / pdfbox 3.0.8 自己声明的 commons-*：地板一律更旧 -->
             <dependency>

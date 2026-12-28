@@ -20,7 +20,8 @@
         <!--
             z-util-bc = 字节码 + 源码工具集（2026-10-02 二次拆分后；同日 source 收编）：
             - 自研 class 文件模型（11+ 属性） + 反编译 + try/catch 控制流
-            - ASM 编织 (ChildFirstClassLoader/EntryWeaver/WeaveRecorder)
+            - 自研编织 (ChildFirstClassLoader/EntryWeaver/WeaveRecorder；
+              2026-12-28 起 EntryWeaver 走 ClassEditor/CodeShift，org.ow2.asm 依赖退场)
             - 内存编译 (CFJavaCompiler/BytesJavaFileObject/MapClassLoader)
             - 源码面 bc.source.*：自研词法/声明级解析 + ClassInfo 元模型 + 源码生成/diff
               （2026-10-02 自 z-util-source 收编，包名升级 com.zifang.util.bc.source.*；
@@ -35,12 +36,6 @@
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.ow2.asm</groupId>
-            <artifactId>asm</artifactId>
-            <version>9.7</version>
         </dependency>
 
         <!-- 测试 -->
