@@ -68,7 +68,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | `z-util-strategy-admin` | jar | **总决策中心可执行 REST 面**（2026-12-25）：JDK HttpServer（家风同 z-coord-admin，零 Web 栈），判定/装卸/灰度/回滚/状态 + laya 桥接 | `StrategyAdminMain`（--port/--token/--package/--route 装配）、`DecisionCenterHttpServer`（`/health` `/status`、`/api/decision/{decide,install,install-batch,promote,promote-model,clear-candidate,rollback}`、`/api/retrieval/search`；可选 bearer）、`LayaModelClient`（z-laya `POST /v1/systemone` → `ModelDecider.ModelClient`） |
 | `z-util-sensitive` | jar | 敏感识别引擎（2026-10-13）：敏感词 DFA + PII 校验位 + 脱敏，零第三方依赖 | `SensitiveDetector`（词库热更新走 volatile 换引用）、`DfaMatcher`（构建后不可变、多线程共享）、`WordDictionary`/`WordEntry`、`SensitiveResult`（带区间，可 `mask`）、`MaskStyle`/`MaskUtil`；`pii.IdCardRule`（GB11643 校验位）/`BankCardRule`（Luhn）/`MobileRule`/`EmailRule`/`IpRule`/`UrlRule`。选型与不做什么见 `_doc/001_arch/03-sensitive-detect-engine.md` |
 | `z-util-cli` | jar | 命令行解析（Default）+ OptionGroup + HelpFormatter | `CLI`、`CommandLine`、`CommandLineParser`、`DefaultParser`、`help.HelpFormatter` |
-| `z-util-bc` | jar | 字节码 + 源码工具集（字节码模型/自研编织/内存编译；2026-10-02 收编 z-util-source 为源码面，compiler 孤岛死码随迁删除） | `bytecode.*` class 模型、`compile.CFJavaCompiler`/`MapClassLoader`、`weave.*`；`source.parser.SourceCodeParser`（javaparser）、`source.define.ByteCodeParser`/`ByteCodeGenerator`（契约）+ `parser.ByteCodeParserImpl`/`generator.ByteCodeGeneratorImpl`、`source.generator.JavaSourceGenerator` + `diff.ClassInfoDiffer`、`source.generator.info.ClassInfo`/`FieldInfo`/`MethodInfo`、`source.analyser.AnalysisContext` |
+| `z-util-bc` | jar | 字节码 + 源码工具集（字节码模型/自研编织/内存编译；2026-10-02 收编 z-util-source 为源码面，compiler 孤岛死码随迁删除） | `bytecode.*` class 模型、`compile.CFJavaCompiler`/`MapClassLoader`、`weave.*`；`source.parser.SourceCodeParser`（自研 JavaLexer）、`source.define.ByteCodeParser`/`ByteCodeGenerator`（契约）+ `parser.ByteCodeParserImpl`/`generator.ByteCodeGeneratorImpl`、`source.generator.JavaSourceGenerator` + `diff.ClassInfoDiffer`、`source.generator.info.ClassInfo`/`FieldInfo`/`MethodInfo`、`source.analyser.AnalysisContext` |
 | `z-util-serialize` | **pom 聚合** | 跨语言、schema-first、零拷贝编解码（5 个子模块） | 见下表 |
 | `z-util-codegen` | **pom 聚合** | 编译期代码生成引擎（2026-11-19）：Lombok 性质特性集 + MapStruct 性质转换集 + SPI/元模型集（7 个子模块） | 见下表 |
 | `z-util-doc` | **pom 聚合** | 纯文件解析家族（2026-11-19）：**零 Apache 依赖**（不用 POI/PDFBox，纯 JDK），每种格式一个子模块 + define 通用层；MinerU 形态的组装留给上层 | 见下表 |
@@ -117,7 +117,7 @@ Object doc = mem.shape(spec);          // spec 就是 JSON 树；new ObjEngine(s
 
 | 子模块 | 内容 |
 |--------|------|
-| `z-util-devops-git` | `git.operations.GitClient` + `jgit.JGitExecutor`/`shell.ShellExecutor`；`git.github.GithubApiWrapper` 与 `Repository`/`PullRequest`/`Issue`/`Release`/`Action`/`Organization`/`User` ApiWrapper（依赖 core + parser-json + jgit + github-api） |
+| `z-util-devops-git` | `git.operations.GitClient` + `jgit.JGitExecutor`/`shell.ShellExecutor`；`git.github.GithubApiWrapper` 与 `Repository`/`PullRequest`/`Issue`/`Release`/`Action`/`Organization`/`User` ApiWrapper（依赖 core + parser-json + jgit；GitHub 走自研 REST 封装） |
 | `z-util-devops-docker` | `docker.DockerClient`/`DockerCommandClient` + `docker.dto.*`（依赖 core + parser-json；不带 okhttp） |
 | `z-util-devops-nexus` | `nexus.NexusComponentManager`（依赖 parser-json + okhttp） |
 
@@ -225,15 +225,15 @@ z-util/
 |------|------|
 | 语言 / 运行时 | Java 17（`compile.version=17`） |
 | 版本口径 | **无父链**：全部第三方版本由本仓根 POM 的 `<properties>` + `<dependencyManagement>` 自供，另含 25 条传递依赖连贯性锚点（把上游 pom 自己带的传递件按坐标钉死） |
-| 关键第三方版本 | `log4j 2.26.1`、`slf4j 2.0.16`（`log4j-slf4j2-impl` 只认 SLF4J 2.x 的绑定机制）、`junit 5.11.4`、`okhttp 4.12.0`、`netty 4.1.138.Final`、`protobuf-java 3.25.5` |
+| 关键第三方版本 | `log4j 2.26.1`、`slf4j 2.0.16`（`log4j-slf4j2-impl` 只认 SLF4J 2.x 的绑定机制）、`junit 5.11.4`、`okhttp 4.12.0`（2026-12-29 全景复核：netty/protobuf-java/guava/antlr/jsoup/javaparser/pdfbox/poi/github-api/kotlin/objenesis/commons-* 等孤儿 DM 已删，仓内零消费） |
 | 测试 | JUnit Jupiter 5.11.4 + `junit-vintage-engine`（跑历史 JUnit4 用例）；surefire / failsafe 在根 POM `<pluginManagement>` 钉 `2.22.2`，jar `3.3.0`、resources `3.3.1` |
 | JSON | 自研 `z-util-parser-json`（`.g4` + 自研 DSL 解析器，非 Jackson）；**全仓零 Jackson**（2026-10-15 起 `jackson.version` 与 4 条 DM 已撤，JSON 能力全走自研件） |
-| 解析 | ANTLR 4.13.2（runtime）、jsoup 1.23.2 与 Guava 33.7.2-jre **只在根 DM 里管着，没有任何模块引用** |
-| HTTP | OkHttp（client）、JDK `com.sun.net.httpserver`（server）；`netty-all` 只在根 DM 里管着、没有任何模块引用，**全仓无一处 `io.netty` 代码** |
+| 解析 | ANTLR `.g4` 语法定义 + 自研 `z-util-dsl-kernel` 动态词法/语法解析（DynamicLexer/DynamicParser 运行时构建，非 ANTLR 代码生成）；ANTLR runtime / jsoup / Guava 孤儿 DM 已删（2026-12-29） |
+| HTTP | OkHttp（client）、JDK `com.sun.net.httpserver`（server）；netty 孤儿 DM 已删（2026-12-29，全仓无一处 `io.netty` 代码） |
 | 数据 | `z-util-jdbc`：Druid 1.2.28 + mysql-connector-j 26.7.0 + `jakarta.persistence-api` 3.0.0（compile）；MyBatis 3.5.19 已降 `test` scope（2026-12-29：运行期对 MyBatis 注解的兼容靠注解类名匹配，零编译期依赖；桥接外部 MyBatis 的 MyBatisPageInterceptor 已删）+ H2 2.2.224（`test` scope） |
-| Office | POI 5.5.1（+ `poi-ooxml-full`）、PDFBox 3.0.8 |
-| 字节码 | 全自研（`z-util-bc`：class 模型/解析器/写入器/帧计算/CodeShift 重排/编织；2026-12-28 org.ow2.asm 9.7 依赖退场，cglib/javassist 早已无消费方）、javaparser 3.28.2、jol-core 0.17 |
-| 运维 | github-api 1.330（根 DM）、JGit 5.13.5.202508271544-r（`z-util-devops-git` 内字面钉）、Docker CLI/HTTP、Nexus REST |
+| Office | 零 Apache 依赖（POI/PDFBox 路线已随 `z-util-office` 删除，孤儿 DM 已于 2026-12-29 清理；文档解析由 `z-util-doc` 家族纯 JDK 实现） |
+| 字节码 | 全自研（`z-util-bc`：class 模型/解析器/写入器/帧计算/CodeShift 重排/编织；2026-12-28 org.ow2.asm 9.7 依赖退场，cglib/javassist/javaparser 早已无消费方，孤儿 DM 已删）、jol-core 0.17（`test` scope） |
+| 运维 | JGit 5.13.5.202508271544-r（`z-util-devops-git` 内字面钉）、Docker CLI/HTTP、Nexus REST、GitHub 自研 REST 封装（github-api 孤儿 DM 已删 2026-12-29） |
 | 模块内字面版本钉（现状） | 实测仍有 8 处非 `${revision}` 的第三方字面 `<version>`：luaj-jse 3.0.1（expr-lua）、mysql-connector-j 26.7.0 / jakarta.persistence-api 3.0.0 / mybatis 3.5.19 / h2 2.2.224 / HikariCP 6.3.3（jdbc，已钉 test scope）、org.eclipse.jgit 5.13.5.202508271544-r（devops-git）、kryo 5.7.0（serialize-it，已钉 test scope）；expr-groovy 走 `${groovy.version}` |
 | Java EE 口径 | `javax.inject 1`（JSR-330 未迁，仍是 javax 命名空间）、`jakarta.annotation-api 2.1.1`、`jakarta.servlet-api 6.0.0`、`jakarta.validation-api 3.0.2`、`jakarta.mail 2.0.1`、`jakarta.persistence-api 3.0.0`（2026-10-30 SB3 火车整体从 javax 迁 jakarta；JAXB 已于 2026-10-13 全域退场，XML Bean 绑定走自研 `z-util-parser-xml`） |
 | 构建 | Maven + flatten-maven-plugin（CI-friendly `${revision}`）；`.env` / `.gnupg` 已被 `.gitignore` 排除 |

@@ -76,23 +76,15 @@ class ReadmeClaimsTest {
             {"关键第三方版本", "slf4j", "slf4j-api"},
             {"关键第三方版本", "junit", "junit-jupiter"},
             {"关键第三方版本", "okhttp", "okhttp"},
-            {"关键第三方版本", "netty", "netty-all"},
-            {"关键第三方版本", "protobuf-java", "protobuf-java"},
-            {"解析", "ANTLR", "antlr4-runtime"},
-            {"解析", "jsoup", "jsoup"},
-            {"解析", "Guava", "guava"},
-            {"Office", "POI", "poi"},
-            {"Office", "PDFBox", "pdfbox"},
-            // ASM/cglib/javassist 三格已删（2026-12-28）：字节码面全走自研 z-util-bc，
-            // org.ow2.asm 依赖退场，cglib/javassist 早已无消费方，声明与坐标一并退场。
-            {"字节码", "javaparser", "javaparser-core"},
+            // 2026-12-29 依赖全景复核：netty/protobuf-java/ANTLR/jsoup/Guava/POI/PDFBox/
+            // github-api/javaparser 等孤儿 DM 已删（仓内零消费），声明与对照一并退场；
+            // ASM/cglib/javassist 三格已删（2026-12-28）：字节码面全走自研 z-util-bc。
             {"字节码", "jol-core", "jol-core"},
             {"数据", "Druid", "druid"},
             {"数据", "mysql-connector-j", "mysql-connector-j"},
             {"数据", "jakarta.persistence-api", "jakarta.persistence-api"},
             {"数据", "MyBatis", "mybatis"},
             {"数据", "H2", "h2"},
-            {"运维", "github-api", "github-api"},
             {"运维", "JGit", "org.eclipse.jgit"},
     };
 

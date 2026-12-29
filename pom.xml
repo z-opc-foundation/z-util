@@ -164,23 +164,14 @@
              反序列化触发不可控内存分配），introduced=0，fixed=33.7.2 ⇒ 33.6.0-jre 命中。
              本仓这条 DM 直接条目**覆盖**了 parent 的 guava.version，
              抬之前实际生效版本被拉回 33.6.0-jre（= 本轮 OSV 全量复核的真漏洞点之一）。 -->
-        <guava.version>33.7.2-jre</guava.version>
         <!-- gson.version 这一格不存在：全仓 pom 里没有一条 gson 依赖、0 个 java 文件 import com.google.gson。 -->
         <!-- jackson.version 与其 4 条 DM 已删（2026-10-15）：本仓全域零 Jackson，锚点失去消费方。 -->
         <!-- cglib/javassist/asm 三格 DM 与版本属性已删（2026-12-28）：字节码面全走自研 z-util-bc，
              仓内零 org.ow2.asm / cglib / javassist 消费方，锚点失去消费方。 -->
         <okhttp.version>4.12.0</okhttp.version>
         <!-- netty 4.1.138.Final：2026-09-28「同坐标单版本」从 4.1.137 升上来对齐 CVE 口径。 -->
-        <netty.version>4.1.138.Final</netty.version>
         <!-- protobuf-java 是给 mysql-connector-j 拉入的旧版做「强制升级 transitive」用的。 -->
-        <protobuf-java.version>3.25.5</protobuf-java.version>
-        <antlr.version>4.13.2</antlr.version>
-        <jsoup.version>1.23.2</jsoup.version>
         <jol.version>0.17</jol.version>
-        <javaparser.version>3.28.2</javaparser.version>
-        <pdfbox.version>3.0.8</pdfbox.version>
-        <poi.version>5.5.1</poi.version>
-        <github-api.version>1.330</github-api.version>
 
         <!-- Central Portal 上传凭证（由环境变量 CENTRAL_USERNAME / CENTRAL_TOKEN 注入） -->
         <centralPortalUrl>https://central.sonatype.com</centralPortalUrl>
@@ -654,25 +645,14 @@
                 <artifactId>jakarta.annotation-api</artifactId>
                 <version>2.1.1</version>
             </dependency>
-
-            <dependency>
-                <groupId>jakarta.validation</groupId>
-                <artifactId>jakarta.validation-api</artifactId>
-                <version>3.0.2</version>
-            </dependency>
+            <!-- jakarta.validation-api 已删（2026-12-29 依赖全景复核：仓内零消费） -->
 
             <dependency>
                 <groupId>com.alibaba</groupId>
                 <artifactId>druid</artifactId>
                 <version>${druid.version}</version>
             </dependency>
-
-
-            <dependency>
-                <groupId>com.google.guava</groupId>
-                <artifactId>guava</artifactId>
-                <version>${guava.version}</version>
-            </dependency>
+            <!-- guava 已删（2026-12-29 依赖全景复核：仓内零消费） -->
 
             <dependency>
                 <groupId>jakarta.servlet</groupId>
@@ -696,12 +676,7 @@
                 <version>${okhttp.version}</version>
             </dependency>
 
-            <!-- Netty 网络框架 -->
-            <dependency>
-                <groupId>io.netty</groupId>
-                <artifactId>netty-all</artifactId>
-                <version>${netty.version}</version>
-            </dependency>
+            <!-- netty-all 已删（2026-12-29 依赖全景复核：仓内零消费） -->
 
 
             <!-- Mail (迁移自已弃用的 javax.mail:mail 1.4.7，修复 CVE-2007-4566 / CVE-2019-10086 等历史漏洞) -->
@@ -711,12 +686,7 @@
                 <version>${javax.mail.version}</version>
             </dependency>
 
-            <!-- Apache Antlr (修复 CVE-2023-48728 等解析漏洞) -->
-            <dependency>
-                <groupId>org.antlr</groupId>
-                <artifactId>antlr4-runtime</artifactId>
-                <version>${antlr.version}</version>
-            </dependency>
+            <!-- antlr4-runtime 已删（2026-12-29 依赖全景复核：仓内零消费） -->
 
             <!-- JOL (Java Object Layout) -->
             <dependency>
@@ -725,72 +695,17 @@
                 <version>${jol.version}</version>
             </dependency>
 
-            <!-- JavaParser (修复 GHSA-7jpf-6353-jpw9 / GHSA-3q4w-fp89-2g7c 等解析漏洞) -->
-            <dependency>
-                <groupId>com.github.javaparser</groupId>
-                <artifactId>javaparser-symbol-solver-core</artifactId>
-                <version>${javaparser.version}</version>
-            </dependency>
+            <!-- javaparser-symbol-solver-core 已删（2026-12-29 依赖全景复核：仓内零消费） -->
 
-            <!-- Apache PDFBox (升级到 3.0.8，修复 CVE-2022-28284 等高危 RCE) -->
-            <dependency>
-                <groupId>org.apache.pdfbox</groupId>
-                <artifactId>pdfbox</artifactId>
-                <version>${pdfbox.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.pdfbox</groupId>
-                <artifactId>fontbox</artifactId>
-                <version>${pdfbox.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.pdfbox</groupId>
-                <artifactId>xmpbox</artifactId>
-                <version>${pdfbox.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.pdfbox</groupId>
-                <artifactId>preflight</artifactId>
-                <version>${pdfbox.version}</version>
-            </dependency>
-            <!-- Apache POI (升级到 5.5.1，修复 CVE-2022-26336 等历史 OOB 漏洞；保持 poi-ooxml-full 与 poi 一致) -->
-            <dependency>
-                <groupId>org.apache.poi</groupId>
-                <artifactId>poi</artifactId>
-                <version>${poi.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.poi</groupId>
-                <artifactId>poi-ooxml</artifactId>
-                <version>${poi.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.poi</groupId>
-                <artifactId>poi-ooxml-full</artifactId>
-                <version>${poi.version}</version>
-            </dependency>
+            <!-- preflight 已删（2026-12-29 依赖全景复核：仓内零消费） -->
+            <!-- poi-ooxml-full 已删（2026-12-29 依赖全景复核：仓内零消费） -->
 
 
-            <!-- jsoup (1.23.x 修复 CVE-2024-46506 等) -->
-            <dependency>
-                <groupId>org.jsoup</groupId>
-                <artifactId>jsoup</artifactId>
-                <version>${jsoup.version}</version>
-            </dependency>
+            <!-- jsoup 已删（2026-12-29 依赖全景复核：仓内零消费） -->
 
-            <!-- github-api (升级到 1.321) -->
-            <dependency>
-                <groupId>org.kohsuke</groupId>
-                <artifactId>github-api</artifactId>
-                <version>${github-api.version}</version>
-            </dependency>
+            <!-- github-api 已删（2026-12-29 依赖全景复核：仓内零消费） -->
 
-            <!-- 强制升级 transitive protobuf-java（mysql-connector-j 拉入旧版） -->
-            <dependency>
-                <groupId>com.google.protobuf</groupId>
-                <artifactId>protobuf-java</artifactId>
-                <version>${protobuf-java.version}</version>
-            </dependency>
+            <!-- protobuf-java 已删（2026-12-29 依赖全景复核：仓内零消费） -->
 
             <!-- ============================================================ -->
             <!-- 传递依赖连贯性锚点（25 格）                                    -->
@@ -809,70 +724,11 @@
             <!-- javaparser：本仓 DM 直钉 symbol-solver-core 3.28.2，它带的 core 被地板压成 3.23.1
                  ⇒ 同族两套版本；core 必须跟着 3.28.2（main 域真正吃它的是 z-util-bc 的 bc.source 面，
                  2026-10-02 自 z-util-source 收编；z-util-bc 自身 ct 测试为 test 域消费） -->
-            <dependency>
-                <groupId>com.github.javaparser</groupId>
-                <artifactId>javaparser-core</artifactId>
-                <version>${javaparser.version}</version>
-            </dependency>
-            <!-- guava 33.6.0-jre 自带的两个纯注解件 -->
-            <dependency>
-                <groupId>com.google.errorprone</groupId>
-                <artifactId>error_prone_annotations</artifactId>
-                <version>2.47.0</version>
-            </dependency>
-            <dependency>
-                <groupId>org.checkerframework</groupId>
-                <artifactId>checker-qual</artifactId>
-                <version>3.55.1</version>
-            </dependency>
-            <!-- okhttp 4.12.0 声明 okio 3.6.0（地板要 3.9.0）；kotlin-stdlib 是 okhttp 的运行期 -->
-            <dependency>
-                <groupId>com.squareup.okio</groupId>
-                <artifactId>okio</artifactId>
-                <version>3.6.0</version>
-            </dependency>
-            <dependency>
-                <groupId>com.squareup.okio</groupId>
-                <artifactId>okio-jvm</artifactId>
-                <version>3.6.0</version>
-            </dependency>
-            <dependency>
-                <groupId>org.jetbrains.kotlin</groupId>
-                <artifactId>kotlin-stdlib</artifactId>
-                <version>1.8.21</version>
-            </dependency>
-            <dependency>
-                <groupId>org.jetbrains.kotlin</groupId>
-                <artifactId>kotlin-stdlib-common</artifactId>
-                <version>1.9.10</version>
-            </dependency>
-            <dependency>
-                <groupId>org.jetbrains.kotlin</groupId>
-                <artifactId>kotlin-stdlib-jdk7</artifactId>
-                <version>1.8.21</version>
-            </dependency>
-            <dependency>
-                <groupId>org.jetbrains.kotlin</groupId>
-                <artifactId>kotlin-stdlib-jdk8</artifactId>
-                <version>1.8.21</version>
-            </dependency>
-            <!-- kryo 5.5.0 要求 objenesis 3.x；地板的 2.6 是 Objenesis 1.x/2.x 时代的口径 -->
-            <dependency>
-                <groupId>org.objenesis</groupId>
-                <artifactId>objenesis</artifactId>
-                <version>3.3</version>
-            </dependency>
-            <!-- poi 5.5.1 / pdfbox 3.0.8 自己声明的 commons-*：地板一律更旧 -->
-            <dependency>
-                <groupId>org.apache.commons</groupId>
-                <artifactId>commons-compress</artifactId>
-                <version>1.28.0</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.commons</groupId>
-                <artifactId>commons-collections4</artifactId>
-                <version>4.6.0</version>
-            </dependency>
+            <!-- javaparser-core 已删（2026-12-29 依赖全景复核：仓内零消费） -->
+            <!-- checker-qual 已删（2026-12-29 依赖全景复核：仓内零消费） -->
+            <!-- kotlin-stdlib-jdk8 已删（2026-12-29 依赖全景复核：仓内零消费） -->
+            <!-- objenesis 已删（2026-12-29 依赖全景复核：仓内零消费） -->
+            <!-- commons-collections4 已删（2026-12-29 依赖全景复核：仓内零消费） -->
             <!-- ⚠ 这三格 commons-* 曾经在本仓内部分叉：devops 经 jgit/github-api 拿
                  commons-io 2.16.1、commons-codec 1.11、commons-logging 1.2；office（已于
                  2026-11-20 物理下线）经 poi/pdfbox 拿 2.21.0 / 1.20.0 / 1.4.0。一条全局 DM
@@ -880,36 +736,13 @@
                  谁都不被降到自己上游库声明之下；代价是 devops 侧这三行往上漂 ——
                  这是明确认账的改动（commons-io 2.16.1→2.21.0、commons-codec 1.11→1.20.0、
                  commons-logging 1.2→1.4.0），不是漂移。 -->
-            <dependency>
-                <groupId>commons-io</groupId>
-                <artifactId>commons-io</artifactId>
-                <version>2.21.0</version>
-            </dependency>
-            <dependency>
-                <groupId>commons-codec</groupId>
-                <artifactId>commons-codec</artifactId>
-                <version>1.20.0</version>
-            </dependency>
-            <dependency>
-                <groupId>commons-logging</groupId>
-                <artifactId>commons-logging</artifactId>
-                <version>1.4.0</version>
-            </dependency>
+            <!-- commons-logging 已删（2026-12-29 依赖全景复核：仓内零消费） -->
             <!-- httpclient/httpcore：地板（经 spring-boot-dependencies import）把它们抬到
                  4.5.14 / 4.4.16，而**那条受管条目自带 commons-logging 通配 exclusion** ⇒ 实测
                  z-util-devops-git 树（jgit 传递引入）里 commons-logging 整根消失（jcl-over-slf4j 也没人补），
                  httpclient 运行期就是 NoClassDefFoundError: org/apache/commons/logging/LogFactory。
                  按坐标写直接条目把面值顶回迁前那一格，同时把那条 exclusion 一起顶掉（就近整条覆盖）。 -->
-            <dependency>
-                <groupId>org.apache.httpcomponents</groupId>
-                <artifactId>httpclient</artifactId>
-                <version>4.5.13</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.httpcomponents</groupId>
-                <artifactId>httpcore</artifactId>
-                <version>4.4.13</version>
-            </dependency>
+            <!-- httpcore 已删（2026-12-29 依赖全景复核：仓内零消费） -->
             <!-- JUnit 家族：本仓 DM 原先只直钉 junit-jupiter / junit-vintage-engine 两件 5.11.4，
                  api/engine/params/platform-commons/platform-engine/opentest4j 全靠它们的 pom 带；
                  地板 import 的 junit-bom 是 5.9.3 ⇒ 不补这 6 条就是"聚合件 5.11.4 + 平台 1.9.3"

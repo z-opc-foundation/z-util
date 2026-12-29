@@ -44,11 +44,7 @@
             <artifactId>z-util-codegen-meta</artifactId>
             <version>${revision}</version>
         </dependency>
-        <!-- slf4j-api：@ZSlf4j 生成的 logger 字段要落到真实类型上 -->
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-        </dependency>
+        <!-- slf4j-api 已删（2026-12-29 依赖全景复核：模块零 import） -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
