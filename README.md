@@ -230,7 +230,7 @@ z-util/
 | JSON | 自研 `z-util-parser-json`（`.g4` + 自研 DSL 解析器，非 Jackson）；**全仓零 Jackson**（2026-10-15 起 `jackson.version` 与 4 条 DM 已撤，JSON 能力全走自研件） |
 | 解析 | ANTLR 4.13.2（runtime）、jsoup 1.23.2 与 Guava 33.7.2-jre **只在根 DM 里管着，没有任何模块引用** |
 | HTTP | OkHttp（client）、JDK `com.sun.net.httpserver`（server）；`netty-all` 只在根 DM 里管着、没有任何模块引用，**全仓无一处 `io.netty` 代码** |
-| 数据 | `z-util-jdbc`：Druid 1.2.28 + mysql-connector-j 26.7.0 + `jakarta.persistence-api` 3.0.0 + MyBatis 3.5.19（`<optional>`，只服务分页插件兼容层）+ H2 2.2.224（`test` scope） |
+| 数据 | `z-util-jdbc`：Druid 1.2.28 + mysql-connector-j 26.7.0 + `jakarta.persistence-api` 3.0.0（compile）；MyBatis 3.5.19 已降 `test` scope（2026-12-29：运行期对 MyBatis 注解的兼容靠注解类名匹配，零编译期依赖；桥接外部 MyBatis 的 MyBatisPageInterceptor 已删）+ H2 2.2.224（`test` scope） |
 | Office | POI 5.5.1（+ `poi-ooxml-full`）、PDFBox 3.0.8 |
 | 字节码 | 全自研（`z-util-bc`：class 模型/解析器/写入器/帧计算/CodeShift 重排/编织；2026-12-28 org.ow2.asm 9.7 依赖退场，cglib/javassist 早已无消费方）、javaparser 3.28.2、jol-core 0.17 |
 | 运维 | github-api 1.330（根 DM）、JGit 5.13.5.202508271544-r（`z-util-devops-git` 内字面钉）、Docker CLI/HTTP、Nexus REST |

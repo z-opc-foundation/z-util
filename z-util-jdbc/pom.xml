@@ -59,12 +59,16 @@
             <artifactId>z-util-pattern-pool</artifactId>
         </dependency>
 
-        <!-- MyBatis 分页插件（MyBatisPageInterceptor） -->
+        <!-- MyBatis 注解运行时兼容（MapperAnnotationParser 按注解类名匹配
+             org.apache.ibatis.annotations.*，零编译期依赖）；test scope 仅用于
+             兼容性验证（MyBatis 原生注解 Mapper 不改代码即可被本框架消费）。
+             2026-12-29：compile optional 的 MyBatisPageInterceptor（桥接外部
+             MyBatis 实例的适配器，无消费方）已删除。 -->
         <dependency>
             <groupId>org.mybatis</groupId>
             <artifactId>mybatis</artifactId>
             <version>3.5.19</version>
-            <optional>true</optional>
+            <scope>test</scope>
         </dependency>
 
         <!-- z-util-aop (2026-10-02)：JdbcAspect 用 aop.aspects.Aspect，事务代理用 aop.proxy.ProxyUtil -->
