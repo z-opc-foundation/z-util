@@ -14,6 +14,8 @@ GTE: '>=';
 AND: '&&';
 OR: '||';
 RANGE: '..';
+ELVIS: '?:';
+DOTQ: '?.';
 
 // 单字符符号
 ASSIGN: '=';

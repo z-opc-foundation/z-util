@@ -12,13 +12,20 @@
 
     <name>z-util :: expr :: lua</name>
     <artifactId>z-util-expr-lua</artifactId>
-    <description>Lua 脚本执行器，基于纯 Java Luaj 实现 / Lua script executor</description>
+    <description>Lua 参考宿主（test 域）：LuaExecutor 与对拍脚本仅存在于测试 classpath，运行时零依赖；作为 ZScript 的语法与语义参考</description>
 
     <dependencies>
         <dependency>
             <groupId>org.luaj</groupId>
             <artifactId>luaj-jse</artifactId>
             <version>3.0.1</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>4.13.2</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

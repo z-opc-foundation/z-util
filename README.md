@@ -93,11 +93,11 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 
 | 子模块 | 入口 | 用途 |
 |--------|------|------|
-| `z-util-expr-zlang` | `ZLang` | **自研语言 ZScript**（2026-12-29 新增）：动态类型、if/while/for-in、具名与匿名函数（一等值+闭包）、list/map/range 字面量、字符串插值 `"hi {name}"`、Java 对象绑定互操作、40+ 内置白名单函数；`ZlangLexer.g4` + DynamicLexer 动态词法 + 手写递归下降 + 树遍历解释器，零第三方依赖 |
+| `z-util-expr-zlang` | `ZLang` | **自研语言 ZScript**（2026-12-29 新增）：动态类型、if/while/for-in、具名与匿名函数（一等值+闭包）、list/map/range 字面量、字符串插值 `"hi {name}"`、Elvis `?:`、安全导航 `?.`、内置类型方法式调用（`"a,b".split(",").join("-")`）、Java 对象绑定互操作（getter/public 字段直读）、40+ 内置白名单函数；`ZlangLexer.g4` + DynamicLexer 动态词法 + 手写递归下降 + 树遍历解释器；`CrossEngineParityTest` 39 场景 zlang/groovy/lua 三引擎对拍（groovy/luaj 仅 test 域） |
 | `z-util-expr-el` | `ElEvaluator` | 自研 EL，`${a}` / 算术 / 比较 / 三元 |
 | `z-util-expr-js` | `ExpressionEngine` | 自研 JS 引擎雏形（lexer + instruction + PlayScript 参考） |
-| `z-util-expr-groovy` | `GroovyExecutor` | Groovy 脚本扩展点（保留为参考与兼容面） |
-| `z-util-expr-lua` | `LuaExecutor` | Lua 脚本扩展点（保留为参考与兼容面） |
+| `z-util-expr-groovy` | `GroovyExecutor` | Groovy 参考宿主（2026-12-29 起 **test 域**，运行时零依赖）：Executor 与对拍脚本仅存在于测试 classpath，作为 ZScript 的语法/语义参考 |
+| `z-util-expr-lua` | `LuaExecutor` | Lua 参考宿主（2026-12-29 起 **test 域**，运行时零依赖）：Executor 与对拍脚本仅存在于测试 classpath，作为 ZScript 的语法/语义参考 |
 | `z-util-expr-sql` | `VirtualTableEngine` | 内存 SQL：把行数据当表查，join / group by / 聚合 |
 | `z-util-expr-obj` | `ObjEngine` | 对象整形：二维表 → 任意高维结构 |
 
@@ -225,16 +225,16 @@ z-util/
 |------|------|
 | 语言 / 运行时 | Java 17（`compile.version=17`） |
 | 版本口径 | **无父链**：全部第三方版本由本仓根 POM 的 `<properties>` + `<dependencyManagement>` 自供，另含 25 条传递依赖连贯性锚点（把上游 pom 自己带的传递件按坐标钉死） |
-| 关键第三方版本 | `log4j 2.26.1`、`slf4j 2.0.16`（`log4j-slf4j2-impl` 只认 SLF4J 2.x 的绑定机制）、`junit 5.11.4`、`okhttp 4.12.0`（2026-12-29 全景复核：netty/protobuf-java/guava/antlr/jsoup/javaparser/pdfbox/poi/github-api/kotlin/objenesis/commons-* 等孤儿 DM 已删，仓内零消费） |
+| 关键第三方版本 | `log4j 2.26.1`、`slf4j 2.0.16`（`log4j-slf4j2-impl` 只认 SLF4J 2.x 的绑定机制）、`junit 5.11.4`、`okhttp 4.12.0`（2026-12-29 全景复核：netty/protobuf-java/guava/antlr/jsoup/javaparser/pdfbox/poi/github-api/kotlin/objenesis/commons-* 等孤儿 DM 已删，仓内零消费；**groovy 3.0.19 / luaj-jse 3.0.1 降 test 域**——expr-groovy / expr-lua 转参考宿主，运行时零依赖） |
 | 测试 | JUnit Jupiter 5.11.4 + `junit-vintage-engine`（跑历史 JUnit4 用例）；surefire / failsafe 在根 POM `<pluginManagement>` 钉 `2.22.2`，jar `3.3.0`、resources `3.3.1` |
 | JSON | 自研 `z-util-parser-json`（`.g4` + 自研 DSL 解析器，非 Jackson）；**全仓零 Jackson**（2026-10-15 起 `jackson.version` 与 4 条 DM 已撤，JSON 能力全走自研件） |
-| 解析 | ANTLR `.g4` 语法定义 + 自研 `z-util-dsl-kernel` 动态词法/语法解析（DynamicLexer/DynamicParser 运行时构建，非 ANTLR 代码生成）；ANTLR runtime / jsoup / Guava 孤儿 DM 已删（2026-12-29）。**家族路线统一（2026-12-29）**：全部格式/语言解析器词法层一律走 G4 动态词法（`DynamicLexer` + `.g4`）——parser 家族 8 格式（json/xml/yaml/ini/toml/csv/properties/proto）与 zlang 均已落地；缩进与编程语言类语法层保持手写递归下降 |
+| 解析 | ANTLR `.g4` 语法定义 + 自研 `z-util-dsl-kernel` 动态词法/语法解析（DynamicLexer/DynamicParser 运行时构建，非 ANTLR 代码生成）；ANTLR runtime / jsoup / Guava 孤儿 DM 已删（2026-12-29）。**家族路线统一（2026-12-29）**：全部格式/语言解析器词法层一律走 G4 动态词法（`DynamicLexer` + `.g4`）——parser 家族 8 格式（json/xml/yaml/ini/toml/csv/properties/proto）与 zlang 均已落地；缩进与编程语言类语法层保持手写递归下降。**脚本语言（2026-12-29）**：ZScript 为自研主力脚本引擎；groovy/luaj 降 test 域参考，39 场景三引擎对拍锁定语义一致性，groovy/lua 的舒适语法（Elvis/安全导航/方法式调用）已吸收进 ZScript |
 | HTTP | OkHttp（client）、JDK `com.sun.net.httpserver`（server）；netty 孤儿 DM 已删（2026-12-29，全仓无一处 `io.netty` 代码） |
 | 数据 | `z-util-jdbc`：Druid 1.2.28 + mysql-connector-j 26.7.0 + `jakarta.persistence-api` 3.0.0（compile）+ H2 2.2.224（`test` scope）。**MyBatis 已完全移除（2026-12-29）**：test 依赖与 MyBatis 原生注解兼容测试均已删；注解集收敛为自研 `define.*`（新增 `@ResultMap`/`@MapKey` 补齐 XML resultMap 复用与 Map 聚合键），运行期按类名反射兼容外部 MyBatis 注解的字符串匹配逻辑保留（零依赖） |
 | Office | 零 Apache 依赖（POI/PDFBox 路线已随 `z-util-office` 删除，孤儿 DM 已于 2026-12-29 清理；文档解析由 `z-util-doc` 家族纯 JDK 实现） |
 | 字节码 | 全自研（`z-util-bc`：class 模型/解析器/写入器/帧计算/CodeShift 重排/编织；2026-12-28 org.ow2.asm 9.7 依赖退场，cglib/javassist/javaparser 早已无消费方，孤儿 DM 已删）、jol-core 0.17（`test` scope） |
 | 运维 | JGit 5.13.5.202508271544-r（`z-util-devops-git` 内字面钉）、Docker CLI/HTTP、Nexus REST、GitHub 自研 REST 封装（github-api 孤儿 DM 已删 2026-12-29） |
-| 模块内字面版本钉（现状） | 实测仍有 7 处非 `${revision}` 的第三方字面 `<version>`：luaj-jse 3.0.1（expr-lua）、mysql-connector-j 26.7.0 / jakarta.persistence-api 3.0.0 / h2 2.2.224 / HikariCP 6.3.3（jdbc，已钉 test scope）、org.eclipse.jgit 5.13.5.202508271544-r（devops-git）、kryo 5.7.0（serialize-it，已钉 test scope）；expr-groovy 走 `${groovy.version}` |
+| 模块内字面版本钉（现状） | 实测仍有 11 处非 `${revision}` 的第三方字面 `<version>`（2026-12-29 起 groovy/luaj 降参考域后**全部位于 test 域或可选域**）：luaj-jse 3.0.1 ×2（expr-lua、expr-zlang，test 参考对拍）、groovy 3.0.19（expr-zlang，test 参考对拍；expr-groovy 走 `${groovy.version}` 属性）、junit:junit 4.13.2 ×2（expr-groovy / expr-lua，test）、mysql-connector-j 26.7.0（jdbc，optional）、jakarta.persistence-api 3.0.0（jdbc，compile）、h2 2.2.224（jdbc，test）、HikariCP 6.3.3（jdbc，test）、org.eclipse.jgit 5.13.5.202508271544-r（devops-git）、kryo 5.7.0（serialize-it，test）；**运行时（compile）字面钉仅 jakarta.persistence-api 与 mysql-connector-j 两处** |
 | Java EE 口径 | `javax.inject 1`（JSR-330 未迁，仍是 javax 命名空间）、`jakarta.annotation-api 2.1.1`、`jakarta.servlet-api 6.0.0`、`jakarta.validation-api 3.0.2`、`jakarta.mail 2.0.1`、`jakarta.persistence-api 3.0.0`（2026-10-30 SB3 火车整体从 javax 迁 jakarta；JAXB 已于 2026-10-13 全域退场，XML Bean 绑定走自研 `z-util-parser-xml`） |
 | 构建 | Maven + flatten-maven-plugin（CI-friendly `${revision}`）；`.env` / `.gnupg` 已被 `.gitignore` 排除 |
 

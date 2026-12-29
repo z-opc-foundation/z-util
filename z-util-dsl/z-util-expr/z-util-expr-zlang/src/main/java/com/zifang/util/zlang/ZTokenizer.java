@@ -56,6 +56,10 @@ public class ZTokenizer {
                 return sym(ZTokenType.OR, t);
             case "RANGE":
                 return sym(ZTokenType.RANGE, t);
+            case "ELVIS":
+                return sym(ZTokenType.ELVIS, t);
+            case "DOTQ":
+                return sym(ZTokenType.DOTQ, t);
             case "ASSIGN":
                 return sym(ZTokenType.ASSIGN, t);
             case "LT":

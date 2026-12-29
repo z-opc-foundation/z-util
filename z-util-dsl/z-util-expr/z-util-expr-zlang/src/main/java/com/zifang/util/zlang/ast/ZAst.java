@@ -218,6 +218,19 @@ public final class ZAst {
         }
     }
 
+    /** 安全导航 a?.b：target 为 null 时整体取 null，否则同 {@link Member} */
+    public static final class SafeMember implements ZExpr {
+        public final ZExpr target;
+        public final String name;
+        public final int line;
+
+        public SafeMember(ZExpr target, String name, int line) {
+            this.target = target;
+            this.name = name;
+            this.line = line;
+        }
+    }
+
     public static final class Call implements ZExpr {
         /** callee 为 Ident（具名/内置）或 Member（对象方法）或任意表达式（fn 值） */
         public final ZExpr callee;

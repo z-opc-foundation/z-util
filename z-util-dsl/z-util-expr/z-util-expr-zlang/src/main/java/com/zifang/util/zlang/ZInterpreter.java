@@ -362,6 +362,9 @@ public class ZInterpreter {
         if (expr instanceof ZAst.Member) {
             return evalMember((ZAst.Member) expr, env);
         }
+        if (expr instanceof ZAst.SafeMember) {
+            return evalSafeMember((ZAst.SafeMember) expr, env);
+        }
         if (expr instanceof ZAst.Call) {
             return evalCall((ZAst.Call) expr, env);
         }
@@ -407,6 +410,10 @@ public class ZInterpreter {
             return truthy(left) ? eval(node.right, env) : left;
         }
         if (op == com.zifang.util.zlang.token.ZTokenType.OR) {
+            Object left = eval(node.left, env);
+            return truthy(left) ? left : eval(node.right, env);
+        }
+        if (op == com.zifang.util.zlang.token.ZTokenType.ELVIS) {
             Object left = eval(node.left, env);
             return truthy(left) ? left : eval(node.right, env);
         }
@@ -617,16 +624,28 @@ public class ZInterpreter {
 
     private Object evalMember(ZAst.Member node, Env env) {
         Object target = eval(node.target, env);
+        return memberValue(target, node.name, node.line);
+    }
+
+    private Object evalSafeMember(ZAst.SafeMember node, Env env) {
+        Object target = eval(node.target, env);
+        if (target == null) {
+            return null;
+        }
+        return memberValue(target, node.name, node.line);
+    }
+
+    private Object memberValue(Object target, String name, int line) {
         if (target instanceof Map) {
-            return ((Map<Object, Object>) target).get(node.name);
+            return ((Map<Object, Object>) target).get(name);
         }
         if (target instanceof ZRange) {
-            if ("size".equals(node.name)) {
+            if ("size".equals(name)) {
                 return narrow(((ZRange) target).size());
             }
         }
-        // Java 对象：getter / isX 优先，public 无参方法兜底
-        Object viaAccessor = readAccessor(target, node.name, node.line);
+        // Java 对象：getter / isX 优先，public 无参方法兜底，public 字段兜底
+        Object viaAccessor = readAccessor(target, name, line);
         return viaAccessor;
     }
 
@@ -648,6 +667,11 @@ public class ZInterpreter {
                 // 下一形态
             }
         }
+        try {
+            return target.getClass().getField(name).get(target);
+        } catch (ReflectiveOperationException ignored) {
+            // getter 形态都没有，报无成员
+        }
         throw new ZLangException("对象 " + target.getClass().getSimpleName() + " 没有成员 ." + name, line);
     }
 
@@ -656,6 +680,17 @@ public class ZInterpreter {
             ZAst.Member member = (ZAst.Member) node.callee;
             Object receiver = eval(member.target, env);
             List<Object> args = evalArgs(node.args, env);
+            // 内置类型方法式调用（舒适语法，吸收自 groovy）："abc".upper() → upper("abc")，
+            // 名字命中内置函数且 receiver 为内置类型时优先；其余走 Java 反射
+            ZBuiltins.Builtin builtin = ZBuiltins.lookup(member.name);
+            boolean builtinReceiver = receiver instanceof String || receiver instanceof List
+                    || receiver instanceof Map || receiver instanceof ZRange;
+            if (builtin != null && builtinReceiver) {
+                List<Object> full = new ArrayList<>(args.size() + 1);
+                full.add(receiver);
+                full.addAll(args);
+                return ZBuiltins.apply(builtin, this, full, node.line);
+            }
             return invokeJavaMethod(receiver, member.name, args, node.line);
         }
         Object callee;

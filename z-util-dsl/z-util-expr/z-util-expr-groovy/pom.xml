@@ -12,7 +12,7 @@
 
     <name>z-util :: expr :: groovy</name>
     <artifactId>z-util-expr-groovy</artifactId>
-    <description>Groovy script executor module</description>
+    <description>Groovy 参考宿主（test 域）：GroovyExecutor 与对拍脚本仅存在于测试 classpath，运行时零依赖；作为 ZScript 的语法与语义参考</description>
 
     <properties>
         <groovy.version>3.0.19</groovy.version>
@@ -23,6 +23,13 @@
             <groupId>org.codehaus.groovy</groupId>
             <artifactId>groovy</artifactId>
             <version>${groovy.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>4.13.2</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 

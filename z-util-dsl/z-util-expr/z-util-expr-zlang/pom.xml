@@ -21,6 +21,20 @@
             <artifactId>z-util-dsl-kernel</artifactId>
             <version>${revision}</version>
         </dependency>
+        <!-- 跨引擎对拍参考（test 域）：同一批脚本场景 zlang/groovy/lua 三家各跑一遍，
+             语义与结果对齐；groovy/luaj 仅存在于测试 classpath，运行时零依赖 -->
+        <dependency>
+            <groupId>org.codehaus.groovy</groupId>
+            <artifactId>groovy</artifactId>
+            <version>3.0.19</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.luaj</groupId>
+            <artifactId>luaj-jse</artifactId>
+            <version>3.0.1</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

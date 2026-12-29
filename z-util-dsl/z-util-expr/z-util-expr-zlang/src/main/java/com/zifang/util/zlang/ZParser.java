@@ -211,6 +211,10 @@ public class ZParser {
 
     private ZExpr ternary() {
         ZExpr condition = or();
+        if (match(ZTokenType.ELVIS)) {
+            ZExpr elseExpr = ternary();
+            return new ZAst.Binary(ZTokenType.ELVIS, condition, elseExpr, peek().line);
+        }
         if (match(ZTokenType.QUESTION)) {
             ZExpr thenExpr = expression();
             expect(ZTokenType.COLON);
@@ -312,6 +316,11 @@ public class ZParser {
                 ZToken dot = advance();
                 ZToken name = expect(ZTokenType.IDENT);
                 expr = new ZAst.Member(expr, name.text, dot.line);
+                continue;
+            }
+            if (match(ZTokenType.DOTQ)) {
+                ZToken name = expect(ZTokenType.IDENT);
+                expr = new ZAst.SafeMember(expr, name.text, name.line);
                 continue;
             }
             return expr;
