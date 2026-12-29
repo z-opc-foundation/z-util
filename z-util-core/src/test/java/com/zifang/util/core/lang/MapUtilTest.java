@@ -1,6 +1,6 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * MapUtilTest类。
@@ -37,12 +37,14 @@ public class MapUtilTest {
         assertTrue(map.isEmpty());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testNewHashMap_WithNegativeSize方法。
      */
     public void testNewHashMap_WithNegativeSize() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         MapUtil.newHashMap(-1);
+        });
     }
 
     // --- newLinkedHashMap ---
@@ -57,12 +59,14 @@ public class MapUtilTest {
         assertTrue(map.isEmpty());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testNewLinkedHashMap_WithNegativeSize方法。
      */
     public void testNewLinkedHashMap_WithNegativeSize() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         MapUtil.newLinkedHashMap(-1);
+        });
     }
 
     // --- isEmpty ---

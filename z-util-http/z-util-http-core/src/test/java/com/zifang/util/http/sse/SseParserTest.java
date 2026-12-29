@@ -1,14 +1,14 @@
 package com.zifang.util.http.sse;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * SseParser的单元测试，重点是分包与容错。
@@ -28,7 +28,7 @@ public class SseParserTest {
         SseParser parser = new SseParser();
         assertTrue(parser.feed("event: token\nda").isEmpty());
         List<SseEvent> part = parser.feed("ta: {\"a\":1}\n");
-        assertTrue("数据行已完整但缺结束空行，不该提前发帧", part.isEmpty());
+        assertTrue( part.isEmpty(), "数据行已完整但缺结束空行，不该提前发帧");
         part = parser.feed("\n");
         assertEquals(1, part.size());
         assertEquals("token", part.get(0).event());
@@ -91,10 +91,10 @@ public class SseParserTest {
     @Test
     public void testEmptyDataBufferNeverDispatches() {
         SseParser parser = new SseParser();
-        assertTrue("无冒号的行按字段名+空值处理，data 缓冲仍为空", parser.feed("data\n\n").isEmpty());
+        assertTrue( parser.feed("data\n\n").isEmpty(), "无冒号的行按字段名+空值处理，data 缓冲仍为空");
         assertTrue(parser.feed("data: \n\n").isEmpty());
-        assertTrue("只带 id/retry 的帧不产事件", parser.feed("id: 7\nretry: 100\n\n").isEmpty());
-        assertEquals("但状态要保留", "7", parser.lastEventId());
+        assertTrue( parser.feed("id: 7\nretry: 100\n\n").isEmpty(), "只带 id/retry 的帧不产事件");
+        assertEquals( "7",  parser.lastEventId(), "但状态要保留");
         assertEquals(Long.valueOf(100), parser.lastRetryMillis());
         List<SseEvent> events = parser.feed("data: real\n\n");
         assertEquals(1, events.size());
@@ -114,7 +114,7 @@ public class SseParserTest {
         SseParser parser = new SseParser();
         assertEquals("7", parser.feed("id: 7\nretry: 3000\ndata: first\n\n").get(0).id());
         SseEvent second = parser.feed("data: second\n\n").get(0);
-        assertEquals("后续帧没写 id 时沿用上一次的值", "7", second.id());
+        assertEquals( "7",  second.id(), "后续帧没写 id 时沿用上一次的值");
         assertEquals(Long.valueOf(3000), second.retryMillis());
         assertEquals("7", parser.lastEventId());
         assertEquals(Long.valueOf(3000), parser.lastRetryMillis());

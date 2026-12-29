@@ -4,9 +4,9 @@ import com.zifang.util.core.gray.GrayContext;
 import com.zifang.util.core.trace.TraceContextHolder;
 import com.zifang.util.http.base.define.GetMapping;
 import com.zifang.util.http.base.define.RestController;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -15,10 +15,10 @@ import java.net.ServerSocket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 服务端入站追踪传播：解析 traceparent / X-Gray-Tag 绑定线程上下文，
@@ -43,7 +43,7 @@ public class HttpServerBuilderTraceTest {
         }
     }
 
-    @BeforeClass
+    @BeforeAll
     public static void start() throws Exception {
         try (ServerSocket socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
@@ -51,7 +51,7 @@ public class HttpServerBuilderTraceTest {
         builder = HttpServerBuilder.bindPort(port).proxy(new TraceController()).start();
     }
 
-    @AfterClass
+    @AfterAll
     public static void stop() {
         if (builder != null) {
             builder.stop();

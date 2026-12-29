@@ -1,10 +1,10 @@
 package com.zifang.util.core.lang.primitive;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * BitsTest类。
@@ -13,12 +13,14 @@ public class BitsTest {
 
     // --- binaryStr ---
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * binaryStr_withNull方法。
      */
     public void binaryStr_withNull() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         Bits.binaryStr(null);
+        });
     }
 
     @Test

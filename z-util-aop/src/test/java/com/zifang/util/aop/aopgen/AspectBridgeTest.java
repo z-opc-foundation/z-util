@@ -1,12 +1,12 @@
 package com.zifang.util.aop.aopgen;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 把既有的 {@link com.zifang.util.aop.aspects.Aspect} 抽象接上
@@ -22,7 +22,7 @@ public class AspectBridgeTest {
         EchoService proxy = SourceProxyFactory.proxy(target, new AspectToHookAdapter(aspect, target));
 
         assertNotNull(proxy);
-        assertSame("代理应能转型回目标类型", true, proxy instanceof EchoService);
+        assertTrue(proxy instanceof EchoService, "代理应能转型回目标类型");
 
         assertEquals("echo:hi", proxy.echo("hi"));
         assertEquals(3, proxy.len("abc"));

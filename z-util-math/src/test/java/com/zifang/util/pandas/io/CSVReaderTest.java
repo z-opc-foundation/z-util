@@ -1,11 +1,11 @@
 package com.zifang.util.pandas.io;
 
 import com.zifang.util.pandas.DataFrame;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CSVReader 测试

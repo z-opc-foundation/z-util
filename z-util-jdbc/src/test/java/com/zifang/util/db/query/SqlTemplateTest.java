@@ -1,15 +1,15 @@
 package com.zifang.util.db.query;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 命名参数模板：占位识别、字面量/注释跳过与缺参报错。
@@ -35,8 +35,8 @@ public class SqlTemplateTest {
                 + "/* ${alsoIgnored} */ WHERE note = '${third}' AND id = ${id}");
         assertEquals(Arrays.asList("id"), template.placeholders());
         SqlSpec spec = template.bind(single("id", 7));
-        assertTrue(spec.sql(), spec.sql().contains("'${third}'"));
-        assertTrue(spec.sql(), spec.sql().contains("-- ${ignored}"));
+        assertTrue(spec.sql().contains("'${third}'"), spec.sql());
+        assertTrue(spec.sql().contains("-- ${ignored}"), spec.sql());
         assertEquals(Arrays.<Object>asList(7), spec.params());
     }
 

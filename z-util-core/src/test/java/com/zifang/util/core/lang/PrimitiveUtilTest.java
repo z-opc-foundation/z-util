@@ -1,9 +1,9 @@
 package com.zifang.util.core.lang;
 
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * PrimitiveUtilTest类。
@@ -59,12 +59,14 @@ public class PrimitiveUtilTest {
         assertEquals(PrimitiveUtil.getPrimitive(Boolean.class), boolean.class);
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * getPrimitiveThrow方法。
      */
     public void getPrimitiveThrow() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         assertEquals(PrimitiveUtil.getPrimitive(String.class), byte.class);
+        });
     }
 
     @Test

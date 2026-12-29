@@ -1,15 +1,15 @@
 package com.zifang.util.monitor.exporter.prometheus;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 文本格式读写的正反两侧：写出去再读回来必须逐字段相等（转义严格对称），
@@ -37,7 +37,7 @@ public class PrometheusTextTest {
         String text = PrometheusTextWriter.render(samples);
         PrometheusTextParser.ParseResult result = parser.parse(text);
 
-        assertFalse("写出去再读回来不应有坏行: " + result.errors(), result.hasErrors());
+        assertFalse( result.hasErrors(), "写出去再读回来不应有坏行: " + result.errors());
         assertEquals(2, result.sampleCount());
 
         PrometheusSample first = result.samples().get(0);
@@ -62,7 +62,7 @@ public class PrometheusTextTest {
         String text = PrometheusTextWriter.render(samples);
         PrometheusTextParser.ParseResult result = parser.parse(text);
 
-        assertFalse(result.errors().toString(), result.hasErrors());
+        assertFalse(result.hasErrors(), result.errors().toString());
         assertEquals(tricky, result.samples().get(0).labels().get("k"));
         assertEquals("help\\with\nnewline", result.samples().get(0).help());
     }
@@ -76,7 +76,7 @@ public class PrometheusTextTest {
 
         PrometheusTextParser.ParseResult result = parser.parse(PrometheusTextWriter.render(samples));
 
-        assertFalse(result.errors().toString(), result.hasErrors());
+        assertFalse(result.hasErrors(), result.errors().toString());
         assertTrue(Double.isNaN(result.samples().get(0).value()));
         assertEquals(Double.POSITIVE_INFINITY, result.samples().get(1).value(), 0d);
         assertEquals(Double.NEGATIVE_INFINITY, result.samples().get(2).value(), 0d);
@@ -86,7 +86,7 @@ public class PrometheusTextTest {
     public void integerValuesDropDecimalPoint() {
         String text = PrometheusTextWriter.render(
                 java.util.Collections.singletonList(PrometheusSample.of("m", null, 3d)));
-        assertTrue("整数值不应写成 3.0: " + text, text.contains("m 3\n"));
+        assertTrue( text.contains("m 3\n"), "整数值不应写成 3.0: " + text);
     }
 
     @Test
@@ -100,8 +100,8 @@ public class PrometheusTextTest {
 
         PrometheusTextParser.ParseResult result = parser.parse(text);
 
-        assertEquals("好样本必须照收", 2, result.sampleCount());
-        assertEquals("坏行必须记账", 3, result.errorCount());
+        assertEquals( 2,  result.sampleCount(), "好样本必须照收");
+        assertEquals( 3,  result.errorCount(), "坏行必须记账");
         assertEquals(2, result.samples().get(1).value(), 0d);
     }
 
@@ -137,7 +137,7 @@ public class PrometheusTextTest {
     @Test
     public void emptyLabelBlockIsFine() {
         PrometheusTextParser.ParseResult result = parser.parse("m{} 1\n");
-        assertFalse(result.errors().toString(), result.hasErrors());
+        assertFalse(result.hasErrors(), result.errors().toString());
         assertEquals(1, result.sampleCount());
         assertTrue(result.samples().get(0).labels().isEmpty());
     }

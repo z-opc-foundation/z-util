@@ -1,7 +1,7 @@
 package com.zifang.util.core.lang.concurrency;
 
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 
 import java.util.ArrayList;
@@ -18,17 +18,15 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 
 /**
  * MdcPropagation与MDC线程池的单元测试。
  */
 public class MdcPropagationTest {
 
-    @After
+    @AfterEach
     public void clearMdc() {
         MDC.clear();
     }
@@ -65,8 +63,8 @@ public class MdcPropagationTest {
             assertEquals("first", withContext.get(5, TimeUnit.SECONDS));
             MDC.clear();
             Future<String> withoutContext = pool.submit(() -> MDC.get("traceId"));
-            assertNull("同一个 worker 线程复用后不应残留上一条任务的 traceId",
-                    withoutContext.get(5, TimeUnit.SECONDS));
+            assertNull(
+                    withoutContext.get(5, TimeUnit.SECONDS), "同一个 worker 线程复用后不应残留上一条任务的 traceId");
         } finally {
             pool.shutdownNow();
         }
@@ -96,8 +94,8 @@ public class MdcPropagationTest {
             });
             // 任务 C 被拒绝，只能在调用线程上就地执行
             pool.execute(() -> inlineObserved[0] = MDC.get("traceId"));
-            assertEquals("CallerRuns 时任务应仍带调用线程的上下文", "caller-trace", inlineObserved[0]);
-            assertEquals("调用线程自己的上下文不能被任务收尾清掉", "caller-trace", MDC.get("traceId"));
+            assertEquals( "caller-trace",  inlineObserved[0], "CallerRuns 时任务应仍带调用线程的上下文");
+            assertEquals( "caller-trace",  MDC.get("traceId"), "调用线程自己的上下文不能被任务收尾清掉");
             release.countDown();
         } finally {
             pool.shutdownNow();
@@ -153,8 +151,8 @@ public class MdcPropagationTest {
             pool.submit(probe);
             oneShot.get(5, TimeUnit.SECONDS);
             assertTrue(latch.await(5, TimeUnit.SECONDS));
-            assertEquals("3 条入口都应带上提交时的 traceId: " + observed,
-                    java.util.Arrays.asList("tick", "tick", "tick"), observed);
+            assertEquals(
+                    java.util.Arrays.asList("tick", "tick", "tick"),  observed, "3 条入口都应带上提交时的 traceId: " + observed);
         } finally {
             pool.shutdownNow();
         }
@@ -200,9 +198,11 @@ public class MdcPropagationTest {
         assertNull(MdcPropagation.wrap((java.util.concurrent.Callable<String>) null));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testViewRejectsNullExecutor() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         MdcPropagation.view(null);
+        });
     }
 
     /**
@@ -215,7 +215,7 @@ public class MdcPropagationTest {
                 new SynchronousQueue<Runnable>());
         try {
             Future<String> future = plain.submit(() -> MDC.get("traceId"));
-            assertNull("未做传播的原生线程池本就该丢上下文", future.get(5, TimeUnit.SECONDS));
+            assertNull( future.get(5, TimeUnit.SECONDS), "未做传播的原生线程池本就该丢上下文");
         } finally {
             plain.shutdownNow();
         }

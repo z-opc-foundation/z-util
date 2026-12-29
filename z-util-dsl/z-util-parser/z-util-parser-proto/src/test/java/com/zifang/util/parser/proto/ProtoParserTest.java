@@ -1,7 +1,7 @@
 package com.zifang.util.parser.proto;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
@@ -30,9 +30,9 @@ public class ProtoParserTest {
 
         ProtoDocument doc = parser.parse(input);
 
-        Assert.assertEquals("proto3", doc.getSyntax());
-        Assert.assertEquals(1, doc.getMessages().size());
-        Assert.assertEquals("Person", doc.getMessages().get(0).getName());
+        Assertions.assertEquals("proto3", doc.getSyntax());
+        Assertions.assertEquals(1, doc.getMessages().size());
+        Assertions.assertEquals("Person", doc.getMessages().get(0).getName());
     }
 
     // ==================== 2. 多字段 ====================
@@ -53,16 +53,16 @@ public class ProtoParserTest {
         ProtoMessage person = doc.getMessages().get(0);
         List<ProtoField> fields = person.getFields();
 
-        Assert.assertEquals(3, fields.size());
-        Assert.assertEquals("string", fields.get(0).getType());
-        Assert.assertEquals("name", fields.get(0).getName());
-        Assert.assertEquals(1, fields.get(0).getTag());
-        Assert.assertEquals("int32", fields.get(1).getType());
-        Assert.assertEquals("age", fields.get(1).getName());
-        Assert.assertEquals(2, fields.get(1).getTag());
-        Assert.assertEquals("bool", fields.get(2).getType());
-        Assert.assertEquals("active", fields.get(2).getName());
-        Assert.assertEquals(3, fields.get(2).getTag());
+        Assertions.assertEquals(3, fields.size());
+        Assertions.assertEquals("string", fields.get(0).getType());
+        Assertions.assertEquals("name", fields.get(0).getName());
+        Assertions.assertEquals(1, fields.get(0).getTag());
+        Assertions.assertEquals("int32", fields.get(1).getType());
+        Assertions.assertEquals("age", fields.get(1).getName());
+        Assertions.assertEquals(2, fields.get(1).getTag());
+        Assertions.assertEquals("bool", fields.get(2).getType());
+        Assertions.assertEquals("active", fields.get(2).getName());
+        Assertions.assertEquals(3, fields.get(2).getTag());
     }
 
     // ==================== 3. repeated/string/int32 ====================
@@ -82,19 +82,19 @@ public class ProtoParserTest {
         ProtoMessage person = doc.getMessages().get(0);
         List<ProtoField> fields = person.getFields();
 
-        Assert.assertEquals(2, fields.size());
+        Assertions.assertEquals(2, fields.size());
 
         ProtoField emails = fields.get(0);
-        Assert.assertTrue(emails.isRepeated());
-        Assert.assertEquals("string", emails.getType());
-        Assert.assertEquals("emails", emails.getName());
-        Assert.assertEquals(1, emails.getTag());
+        Assertions.assertTrue(emails.isRepeated());
+        Assertions.assertEquals("string", emails.getType());
+        Assertions.assertEquals("emails", emails.getName());
+        Assertions.assertEquals(1, emails.getTag());
 
         ProtoField scores = fields.get(1);
-        Assert.assertTrue(scores.isRepeated());
-        Assert.assertEquals("int32", scores.getType());
-        Assert.assertEquals("scores", scores.getName());
-        Assert.assertEquals(2, scores.getTag());
+        Assertions.assertTrue(scores.isRepeated());
+        Assertions.assertEquals("int32", scores.getType());
+        Assertions.assertEquals("scores", scores.getName());
+        Assertions.assertEquals(2, scores.getTag());
     }
 
     // ==================== 4. Enum ====================
@@ -118,13 +118,13 @@ public class ProtoParserTest {
         ProtoMessage status = doc.getMessages().get(0);
         List<ProtoEnum> enums = status.getEnums();
 
-        Assert.assertEquals(1, enums.size());
+        Assertions.assertEquals(1, enums.size());
         ProtoEnum state = enums.get(0);
-        Assert.assertEquals("State", state.getName());
-        Assert.assertEquals(3, state.getValues().size());
-        Assert.assertEquals(Integer.valueOf(0), Integer.valueOf(state.getValue("UNKNOWN")));
-        Assert.assertEquals(Integer.valueOf(1), Integer.valueOf(state.getValue("ACTIVE")));
-        Assert.assertEquals(Integer.valueOf(2), Integer.valueOf(state.getValue("INACTIVE")));
+        Assertions.assertEquals("State", state.getName());
+        Assertions.assertEquals(3, state.getValues().size());
+        Assertions.assertEquals(Integer.valueOf(0), Integer.valueOf(state.getValue("UNKNOWN")));
+        Assertions.assertEquals(Integer.valueOf(1), Integer.valueOf(state.getValue("ACTIVE")));
+        Assertions.assertEquals(Integer.valueOf(2), Integer.valueOf(state.getValue("INACTIVE")));
     }
 
     // ==================== 5. Service + RPC ====================
@@ -143,21 +143,21 @@ public class ProtoParserTest {
                 "}\n";
 
         ProtoDocument doc = parser.parse(input);
-        Assert.assertEquals(1, doc.getServices().size());
+        Assertions.assertEquals(1, doc.getServices().size());
 
         ProtoService service = doc.getServices().get(0);
-        Assert.assertEquals("UserService", service.getName());
-        Assert.assertEquals(2, service.getRpcs().size());
+        Assertions.assertEquals("UserService", service.getName());
+        Assertions.assertEquals(2, service.getRpcs().size());
 
         ProtoRpc rpc1 = service.getRpcs().get(0);
-        Assert.assertEquals("GetUser", rpc1.getName());
-        Assert.assertEquals("Request", rpc1.getInputType());
-        Assert.assertEquals("Response", rpc1.getOutputType());
+        Assertions.assertEquals("GetUser", rpc1.getName());
+        Assertions.assertEquals("Request", rpc1.getInputType());
+        Assertions.assertEquals("Response", rpc1.getOutputType());
 
         ProtoRpc rpc2 = service.getRpcs().get(1);
-        Assert.assertEquals("DeleteUser", rpc2.getName());
-        Assert.assertEquals("Request", rpc2.getInputType());
-        Assert.assertEquals("Response", rpc2.getOutputType());
+        Assertions.assertEquals("DeleteUser", rpc2.getName());
+        Assertions.assertEquals("Request", rpc2.getInputType());
+        Assertions.assertEquals("Response", rpc2.getOutputType());
     }
 
     // ==================== 6. 嵌套 message ====================
@@ -177,16 +177,16 @@ public class ProtoParserTest {
 
         ProtoDocument doc = parser.parse(input);
         ProtoMessage outer = doc.getMessages().get(0);
-        Assert.assertEquals("Outer", outer.getName());
+        Assertions.assertEquals("Outer", outer.getName());
 
         List<ProtoMessage> nested = outer.getMessages();
-        Assert.assertEquals(1, nested.size());
-        Assert.assertEquals("Inner", nested.get(0).getName());
-        Assert.assertEquals(1, nested.get(0).getFields().size());
-        Assert.assertEquals("name", nested.get(0).getFields().get(0).getName());
+        Assertions.assertEquals(1, nested.size());
+        Assertions.assertEquals("Inner", nested.get(0).getName());
+        Assertions.assertEquals(1, nested.get(0).getFields().size());
+        Assertions.assertEquals("name", nested.get(0).getFields().get(0).getName());
 
-        Assert.assertEquals(1, outer.getFields().size());
-        Assert.assertEquals("inner", outer.getFields().get(0).getName());
+        Assertions.assertEquals(1, outer.getFields().size());
+        Assertions.assertEquals("inner", outer.getFields().get(0).getName());
     }
 
     // ==================== 7. package + import ====================
@@ -204,12 +204,12 @@ public class ProtoParserTest {
 
         ProtoDocument doc = parser.parse(input);
 
-        Assert.assertEquals("proto3", doc.getSyntax());
-        Assert.assertEquals("com.example", doc.getPackageName());
-        Assert.assertEquals(2, doc.getImports().size());
-        Assert.assertEquals("google/protobuf/timestamp.proto", doc.getImports().get(0));
-        Assert.assertEquals("user.proto", doc.getImports().get(1));
-        Assert.assertEquals(1, doc.getMessages().size());
+        Assertions.assertEquals("proto3", doc.getSyntax());
+        Assertions.assertEquals("com.example", doc.getPackageName());
+        Assertions.assertEquals(2, doc.getImports().size());
+        Assertions.assertEquals("google/protobuf/timestamp.proto", doc.getImports().get(0));
+        Assertions.assertEquals("user.proto", doc.getImports().get(1));
+        Assertions.assertEquals(1, doc.getMessages().size());
     }
 
     // ==================== 8. // 和 /* */ 注释 ====================
@@ -226,9 +226,9 @@ public class ProtoParserTest {
                 "}\n";
 
         ProtoDocument doc = parser.parse(input);
-        Assert.assertEquals("proto3", doc.getSyntax());
-        Assert.assertEquals(1, doc.getMessages().size());
-        Assert.assertEquals("Person", doc.getMessages().get(0).getName());
+        Assertions.assertEquals("proto3", doc.getSyntax());
+        Assertions.assertEquals(1, doc.getMessages().size());
+        Assertions.assertEquals("Person", doc.getMessages().get(0).getName());
     }
 
     @Test
@@ -245,10 +245,10 @@ public class ProtoParserTest {
                 "}\n";
 
         ProtoDocument doc = parser.parse(input);
-        Assert.assertEquals("proto3", doc.getSyntax());
-        Assert.assertEquals(1, doc.getMessages().size());
-        Assert.assertEquals("Person", doc.getMessages().get(0).getName());
-        Assert.assertEquals(1, doc.getMessages().get(0).getFields().size());
+        Assertions.assertEquals("proto3", doc.getSyntax());
+        Assertions.assertEquals(1, doc.getMessages().size());
+        Assertions.assertEquals("Person", doc.getMessages().get(0).getName());
+        Assertions.assertEquals(1, doc.getMessages().get(0).getFields().size());
     }
 
     // ==================== 9. syntax = "proto3" ====================
@@ -262,7 +262,7 @@ public class ProtoParserTest {
                 "message Person {}\n";
 
         ProtoDocument doc = parser.parse(input);
-        Assert.assertEquals("proto3", doc.getSyntax());
+        Assertions.assertEquals("proto3", doc.getSyntax());
     }
 
     // ==================== 10. 完整 proto round-trip ====================
@@ -299,38 +299,38 @@ public class ProtoParserTest {
         ProtoDocument doc = parser.parse(input);
 
         // Verify parsed data
-        Assert.assertEquals("proto3", doc.getSyntax());
-        Assert.assertEquals("com.example", doc.getPackageName());
-        Assert.assertEquals(1, doc.getImports().size());
-        Assert.assertEquals(3, doc.getMessages().size());
-        Assert.assertEquals(1, doc.getServices().size());
+        Assertions.assertEquals("proto3", doc.getSyntax());
+        Assertions.assertEquals("com.example", doc.getPackageName());
+        Assertions.assertEquals(1, doc.getImports().size());
+        Assertions.assertEquals(3, doc.getMessages().size());
+        Assertions.assertEquals(1, doc.getServices().size());
 
         ProtoMessage person = doc.getMessages().get(0);
-        Assert.assertEquals("Person", person.getName());
-        Assert.assertEquals(4, person.getFields().size());
+        Assertions.assertEquals("Person", person.getName());
+        Assertions.assertEquals(4, person.getFields().size());
 
         // Round-trip: serialize back to proto string and re-parse
         String serialized = parser.toProto(doc);
         ProtoDocument reparsed = parser.parse(serialized);
 
-        Assert.assertEquals(doc.getSyntax(), reparsed.getSyntax());
-        Assert.assertEquals(doc.getPackageName(), reparsed.getPackageName());
-        Assert.assertEquals(doc.getImports().size(), reparsed.getImports().size());
-        Assert.assertEquals(doc.getMessages().size(), reparsed.getMessages().size());
-        Assert.assertEquals(doc.getServices().size(), reparsed.getServices().size());
+        Assertions.assertEquals(doc.getSyntax(), reparsed.getSyntax());
+        Assertions.assertEquals(doc.getPackageName(), reparsed.getPackageName());
+        Assertions.assertEquals(doc.getImports().size(), reparsed.getImports().size());
+        Assertions.assertEquals(doc.getMessages().size(), reparsed.getMessages().size());
+        Assertions.assertEquals(doc.getServices().size(), reparsed.getServices().size());
 
         // Verify message fields
         ProtoMessage personReparsed = reparsed.getMessages().get(0);
-        Assert.assertEquals(person.getName(), personReparsed.getName());
-        Assert.assertEquals(person.getFields().size(), personReparsed.getFields().size());
+        Assertions.assertEquals(person.getName(), personReparsed.getName());
+        Assertions.assertEquals(person.getFields().size(), personReparsed.getFields().size());
 
         for (int i = 0; i < person.getFields().size(); i++) {
             ProtoField orig = person.getFields().get(i);
             ProtoField re = personReparsed.getFields().get(i);
-            Assert.assertEquals(orig.getType(), re.getType());
-            Assert.assertEquals(orig.getName(), re.getName());
-            Assert.assertEquals(orig.getTag(), re.getTag());
-            Assert.assertEquals(orig.isRepeated(), re.isRepeated());
+            Assertions.assertEquals(orig.getType(), re.getType());
+            Assertions.assertEquals(orig.getName(), re.getName());
+            Assertions.assertEquals(orig.getTag(), re.getTag());
+            Assertions.assertEquals(orig.isRepeated(), re.isRepeated());
         }
     }
 
@@ -350,13 +350,13 @@ public class ProtoParserTest {
                 "}\n";
 
         ProtoDocument doc = parser.parse(input);
-        Assert.assertEquals(1, doc.getMessages().size());
+        Assertions.assertEquals(1, doc.getMessages().size());
 
         ProtoMessage wrapper = doc.getMessages().get(0);
-        Assert.assertEquals(1, wrapper.getEnums().size());
+        Assertions.assertEquals(1, wrapper.getEnums().size());
         ProtoEnum color = wrapper.getEnums().get(0);
-        Assert.assertEquals("Color", color.getName());
-        Assert.assertEquals(4, color.getValues().size());
+        Assertions.assertEquals("Color", color.getName());
+        Assertions.assertEquals(4, color.getValues().size());
     }
 
     @Test
@@ -377,9 +377,9 @@ public class ProtoParserTest {
         ProtoDocument doc = parser.parse(input);
         ProtoMessage status = doc.getMessages().get(0);
 
-        Assert.assertEquals(1, status.getEnums().size());
-        Assert.assertEquals("State", status.getEnums().get(0).getName());
-        Assert.assertEquals(3, status.getEnums().get(0).getValues().size());
-        Assert.assertEquals(1, status.getFields().size());
+        Assertions.assertEquals(1, status.getEnums().size());
+        Assertions.assertEquals("State", status.getEnums().get(0).getName());
+        Assertions.assertEquals(3, status.getEnums().get(0).getValues().size());
+        Assertions.assertEquals(1, status.getFields().size());
     }
 }

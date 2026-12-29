@@ -5,10 +5,10 @@ import com.zifang.util.serialize.core.ZDeserializer;
 import com.zifang.util.serialize.core.ZSerializer;
 import com.zifang.util.serialize.it.model.SimpleUser;
 import com.zifang.util.serialize.it.model.SimpleUserCodec;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 验证 codegen 生成的 Codec 能正确序列化/反序列化。
@@ -18,7 +18,7 @@ import static org.junit.Assert.*;
  */
 public class GeneratedCodecTest {
 
-    @Before
+    @BeforeEach
     public void setUp() {
         // 强制触发 SimpleUserCodec 的 static initializer（注册到 CodecRegistry）
         CodecRegistry.register(SimpleUser.class, SimpleUserCodec.INSTANCE);
@@ -26,8 +26,8 @@ public class GeneratedCodecTest {
 
     @Test
     public void testCodecAutoRegistered() {
-        assertTrue("SimpleUserCodec should be registered",
-                CodecRegistry.isRegistered(SimpleUser.class));
+        assertTrue(
+                CodecRegistry.isRegistered(SimpleUser.class), "SimpleUserCodec should be registered");
         assertNotNull(CodecRegistry.get(SimpleUser.class));
     }
 
@@ -42,7 +42,7 @@ public class GeneratedCodecTest {
         // 序列化
         byte[] bytes = ZSerializer.INSTANCE.toBytes(u);
         assertNotNull(bytes);
-        assertTrue("Encoded bytes should not be empty", bytes.length > 0);
+        assertTrue( bytes.length > 0, "Encoded bytes should not be empty");
 
         // 反序列化
         SimpleUser u2 = ZDeserializer.INSTANCE.fromBytes(bytes, SimpleUser.class);
@@ -72,8 +72,8 @@ public class GeneratedCodecTest {
 
     @Test
     public void testZeroReflectionViaGeneratedCodec() throws Exception {
-        assertEquals("Should use generated SimpleUserCodec",
-                "com.zifang.util.serialize.it.model.SimpleUserCodec",
-                CodecRegistry.get(SimpleUser.class).getClass().getName());
+        assertEquals(
+                "com.zifang.util.serialize.it.model.SimpleUserCodec", 
+                CodecRegistry.get(SimpleUser.class).getClass().getName(), "Should use generated SimpleUserCodec");
     }
 }

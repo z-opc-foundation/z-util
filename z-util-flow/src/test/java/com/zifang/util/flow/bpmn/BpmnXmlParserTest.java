@@ -1,7 +1,7 @@
 package com.zifang.util.flow.bpmn;
 import java.nio.charset.StandardCharsets;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.w3c.dom.Node;
 
 
@@ -9,7 +9,7 @@ import org.w3c.dom.Node;
 
 
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * BpmnXmlParser 类测试
@@ -168,7 +168,7 @@ public class BpmnXmlParserTest {
                 assertEquals("Review Application", node.getName());
             }
         }
-        assertTrue("Should find userTask node", foundTask);
+        assertTrue( foundTask, "Should find userTask node");
     }
 
     @Test
@@ -198,7 +198,7 @@ public class BpmnXmlParserTest {
                 assertEquals("Decision Gateway", node.getName());
             }
         }
-        assertTrue("Should find exclusiveGateway node", foundGateway);
+        assertTrue( foundGateway, "Should find exclusiveGateway node");
     }
 
     @Test
@@ -227,7 +227,7 @@ public class BpmnXmlParserTest {
                 foundGateway = true;
             }
         }
-        assertTrue("Should find parallelGateway node", foundGateway);
+        assertTrue( foundGateway, "Should find parallelGateway node");
     }
 
     @Test
@@ -256,7 +256,7 @@ public class BpmnXmlParserTest {
                 foundGateway = true;
             }
         }
-        assertTrue("Should find inclusiveGateway node", foundGateway);
+        assertTrue( foundGateway, "Should find inclusiveGateway node");
     }
 
     @Test
@@ -278,7 +278,7 @@ public class BpmnXmlParserTest {
         BpmnDiagram diagram = parser.parse(xml);
 
         assertNotNull(diagram);
-        assertFalse("Should have sequence flows", diagram.getSequenceFlows().isEmpty());
+        assertFalse( diagram.getSequenceFlows().isEmpty(), "Should have sequence flows");
 
         BpmnDiagram.BpmnSequenceFlow flow = diagram.getSequenceFlows().get(0);
         assertEquals("Flow_1", flow.getId());
@@ -337,7 +337,7 @@ public class BpmnXmlParserTest {
                 foundDefaultFlow = true;
             }
         }
-        assertTrue("Should find default sequence flow", foundDefaultFlow);
+        assertTrue( foundDefaultFlow, "Should find default sequence flow");
     }
 
     @Test
@@ -428,13 +428,15 @@ public class BpmnXmlParserTest {
         }
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * testParseInvalidXmlWithAnnotation方法。
      */
     public void testParseInvalidXmlWithAnnotation() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         BpmnXmlParser parser = new BpmnXmlParser();
         parser.parse("not valid xml at all");
+        });
     }
 
     @Test
@@ -559,8 +561,8 @@ public class BpmnXmlParserTest {
         assertNotNull(diagram);
         assertEquals("Process_1", diagram.getId());
         assertEquals("Complex Process", diagram.getName());
-        assertFalse("Should have nodes", diagram.getNodes().isEmpty());
-        assertFalse("Should have sequence flows", diagram.getSequenceFlows().isEmpty());
+        assertFalse( diagram.getNodes().isEmpty(), "Should have nodes");
+        assertFalse( diagram.getSequenceFlows().isEmpty(), "Should have sequence flows");
     }
 
     @Test
@@ -591,7 +593,7 @@ public class BpmnXmlParserTest {
                 assertEquals("processData", node.getProperty("operationName"));
             }
         }
-        assertTrue("Should find serviceTask node", foundServiceTask);
+        assertTrue( foundServiceTask, "Should find serviceTask node");
     }
 
     @Test
@@ -623,7 +625,7 @@ public class BpmnXmlParserTest {
                 assertEquals("console.log('hello');", node.getProperty("script"));
             }
         }
-        assertTrue("Should find scriptTask node", foundScriptTask);
+        assertTrue( foundScriptTask, "Should find scriptTask node");
     }
 
     @Test
@@ -657,7 +659,7 @@ public class BpmnXmlParserTest {
                 assertEquals("Flow_2", node.getProperty("outgoing"));
             }
         }
-        assertTrue("Should find task with incoming/outgoing", foundTask);
+        assertTrue( foundTask, "Should find task with incoming/outgoing");
     }
 
     @Test

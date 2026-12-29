@@ -1,13 +1,13 @@
 package com.zifang.util.core.pattern.chain;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 链执行模式测试
@@ -531,13 +531,15 @@ public class ChainTest {
         assertEquals(1, nonEmptyChain.size());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testChainExecutorThrowsOnMissingChain方法。
      */
     public void testChainExecutorThrowsOnMissingChain() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         ChainExecutor<ChainContext<String, Object>> executor = new ChainExecutor<>();
         executor.execute("nonExistent", ChainContext.create());
+        });
     }
 
     @Test

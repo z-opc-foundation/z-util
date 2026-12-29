@@ -3,7 +3,7 @@ package com.zifang.util.serialize.formats.json;
 import com.zifang.util.serialize.annotation.FieldType;
 import com.zifang.util.serialize.annotation.ZField;
 import com.zifang.util.serialize.annotation.ZMessage;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -14,10 +14,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * JsonTranscoder 在去 Jackson 之后的行为契约。
@@ -80,14 +80,14 @@ public class JsonTranscoderTypeTest {
     public void toCompactJson真的紧凑() throws IOException {
         // 旧实现这里是个 bug：MAPPER 全局开了 INDENT_OUTPUT，toCompactJson 与 toJson 输出一模一样。
         String compact = JsonTranscoder.toCompactJson(sample());
-        assertFalse("紧凑输出不该换行", compact.contains("\n"));
+        assertFalse( compact.contains("\n"), "紧凑输出不该换行");
         assertTrue(compact.startsWith("{\"_id\":400,"));
     }
 
     @Test
     public void toJson是缩进格式() throws IOException {
         String pretty = JsonTranscoder.toJson(sample());
-        assertTrue("缩进输出该有多行", pretty.contains("\n"));
+        assertTrue( pretty.contains("\n"), "缩进输出该有多行");
         assertTrue(pretty.contains("\"_type\""));
     }
 

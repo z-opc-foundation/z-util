@@ -2,13 +2,13 @@ package com.zifang.util.sensitive.pii;
 
 import com.zifang.util.sensitive.SensitiveMatch;
 import com.zifang.util.sensitive.SensitiveType;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 凭据两条规则（回灌自 z-security-sense）的正反两侧：
@@ -42,8 +42,8 @@ public class CredentialRulesTest {
 
     @Test
     public void kvRuleIgnoresShortValuesAndNonCredentialKeys() {
-        assertFalse("值太短不认", kv.detects("pwd=abc"));
-        assertFalse("非凭据键不认", kv.detects("username=abcdefgh"));
+        assertFalse( kv.detects("pwd=abc"), "值太短不认");
+        assertFalse( kv.detects("username=abcdefgh"), "非凭据键不认");
         assertFalse(kv.detects(""));
         assertFalse(kv.detects(null));
     }
@@ -60,8 +60,8 @@ public class CredentialRulesTest {
 
     @Test
     public void secretConstantRuleNeedsQuotesAndMinLength() {
-        assertFalse("没有引号不认", constant.detects("SECRET = 12345678"));
-        assertFalse("值太短不认", constant.detects("SECRET = \"1234567\""));
+        assertFalse( constant.detects("SECRET = 12345678"), "没有引号不认");
+        assertFalse( constant.detects("SECRET = \"1234567\""), "值太短不认");
         assertTrue(constant.detects("ACCESS_KEY=\"abcdefghij\""));
         assertTrue(constant.detects("PRIVATE_KEY = 'abcdefghijkl'"));
     }

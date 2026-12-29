@@ -7,9 +7,9 @@ import com.zifang.util.http.base.pojo.HttpRequestHeader;
 import com.zifang.util.http.base.pojo.HttpRequestLine;
 import com.zifang.util.json.JsonUtil;
 import com.sun.net.httpserver.HttpServer;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.net.InetSocketAddress;
@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * HttpExecutor 单元测试
@@ -41,7 +41,7 @@ public class HttpExecutorTest {
     private static HttpServer server;
     private static int port;
 
-    @BeforeClass
+    @BeforeAll
     public static void startServer() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         port = server.getAddress().getPort();
@@ -126,7 +126,7 @@ public class HttpExecutorTest {
         System.out.println(">>> HttpExecutorTest server started on port " + port);
     }
 
-    @AfterClass
+    @AfterAll
     public static void stopServer() {
         if (server != null) server.stop(0);
     }
@@ -140,11 +140,11 @@ public class HttpExecutorTest {
     @Test
     public void test_executeByMethodUrl_GET() {
         HttpExecutionResult r = executor.executeByMethodUrl("GET", base() + "/hello", null, null);
-        assertTrue("should succeed", r.isSuccess());
+        assertTrue( r.isSuccess(), "should succeed");
         assertEquals(200, r.getStatus());
         assertEquals("METHOD_URL", r.getSource());
-        assertTrue("body should contain hello", r.getBody().contains("hello"));
-        assertTrue("durationMs >= 0", r.getDurationMs() >= 0);
+        assertTrue( r.getBody().contains("hello"), "body should contain hello");
+        assertTrue( r.getDurationMs() >= 0, "durationMs >= 0");
     }
 
     @Test
@@ -156,7 +156,7 @@ public class HttpExecutorTest {
                 "POST", base() + "/echo",
                 headers,
                 body);
-        assertTrue("should succeed", r.isSuccess());
+        assertTrue( r.isSuccess(), "should succeed");
         assertEquals(200, r.getStatus());
         assertEquals(body, r.getBody());
     }
@@ -165,7 +165,7 @@ public class HttpExecutorTest {
     public void test_executeByMethodUrl_PUT() {
         // OkHttp 4.12 要求 PUT 必须有 RequestBody（null 会抛 IllegalArgumentException）
         HttpExecutionResult r = executor.executeByMethodUrl("PUT", base() + "/put", null, "{\"x\":1}");
-        assertTrue("should succeed: " + r.getError(), r.isSuccess());
+        assertTrue( r.isSuccess(), "should succeed: " + r.getError());
         assertEquals(200, r.getStatus());
         assertTrue(r.getBody().contains("put"));
     }
@@ -280,9 +280,9 @@ public class HttpExecutorTest {
         CompletableFuture<HttpExecutionResult> future = executor.sendAsync(def);
         HttpExecutionResult r = future.get(5, TimeUnit.SECONDS);
 
-        assertTrue("async should succeed", r.isSuccess());
+        assertTrue( r.isSuccess(), "async should succeed");
         assertEquals(200, r.getStatus());
-        assertTrue("body should arrive", r.getBody().contains("slow"));
+        assertTrue( r.getBody().contains("slow"), "body should arrive");
     }
 
     // ===================== 6. HttpExecutionResult 结构 =====================

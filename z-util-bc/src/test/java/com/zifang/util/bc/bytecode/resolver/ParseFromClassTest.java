@@ -1,13 +1,13 @@
 package com.zifang.util.bc.bytecode.resolver;
 
 import com.zifang.util.bc.bytecode.model.ClassFile;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * parseFromClass 桥测试：从 JVM 已加载的类直接拿到其 class 结构。
@@ -37,7 +37,7 @@ public class ParseFromClassTest {
         // bootstrap 类（ClassLoader 为 null）经 jrt 一样能拿到字节码
         ClassFile stringFile = ByteCodeResolver.parseFromClass(String.class);
         assertEquals("java/lang/String", stringFile.getClassName());
-        assertTrue("String 应有大量方法", stringFile.getMethodCount() > 50);
+        assertTrue( stringFile.getMethodCount() > 50, "String 应有大量方法");
     }
 
     @Test

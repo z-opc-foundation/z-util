@@ -2,11 +2,11 @@ package com.zifang.util.devops.git.github.action;
 
 import com.zifang.util.devops.git.github.test.MockGithubServer;
 import com.zifang.util.json.model.JsonObject;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * ActionApiWrapper 的 mock-server 驱动测试，覆盖 §action 全部 4 方法。

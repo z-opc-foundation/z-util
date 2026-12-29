@@ -6,11 +6,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 
 /**
  * TreeUtil工具类的单元测试
@@ -138,9 +136,11 @@ public class TreeUtilTest {
     /**
      * testToTreeWithMissingField方法：字段不存在时抛出 IllegalArgumentException。
      */
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testToTreeWithMissingField() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         TreeUtil.toTree(Arrays.asList(new Node(1L, 0L)), "noSuchId", "parent", "children", Node.class);
+        });
     }
 
     /**

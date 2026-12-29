@@ -1,13 +1,12 @@
 package com.zifang.util.serialize.core;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
 
 /**
  * Wire format 低层原语测试。
@@ -23,7 +22,7 @@ public class WireFormatTest {
             out.writeSignedVarInt(v);
             out.close();
             ZInput in = new ZInput(new ByteArrayInputStream(baos.toByteArray()));
-            assertEquals("round-trip " + v, v, in.readSignedVarInt());
+            assertEquals( v,  in.readSignedVarInt(), "round-trip " + v);
         }
     }
 
@@ -36,7 +35,7 @@ public class WireFormatTest {
             out.writeSignedVarLong(v);
             out.close();
             ZInput in = new ZInput(new ByteArrayInputStream(baos.toByteArray()));
-            assertEquals("round-trip " + v, v, in.readSignedVarLong());
+            assertEquals( v,  in.readSignedVarLong(), "round-trip " + v);
         }
     }
 
@@ -104,11 +103,13 @@ public class WireFormatTest {
         assertEquals(body.length, info.bodyLen);
     }
 
-    @Test(expected = IOException.class)
+    @Test
     public void testInvalidMagicThrows() throws IOException {
+        IOException ex = assertThrows(IOException.class, () -> {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         baos.write(0xFF);
         baos.write(0xFF);
         Header.readHeader(new ByteArrayInputStream(baos.toByteArray()));
+        });
     }
 }

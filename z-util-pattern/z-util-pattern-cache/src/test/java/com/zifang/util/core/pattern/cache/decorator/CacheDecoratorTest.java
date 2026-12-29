@@ -2,9 +2,9 @@ package com.zifang.util.core.pattern.cache.decorator;
 
 import com.zifang.util.core.pattern.cache.Cache;
 import com.zifang.util.core.pattern.cache.CacheBuilder;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * cache 装饰器测试。
@@ -29,7 +29,7 @@ public class CacheDecoratorTest {
         assertEquals(1, m.meter().hitCount());
         assertEquals(1, m.meter().missCount());
         assertEquals(1, m.meter().putCount());
-        assertTrue("hitRate should be ~0.5, got " + m.meter().hitRate(), Math.abs(m.meter().hitRate() - 0.5) < 0.01);
+        assertTrue( Math.abs(m.meter().hitRate() - 0.5) < 0.01, "hitRate should be ~0.5, got " + m.meter().hitRate());
     }
 
     @Test
@@ -159,14 +159,18 @@ public class CacheDecoratorTest {
 
     // ==================== BoundedCache 进阶 ====================
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testBoundedCache_invalidMaxSizeThrows() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         new BoundedCache<>(base(), 0);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testBoundedCache_negativeMaxSizeThrows() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         new BoundedCache<>(base(), -1);
+        });
     }
 
     @Test

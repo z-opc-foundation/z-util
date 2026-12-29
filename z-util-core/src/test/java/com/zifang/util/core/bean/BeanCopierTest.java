@@ -1,11 +1,11 @@
 package com.zifang.util.core.bean;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 自研属性拷贝测试。
@@ -21,7 +21,7 @@ public class BeanCopierTest {
         UserDto dto = BeanCopier.copy(u, UserDto.class);
         assertEquals("alice", dto.name);
         assertEquals(30, dto.age);
-        assertNull("city 不在 src 中", dto.city);
+        assertNull( dto.city, "city 不在 src 中");
     }
 
     @Test

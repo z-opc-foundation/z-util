@@ -1,10 +1,10 @@
 package com.zifang.util.visuallization.swing.algrithm.lesson2.a;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.awt.*;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Circle 单元测试

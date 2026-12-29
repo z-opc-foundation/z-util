@@ -1,9 +1,9 @@
 package com.zifang.util.core.encrypt;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link ConstantTime} 的正反两侧：相等的必须相等、不相等的必须不等（含 null / 长度不同）。

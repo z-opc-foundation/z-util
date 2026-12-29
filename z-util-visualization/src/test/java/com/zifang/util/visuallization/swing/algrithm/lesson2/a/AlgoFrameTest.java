@@ -1,10 +1,10 @@
 package com.zifang.util.visuallization.swing.algrithm.lesson2.a;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * AlgoFrame 单元测试
@@ -18,7 +18,7 @@ public class AlgoFrameTest {
 
     private AlgoFrame frame;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -27,7 +27,7 @@ public class AlgoFrameTest {
         frame = new AlgoFrame("Test Frame", 800, 600);
     }
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */

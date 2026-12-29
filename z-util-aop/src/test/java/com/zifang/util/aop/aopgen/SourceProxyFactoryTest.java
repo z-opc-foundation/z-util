@@ -1,13 +1,13 @@
 package com.zifang.util.aop.aopgen;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 源码级 AOP 代理端到端：织入 → 编译 → 定义 → 执行。
@@ -19,7 +19,7 @@ public class SourceProxyFactoryTest {
         RecordingHook hook = new RecordingHook();
         EchoService proxy = SourceProxyFactory.proxy(new EchoService(), hook);
 
-        assertTrue("代理应为目标类型", proxy instanceof EchoService);
+        assertTrue( proxy instanceof EchoService, "代理应为目标类型");
 
         assertEquals("echo:hi", proxy.echo("hi"));
         assertEquals(3, proxy.len("abc"));

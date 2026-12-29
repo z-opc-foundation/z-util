@@ -2,14 +2,14 @@ package com.zifang.util.pandas;
 
 import com.zifang.util.pandas.matrix.Linalg;
 import com.zifang.util.pandas.num.Num;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Pandas 工具类测试

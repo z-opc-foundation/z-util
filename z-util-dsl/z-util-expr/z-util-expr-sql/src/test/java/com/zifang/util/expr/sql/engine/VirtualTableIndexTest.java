@@ -1,11 +1,11 @@
 package com.zifang.util.expr.sql.engine;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * VirtualTable 索引功能测试。
@@ -15,7 +15,7 @@ public class VirtualTableIndexTest {
 
     private VirtualTableEngine engine;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         engine = new VirtualTableEngine();
 
@@ -117,7 +117,7 @@ public class VirtualTableIndexTest {
         assertEquals("user_500", result.get(0).get("name"));
         assertEquals(20, ((Number) result.get(0).get("age")).intValue());
         // 索引查询应该非常快（< 10ms）
-        assertTrue("Index query should be fast, took: " + elapsed / 1_000_000.0 + "ms", elapsed < 10_000_000);
+        assertTrue( elapsed < 10_000_000, "Index query should be fast, took: " + elapsed / 1_000_000.0 + "ms");
     }
 
     @Test
@@ -130,7 +130,7 @@ public class VirtualTableIndexTest {
         assertEquals(1, result.size());
         assertEquals("user_500", result.get(0).get("name"));
         // 全表扫描应该更慢
-        assertTrue("Full scan should take some time", elapsed > 0);
+        assertTrue( elapsed > 0, "Full scan should take some time");
     }
 
     @Test
@@ -184,7 +184,7 @@ public class VirtualTableIndexTest {
         assertTrue(result.size() <= 5);
         for (Map<String, Object> row : result) {
             long count = ((Number) row.get("order_count")).longValue();
-            assertTrue("Order count should be > 1, got: " + count, count > 1);
+            assertTrue( count > 1, "Order count should be > 1, got: " + count);
         }
     }
 
@@ -250,7 +250,7 @@ public class VirtualTableIndexTest {
         System.out.println("Speedup: " + (double) elapsedNoIndex / elapsedWithIndex + "x");
 
         // 索引版本应该更快或至少不显著更慢
-        assertTrue("Indexed queries should not be slower", elapsedWithIndex <= elapsedNoIndex * 2);
+        assertTrue( elapsedWithIndex <= elapsedNoIndex * 2, "Indexed queries should not be slower");
     }
 
     @Test
@@ -268,7 +268,7 @@ public class VirtualTableIndexTest {
         System.out.println("JOIN with index: " + elapsedWithIndex / 1_000_000.0 + "ms");
 
         // 索引 JOIN 不应该比全表扫描明显更慢
-        assertTrue("Indexed JOIN should not be slower", elapsedWithIndex <= elapsedNoIndex * 2);
+        assertTrue( elapsedWithIndex <= elapsedNoIndex * 2, "Indexed JOIN should not be slower");
     }
 
     /**

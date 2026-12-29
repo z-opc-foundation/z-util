@@ -1,7 +1,7 @@
 package com.zifang.util.expr.sql.engine;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -9,7 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 消费方（feature-team）第三轮 expr-sql 探针反馈回归测试，20 项实测：
@@ -23,7 +23,7 @@ public class ConsumerFeedbackR4Test {
 
     private VirtualTableEngine engine;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         engine = new VirtualTableEngine();
         List<Map<String, Object>> events = new ArrayList<>();

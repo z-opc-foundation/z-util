@@ -2,12 +2,12 @@ package com.zifang.util.bc.bytecode.model.attribute;
 
 import com.zifang.util.bc.bytecode.model.ClassFile;
 import com.zifang.util.bc.bytecode.resolver.ByteCodeResolver;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 现代类属性 round-trip：InnerClasses / BootstrapMethods / RuntimeVisibleAnnotations /
@@ -17,7 +17,7 @@ public class ModernAttributesTest {
 
     private static ClassFile parse() throws Exception {
         try (InputStream is = ModernAttributesTest.class.getResourceAsStream("/testclass/ModernClassFixture.class")) {
-            assertNotNull("ModernClassFixture.class 资源未找到", is);
+            assertNotNull( is, "ModernClassFixture.class 资源未找到");
             return ByteCodeResolver.parseFromStream(is);
         }
     }
@@ -29,11 +29,11 @@ public class ModernAttributesTest {
         for (AbstractAttribute a : cf.getAttributes()) {
             if (a instanceof InnerClassesAttribute) {
                 InnerClassesAttribute ic = (InnerClassesAttribute) a;
-                assertTrue("InnerClasses 至少 1 条", ic.getEntries().size() >= 1);
+                assertTrue( ic.getEntries().size() >= 1, "InnerClasses 至少 1 条");
                 saw = true;
             }
         }
-        assertTrue("ModernClassFixture 应挂 InnerClasses 属性", saw);
+        assertTrue( saw, "ModernClassFixture 应挂 InnerClasses 属性");
     }
 
     @Test
@@ -43,11 +43,11 @@ public class ModernAttributesTest {
         for (AbstractAttribute a : cf.getAttributes()) {
             if (a instanceof BootstrapMethodsAttribute) {
                 BootstrapMethodsAttribute bm = (BootstrapMethodsAttribute) a;
-                assertTrue("bootstrapMethods 至少 1 条", bm.getEntries().size() >= 1);
+                assertTrue( bm.getEntries().size() >= 1, "bootstrapMethods 至少 1 条");
                 saw = true;
             }
         }
-        assertTrue("lambda 字段应挂 BootstrapMethods", saw);
+        assertTrue( saw, "lambda 字段应挂 BootstrapMethods");
     }
 
     @Test
@@ -57,11 +57,11 @@ public class ModernAttributesTest {
         for (AbstractAttribute a : cf.getAttributes()) {
             if (a instanceof RuntimeVisibleAnnotationsAttribute) {
                 RuntimeVisibleAnnotationsAttribute ra = (RuntimeVisibleAnnotationsAttribute) a;
-                assertNotNull("rawBody 应被消费", ra.getRawBody());
+                assertNotNull( ra.getRawBody(), "rawBody 应被消费");
                 saw = true;
             }
         }
-        assertTrue("@Deprecated 应挂 RuntimeVisibleAnnotations", saw);
+        assertTrue( saw, "@Deprecated 应挂 RuntimeVisibleAnnotations");
     }
 
     @Test
@@ -75,12 +75,12 @@ public class ModernAttributesTest {
             }
             for (AbstractAttribute a : code.getAttributes()) {
                 if (a instanceof StackMapTableAttribute) {
-                    assertNotNull("StackMapTable 帧表应被解析", ((StackMapTableAttribute) a).getFrames());
+                    assertNotNull( ((StackMapTableAttribute) a).getFrames(), "StackMapTable 帧表应被解析");
                     saw = true;
                 }
             }
         }
-        assertTrue("Code 属性应挂 StackMapTable", saw);
+        assertTrue( saw, "Code 属性应挂 StackMapTable");
     }
 
     private static com.zifang.util.bc.bytecode.model.attribute.Code findCode(com.zifang.util.bc.bytecode.model.method.MethodInfo mi) {

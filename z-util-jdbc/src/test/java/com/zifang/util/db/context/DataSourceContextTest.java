@@ -1,12 +1,12 @@
 package com.zifang.util.db.context;
 
 import com.zifang.util.db.transaction.TransactionManager;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.lang.reflect.Proxy;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * DataSourceContext 类测试

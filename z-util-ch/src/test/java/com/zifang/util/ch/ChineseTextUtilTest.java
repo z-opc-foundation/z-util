@@ -1,8 +1,8 @@
 package com.zifang.util.ch;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ChineseTextUtil 测试类

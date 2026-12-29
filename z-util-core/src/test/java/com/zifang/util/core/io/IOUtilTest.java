@@ -1,8 +1,8 @@
 package com.zifang.util.core.io;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.*;
 import java.nio.channels.Channels;
@@ -11,7 +11,7 @@ import java.nio.channels.WritableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * IOUtilTest类。
@@ -21,7 +21,7 @@ public class IOUtilTest {
     private byte[] testData;
     private File tempFile;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -31,7 +31,7 @@ public class IOUtilTest {
         tempFile.deleteOnExit();
     }
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */

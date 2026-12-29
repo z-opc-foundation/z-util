@@ -1,8 +1,8 @@
 package com.zifang.util.core.encrypt;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * MD5Utils 单元测试类
@@ -247,20 +247,24 @@ public class MD5UtilsTest {
         assertTrue(salt32.length() >= 40 && salt32.length() <= 44);
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testGenerateSalt_ZeroLength方法。
      */
     public void testGenerateSalt_ZeroLength() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         MD5Utils.generateSalt(0);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testGenerateSalt_NegativeLength方法。
      */
     public void testGenerateSalt_NegativeLength() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         MD5Utils.generateSalt(-1);
+        });
     }
 
     @Test
@@ -515,6 +519,6 @@ public class MD5UtilsTest {
         }
         long duration = System.currentTimeMillis() - start;
         // 1000 次加密应在合理时间内完成（通常 < 1 秒）
-        assertTrue("Encryption took too long: " + duration + "ms", duration < 5000);
+        assertTrue( duration < 5000, "Encryption took too long: " + duration + "ms");
     }
 }

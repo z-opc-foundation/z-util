@@ -5,29 +5,33 @@ import com.zifang.util.http.base.pojo.HttpRequestBody;
 import com.zifang.util.http.base.pojo.HttpRequestDefinition;
 import com.zifang.util.http.base.pojo.HttpRequestHeader;
 import com.zifang.util.http.base.pojo.HttpRequestLine;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CurlBuilderTest类。
  */
 public class CurlBuilderTest {
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testBuildWithNullDefinition方法。
      */
     public void testBuildWithNullDefinition() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CurlBuilder.build(null);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testBuildPrettyWithNullDefinition方法。
      */
     public void testBuildPrettyWithNullDefinition() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CurlBuilder.buildPretty(null);
+        });
     }
 
     @Test

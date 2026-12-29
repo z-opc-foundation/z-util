@@ -1,9 +1,9 @@
 package com.zifang.util.http.base.pojo;
 
 import com.zifang.util.http.base.define.RequestMethod;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * HttpRequestLineTest类。

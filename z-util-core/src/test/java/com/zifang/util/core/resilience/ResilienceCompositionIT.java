@@ -3,12 +3,12 @@ package com.zifang.util.core.resilience;
 import com.zifang.util.core.ratelimit.RateLimiter;
 import com.zifang.util.core.ratelimit.TokenBucketRateLimiter;
 import com.zifang.util.core.resilience.*;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 端到端场景 2：抗雪崩组合（限流 + 熔断 + 舱壁 + 超时 + 重试）。
@@ -24,8 +24,8 @@ public class ResilienceCompositionIT {
         for (int i = 0; i < 10; i++) {
             if (rl.tryAcquire().isAllowed()) allowed.incrementAndGet();
         }
-        assertTrue("rate limit should throttle most calls, allowed=" + allowed.get(),
-                allowed.get() < 5);
+        assertTrue(
+                allowed.get() < 5, "rate limit should throttle most calls, allowed=" + allowed.get());
     }
 
     @Test
@@ -55,8 +55,8 @@ public class ResilienceCompositionIT {
         }
         for (Thread t : ts) t.start();
         for (Thread t : ts) t.join();
-        assertEquals("max concurrent should be 2", 2, maxInside.get());
-        assertTrue("some should be rejected, got " + rejected.get(), rejected.get() >= 2);
+        assertEquals( 2,  maxInside.get(), "max concurrent should be 2");
+        assertTrue( rejected.get() >= 2, "some should be rejected, got " + rejected.get());
     }
 
     @Test
@@ -78,8 +78,8 @@ public class ResilienceCompositionIT {
             cb.call(() -> svc.call("x"));
             fail("expected open");
         } catch (com.zifang.util.core.resilience.CircuitOpenException expected) { /* ok */ }
-        assertEquals("circuit should short-circuit, no new remote calls",
-                before, svc.totalCalls());
+        assertEquals(
+                before,  svc.totalCalls(), "circuit should short-circuit, no new remote calls");
     }
 
     @Test
@@ -92,8 +92,8 @@ public class ResilienceCompositionIT {
             }, 100);
             fail("expected timeout");
         } catch (ResilienceException e) {
-            assertTrue("message should mention timeout, got: " + e.getMessage(),
-                    e.getMessage().contains("timeout"));
+            assertTrue(
+                    e.getMessage().contains("timeout"), "message should mention timeout, got: " + e.getMessage());
         }
     }
 
@@ -140,8 +140,8 @@ public class ResilienceCompositionIT {
                 throttled.incrementAndGet();
             }
         }
-        assertTrue("should have some throttled, got " + throttled.get(), throttled.get() > 0);
-        assertTrue("should have some success, got " + success.get(), success.get() > 0);
+        assertTrue( throttled.get() > 0, "should have some throttled, got " + throttled.get());
+        assertTrue( success.get() > 0, "should have some success, got " + success.get());
     }
 
     /**

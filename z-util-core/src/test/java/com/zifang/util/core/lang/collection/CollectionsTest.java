@@ -1,10 +1,10 @@
 package com.zifang.util.core.lang.collection;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CollectionsTest类。
@@ -56,14 +56,16 @@ public class CollectionsTest {
         assertTrue(result.isEmpty());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testUnion_NullCollectionInArray方法。
      */
     public void testUnion_NullCollectionInArray() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         Collection<String> c1 = Arrays.asList("a", "b");
         Collection<String> c2 = null;
         Collections.union(c1, c2);
+        });
     }
 
     // --- retain ---
@@ -391,15 +393,17 @@ public class CollectionsTest {
 
     // NOTE: intersection(Map, Map) NPEs on null map1 because it calls map1.size() before null-check.
     // This is a source-level bug; test documents actual behavior.
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testIntersectionMap_NullFirst方法。
      */
     public void testIntersectionMap_NullFirst() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         Map<String, Integer> m1 = null;
         Map<String, Integer> m2 = new HashMap<>();
         m2.put("a", 1);
         Collections.intersection(m1, m2);
+        });
     }
 
     @Test
@@ -536,14 +540,16 @@ public class CollectionsTest {
     }
 
     // NOTE: subtract(List, List) NPEs on null list1 because it creates new ArrayList<>(list1.size()) before null-check.
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testSubtractList_NullFirst方法。
      */
     public void testSubtractList_NullFirst() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         List<String> l1 = null;
         List<String> l2 = Arrays.asList("a");
         Collections.subtract(l1, l2);
+        });
     }
 
     @Test
@@ -583,14 +589,16 @@ public class CollectionsTest {
     }
 
     // NOTE: subtract(Set, Set) NPEs on null set1 because it creates new HashSet<>(set1.size()) before null-check.
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testSubtractSet_NullFirst方法。
      */
     public void testSubtractSet_NullFirst() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         Set<String> s1 = null;
         Set<String> s2 = new HashSet<>(Arrays.asList("a"));
         Collections.subtract(s1, s2);
+        });
     }
 
     // --- subtract (Queue, Queue) ---
@@ -654,15 +662,17 @@ public class CollectionsTest {
     }
 
     // NOTE: subtract(Map, Map) NPEs on null map1 because it creates new HashMap<>(map1.size()) before null-check.
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testSubtractMap_NullFirst方法。
      */
     public void testSubtractMap_NullFirst() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         Map<String, Integer> m1 = null;
         Map<String, Integer> m2 = new HashMap<>();
         m2.put("a", 1);
         Collections.subtract(m1, m2);
+        });
     }
 
     @Test
@@ -700,13 +710,15 @@ public class CollectionsTest {
         assertEquals("a", result);
     }
 
-    @Test(expected = StringIndexOutOfBoundsException.class)
+    @Test
     /**
      * testJoinCollection_Empty方法。
      */
     public void testJoinCollection_Empty() {
+        StringIndexOutOfBoundsException ex = assertThrows(StringIndexOutOfBoundsException.class, () -> {
         Collection<String> c = new ArrayList<>();
         Collections.join(c, ",");
+        });
     }
 
     // NOTE: join with multi-char separator is buggy: it always strips exactly 1 character
@@ -792,13 +804,15 @@ public class CollectionsTest {
     }
 
     // NOTE: keyJoin throws StringIndexOutOfBoundsException on empty map (source bug: substring(0, -1))
-    @Test(expected = StringIndexOutOfBoundsException.class)
+    @Test
     /**
      * testKeyJoin_Empty方法。
      */
     public void testKeyJoin_Empty() {
+        StringIndexOutOfBoundsException ex = assertThrows(StringIndexOutOfBoundsException.class, () -> {
         Map<String, Integer> map = new HashMap<>();
         Collections.keyJoin(map, ",");
+        });
     }
 
     // --- valueJoin ---
@@ -828,12 +842,14 @@ public class CollectionsTest {
     }
 
     // NOTE: valueJoin throws StringIndexOutOfBoundsException on empty map (source bug: substring(0, -1))
-    @Test(expected = StringIndexOutOfBoundsException.class)
+    @Test
     /**
      * testValueJoin_Empty方法。
      */
     public void testValueJoin_Empty() {
+        StringIndexOutOfBoundsException ex = assertThrows(StringIndexOutOfBoundsException.class, () -> {
         Map<String, Integer> map = new HashMap<>();
         Collections.valueJoin(map, ",");
+        });
     }
 }

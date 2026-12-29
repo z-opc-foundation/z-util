@@ -1,11 +1,11 @@
 package com.zifang.util.core.lang.collection;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.*;
 import java.util.function.Function;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * MapsTest类。
@@ -47,12 +47,14 @@ public class MapsTest {
         assertEquals(2, map.size());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testRemoveNullKeys_Null方法。
      */
     public void testRemoveNullKeys_Null() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         Maps.removeNullKeys(null);
+        });
     }
 
     // --- removeNullValues ---
@@ -80,12 +82,14 @@ public class MapsTest {
         assertEquals(2, map.size());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testRemoveNullValues_Null方法。
      */
     public void testRemoveNullValues_Null() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         Maps.removeNullValues(null);
+        });
     }
 
     // --- removeKeys ---

@@ -1,6 +1,6 @@
 package com.zifang.util.core.lang.concurrency;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
@@ -8,9 +8,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * AsyncUtilTest类。
@@ -123,6 +123,6 @@ public class AsyncUtilTest {
         long elapsed = System.currentTimeMillis() - start;
         assertEquals(Arrays.asList(1, 1, 1), result);
         // 并发执行总耗时应明显小于串行的600ms
-        assertTrue("elapsed=" + elapsed, elapsed < 500);
+        assertTrue( elapsed < 500, "elapsed=" + elapsed);
     }
 }

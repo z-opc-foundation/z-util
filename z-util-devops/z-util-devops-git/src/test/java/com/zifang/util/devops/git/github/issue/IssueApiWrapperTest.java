@@ -3,11 +3,11 @@ package com.zifang.util.devops.git.github.issue;
 import com.zifang.util.devops.git.github.model.Comment;
 import com.zifang.util.devops.git.github.model.Issue;
 import com.zifang.util.devops.git.github.test.MockGithubServer;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * IssueApiWrapper 的 mock-server 驱动测试，覆盖 §issue 全部 7 方法。

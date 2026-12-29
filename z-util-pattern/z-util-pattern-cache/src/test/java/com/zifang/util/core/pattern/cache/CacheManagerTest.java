@@ -1,10 +1,10 @@
 package com.zifang.util.core.pattern.cache;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CacheManager 单元测试（基于新泛型 API）。
@@ -13,12 +13,12 @@ public class CacheManagerTest {
 
     private CacheManager mgr;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         mgr = CacheManager.getInstance();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         mgr.clearAll();
     }

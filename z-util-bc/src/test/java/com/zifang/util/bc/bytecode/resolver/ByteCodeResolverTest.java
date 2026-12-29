@@ -4,11 +4,11 @@ import com.zifang.util.bc.bytecode.model.ClassFile;
 import com.zifang.util.bc.bytecode.model.constantpool.AbstractConstantPool;
 import com.zifang.util.bc.bytecode.model.constantpool.ClassInfo;
 import com.zifang.util.bc.bytecode.model.constantpool.Utf8Info;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ByteCodeResolver 测试类
@@ -33,27 +33,27 @@ public class ByteCodeResolverTest {
     public void testParseSimpleClass() {
         // 获取测试类的字节码
         InputStream is = getClass().getResourceAsStream("/testclass/TestClassParse1.class");
-        assertNotNull("测试类字节码资源未找到", is);
+        assertNotNull( is, "测试类字节码资源未找到");
 
         // 解析字节码
         ClassFile classFile = ByteCodeResolver.parseFromStream(is);
 
         // 验证基本结构
-        assertNotNull("ClassFile 不应为 null", classFile);
-        assertNotNull("Magic 不应为 null", classFile.magic);
-        assertEquals("魔数应为 0xCAFEBABE", 0xCAFEBABE, classFile.magic.value);
-        assertNotNull("主版本号不应为 null", classFile.majorVersion);
-        assertNotNull("次版本号不应为 null", classFile.minorVersion);
+        assertNotNull( classFile, "ClassFile 不应为 null");
+        assertNotNull( classFile.magic, "Magic 不应为 null");
+        assertEquals( 0xCAFEBABE,  classFile.magic.value, "魔数应为 0xCAFEBABE");
+        assertNotNull( classFile.majorVersion, "主版本号不应为 null");
+        assertNotNull( classFile.minorVersion, "次版本号不应为 null");
 
         // 验证常量池
-        assertNotNull("常量池信息不应为 null", classFile.poolInfo);
-        assertNotNull("常量池列表不应为 null", classFile.poolInfo.getPoolList());
-        assertTrue("常量池应有内容", classFile.poolInfo.getPoolList().size() > 0);
+        assertNotNull( classFile.poolInfo, "常量池信息不应为 null");
+        assertNotNull( classFile.poolInfo.getPoolList(), "常量池列表不应为 null");
+        assertTrue( classFile.poolInfo.getPoolList().size() > 0, "常量池应有内容");
 
         // 验证类名解析
         String className = classFile.getClassName();
-        assertNotNull("类名不应为 null", className);
-        assertTrue("类名应包含 TestClassParse1", className.contains("TestClassParse1"));
+        assertNotNull( className, "类名不应为 null");
+        assertTrue( className.contains("TestClassParse1"), "类名应包含 TestClassParse1");
 
         // 关闭流
         try {
@@ -74,7 +74,7 @@ public class ByteCodeResolverTest {
      */
     public void testConstantPoolParsing() {
         InputStream is = getClass().getResourceAsStream("/testclass/TestClassParse1.class");
-        assertNotNull("测试类字节码资源未找到", is);
+        assertNotNull( is, "测试类字节码资源未找到");
 
         ClassFile classFile = ByteCodeResolver.parseFromStream(is);
 
@@ -86,15 +86,15 @@ public class ByteCodeResolverTest {
             if (constant instanceof Utf8Info) {
                 foundUtf8 = true;
                 String value = ((Utf8Info) constant).getValue();
-                assertNotNull("UTF8 常量的值不应为 null", value);
+                assertNotNull( value, "UTF8 常量的值不应为 null");
             }
             if (constant instanceof ClassInfo) {
                 foundClass = true;
             }
         }
 
-        assertTrue("常量池应包含 Utf8Info", foundUtf8);
-        assertTrue("常量池应包含 ClassInfo", foundClass);
+        assertTrue( foundUtf8, "常量池应包含 Utf8Info");
+        assertTrue( foundClass, "常量池应包含 ClassInfo");
 
         try {
             is.close();
@@ -116,18 +116,19 @@ public class ByteCodeResolverTest {
 
         ClassFile classFile = ByteCodeResolver.parseFromFile(resourcePath);
 
-        assertNotNull("ClassFile 不应为 null", classFile);
-        assertNotNull("Magic 不应为 null", classFile.magic);
+        assertNotNull( classFile, "ClassFile 不应为 null");
+        assertNotNull( classFile.magic, "Magic 不应为 null");
     }
 
     /**
      * 测试无效魔数检测
      */
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * testInvalidMagicNumber方法。
      */
     public void testInvalidMagicNumber() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         // 创建一个假的字节码文件（无效魔数）
         byte[] fakeBytes = new byte[]{
                 0x00, 0x00, 0x00, 0x00,  // 无效魔数
@@ -137,6 +138,7 @@ public class ByteCodeResolverTest {
 
         InputStream is = new java.io.ByteArrayInputStream(fakeBytes);
         ByteCodeResolver.parseFromStream(is);
+        });
     }
 
     /**
@@ -148,13 +150,13 @@ public class ByteCodeResolverTest {
      */
     public void testGetMethodCount() {
         InputStream is = getClass().getResourceAsStream("/testclass/TestClassParse1.class");
-        assertNotNull("测试类字节码资源未找到", is);
+        assertNotNull( is, "测试类字节码资源未找到");
 
         ClassFile classFile = ByteCodeResolver.parseFromStream(is);
 
         // TestClassParse1 有两个方法: method() 和 run()
         int methodCount = classFile.getMethodCount();
-        assertTrue("方法数量应 >= 0", methodCount >= 0);
+        assertTrue( methodCount >= 0, "方法数量应 >= 0");
 
         try {
             is.close();

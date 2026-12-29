@@ -1,6 +1,6 @@
 package com.zifang.util.expr.obj;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
@@ -16,10 +16,10 @@ import static com.zifang.util.expr.obj.Fixture.row;
 import static com.zifang.util.expr.obj.Fixture.rows;
 import static com.zifang.util.expr.obj.Fixture.run;
 import static com.zifang.util.expr.obj.Fixture.tables;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 行级算子：取数、投影、过滤、排序、截断。
@@ -54,7 +54,7 @@ public class ObjEngineTest {
             new ObjEngine().shape(map("op", "from", "sql", "select 1"));
             fail("未绑定 TableSource 时 from.sql 必须报错");
         } catch (ObjException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("from.sql"));
+            assertTrue(e.getMessage().contains("from.sql"), e.getMessage());
         }
     }
 
@@ -136,7 +136,7 @@ public class ObjEngineTest {
             run(map("op", "sort"), sales);
             fail("未知 op 必须报错");
         } catch (ObjException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("pivot"));
+            assertTrue(e.getMessage().contains("pivot"), e.getMessage());
         }
     }
 
@@ -146,7 +146,7 @@ public class ObjEngineTest {
             run(map("op", "group", "by", "region"), map("scalar", 1));
             fail("对象输入要走别的算子");
         } catch (ObjException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("二维行数组"));
+            assertTrue(e.getMessage().contains("二维行数组"), e.getMessage());
         }
     }
 

@@ -3,15 +3,15 @@ package com.zifang.util.monitor.thread.executor;
 import com.zifang.util.monitor.thread.Status;
 import com.zifang.util.monitor.thread.StatusLevel;
 import com.zifang.util.monitor.thread.alarm.LogAlarmService;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * FixedMonitorableExecutorTest类。
@@ -21,7 +21,7 @@ public class FixedMonitorableExecutorTest {
     private FixedMonitorableExecutor executor;
     private ThreadPoolConfigUnit configUnit;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -37,7 +37,7 @@ public class FixedMonitorableExecutorTest {
         );
     }
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */

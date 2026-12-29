@@ -1,6 +1,6 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -9,7 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class ConsistentHashTest {
 
@@ -36,8 +36,8 @@ public class ConsistentHashTest {
             dist.merge(n, 1, Integer::sum);
         }
         // 至少分布到 2 个节点
-        assertTrue("Should distribute to multiple nodes, got: " + dist,
-                dist.size() >= 2);
+        assertTrue(
+                dist.size() >= 2, "Should distribute to multiple nodes, got: " + dist);
     }
 
     @Test
@@ -120,7 +120,7 @@ public class ConsistentHashTest {
                 moved++;
             }
         }
-        assertTrue("两种哈希口径应产生不同落点", moved > 0);
+        assertTrue( moved > 0, "两种哈希口径应产生不同落点");
         assertEquals(fnvRing.get("queue-7"), fnvRing.get("queue-7"));
     }
 

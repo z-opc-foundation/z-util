@@ -1,9 +1,8 @@
 package com.zifang.util.core.encrypt;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 /**
  * ShaUtilsTest类。
@@ -60,12 +59,14 @@ public class ShaUtilsTest {
         assertNull(ShaUtils.digest(null, ShaUtils.SHA_1, true));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testDigest_UnsupportedAlgorithm方法。不支持的算法抛 IllegalArgumentException。
      */
     public void testDigest_UnsupportedAlgorithm() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         ShaUtils.digest("abc", "SHA-999", false);
+        });
     }
 
     @Test

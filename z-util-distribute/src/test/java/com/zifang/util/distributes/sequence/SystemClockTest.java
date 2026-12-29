@@ -1,8 +1,8 @@
 package com.zifang.util.distributes.sequence;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * SystemClockTest类。
@@ -15,7 +15,7 @@ public class SystemClockTest {
      */
     public void testNow_ReturnsPositiveValue() {
         long now = SystemClock.now();
-        assertTrue("now() should return a positive value", now > 0);
+        assertTrue( now > 0, "now() should return a positive value");
     }
 
     @Test
@@ -25,7 +25,7 @@ public class SystemClockTest {
     public void testNow_ReturnsReasonableTimestamp() {
         long now = SystemClock.now();
         long expectedMin = 1609459200000L; // 2021-01-01 00:00:00
-        assertTrue("now() should return a timestamp after 2021", now >= expectedMin);
+        assertTrue( now >= expectedMin, "now() should return a timestamp after 2021");
     }
 
     @Test
@@ -36,7 +36,7 @@ public class SystemClockTest {
         long now1 = SystemClock.now();
         Thread.sleep(1);
         long now2 = SystemClock.now();
-        assertTrue("Later call should return greater or equal timestamp", now2 >= now1);
+        assertTrue( now2 >= now1, "Later call should return greater or equal timestamp");
     }
 
     @Test
@@ -45,9 +45,9 @@ public class SystemClockTest {
      */
     public void testNowDate_ReturnsValidString() {
         String date = SystemClock.nowDate();
-        assertNotNull("nowDate() should not return null", date);
-        assertFalse("nowDate() should not be empty", date.isEmpty());
-        assertTrue("nowDate() should contain timestamp pattern", date.contains(".") || date.matches(".*\\d+.*"));
+        assertNotNull( date, "nowDate() should not return null");
+        assertFalse( date.isEmpty(), "nowDate() should not be empty");
+        assertTrue( date.contains(".") || date.matches(".*\\d+.*"), "nowDate() should contain timestamp pattern");
     }
 
     @Test
@@ -59,7 +59,7 @@ public class SystemClockTest {
         long systemNow = System.currentTimeMillis();
         long diff = Math.abs(clockNow - systemNow);
         // Allow some tolerance due to execution time difference
-        assertTrue("SystemClock.now() should be close to System.currentTimeMillis()", diff < 1000);
+        assertTrue( diff < 1000, "SystemClock.now() should be close to System.currentTimeMillis()");
     }
 
     @Test
@@ -70,7 +70,7 @@ public class SystemClockTest {
         // Call multiple times to ensure consistency
         for (int i = 0; i < 100; i++) {
             long now = SystemClock.now();
-            assertTrue("Timestamp should always be positive", now > 0);
+            assertTrue( now > 0, "Timestamp should always be positive");
         }
     }
 }

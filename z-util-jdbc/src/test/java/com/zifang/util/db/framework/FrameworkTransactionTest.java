@@ -9,18 +9,18 @@ import com.zifang.util.db.session.SqlSession;
 import com.zifang.util.db.session.SqlSessionFactory;
 import com.zifang.util.db.session.SqlSessionFactoryBuilder;
 import com.zifang.util.db.transaction.TransactionManager;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class FrameworkTransactionTest {
 
@@ -29,7 +29,7 @@ public class FrameworkTransactionTest {
     private TransactionManager txManager;
     private DynamicQuery dynamicQuery;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         ds = FrameworkTestSupport.newDataSource("framework_tx");
         FrameworkTestSupport.exec(ds, "DELETE FROM t_user", "ALTER TABLE t_user ALTER COLUMN id RESTART WITH 1");

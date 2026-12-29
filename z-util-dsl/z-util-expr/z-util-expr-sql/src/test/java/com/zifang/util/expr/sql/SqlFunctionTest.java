@@ -1,7 +1,7 @@
 package com.zifang.util.expr.sql;
 
 import com.zifang.util.expr.sql.expression.ExpressionEvaluator;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * SQL 函数 + 表达式求值测试

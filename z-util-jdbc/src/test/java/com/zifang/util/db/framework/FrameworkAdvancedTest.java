@@ -17,21 +17,21 @@ import com.zifang.util.db.session.RowBounds;
 import com.zifang.util.db.session.SqlSession;
 import com.zifang.util.db.session.SqlSessionFactory;
 import com.zifang.util.db.session.SqlSessionFactoryBuilder;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 进阶注解测试：script 动态 SQL、返回类型变体、RowBounds、嵌套 @One/@Many、@ResultMap 复用 XML resultMap。
@@ -143,7 +143,7 @@ public class FrameworkAdvancedTest {
             + "  </resultMap>\n"
             + "</mapper>\n";
 
-    @Before
+    @BeforeEach
     public void setUp() {
         ds = FrameworkTestSupport.newDataSource("framework_advanced");
         FrameworkTestSupport.exec(ds,

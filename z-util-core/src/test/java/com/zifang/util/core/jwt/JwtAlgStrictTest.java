@@ -1,12 +1,12 @@
 package com.zifang.util.core.jwt;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * alg 混淆防线的正反两侧：头部缺 {@code alg} 默认必须被拒（历史实现是「缺 alg 就放过」），
@@ -30,8 +30,8 @@ public class JwtAlgStrictTest {
             Jwt.parser().algorithm(Jwt.HS256).secret("k").parse(token);
             fail("头部缺 alg 必须被拒（防 alg 混淆）");
         } catch (JwtException expected) {
-            assertTrue("异常信息应点明 alg，实际: " + expected.getMessage(),
-                    expected.getMessage() != null && expected.getMessage().contains("alg"));
+            assertTrue(
+                    expected.getMessage() != null && expected.getMessage().contains("alg"), "异常信息应点明 alg，实际: " + expected.getMessage());
         }
     }
 

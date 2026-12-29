@@ -3,13 +3,13 @@ package com.zifang.util.serialize.core;
 import com.zifang.util.serialize.annotation.FieldType;
 import com.zifang.util.serialize.annotation.ZField;
 import com.zifang.util.serialize.annotation.ZMessage;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Schema 演进：前向兼容（v1 写 → v2 读，新增字段默认填充）。

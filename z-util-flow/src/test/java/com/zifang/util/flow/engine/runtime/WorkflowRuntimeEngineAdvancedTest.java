@@ -5,25 +5,25 @@ import com.zifang.util.flow.bpmn.BpmnModelConverter;
 import com.zifang.util.flow.bpmn.BpmnXmlParser;
 import com.zifang.util.flow.config.WorkflowConfiguration;
 import com.zifang.util.flow.persistence.FileWorkflowPersistencePlugin;
-import org.junit.Before;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class WorkflowRuntimeEngineAdvancedTest {
 
-    @Rule
-    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    public java.io.File temporaryFolder;
 
     private BpmnXmlParser parser;
     private BpmnModelConverter converter;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         parser = new BpmnXmlParser();
         converter = new BpmnModelConverter();
@@ -298,7 +298,7 @@ public class WorkflowRuntimeEngineAdvancedTest {
                 "</definitions>";
 
         FileWorkflowPersistencePlugin plugin =
-                new FileWorkflowPersistencePlugin(temporaryFolder.newFolder("snapshots").getAbsolutePath());
+                new FileWorkflowPersistencePlugin(java.nio.file.Files.createDirectories(new java.io.File(temporaryFolder, "snapshots").toPath()).toString());
         WorkflowRuntimeEngine engine = engineFor(xml);
         engine.setPersistencePlugin(plugin);
         engine.setVariable("operator", "alice");

@@ -2,11 +2,11 @@ package com.zifang.util.expression.source;
 
 import com.zifang.util.expression.source.ast.ASTNode;
 import com.zifang.util.expression.source.ast.ASTNodeType;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * SimpleScript 脚本解释器完整测试

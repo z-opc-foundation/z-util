@@ -1,12 +1,12 @@
 package com.zifang.util.db.lock;
 
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * DB 分布式锁测试（用 H2 in-memory）。
@@ -15,7 +15,7 @@ public class DbDistributedLockTest {
 
     private static org.h2.jdbcx.JdbcDataSource DS;
 
-    @BeforeClass
+    @BeforeAll
     public static void setup() throws Exception {
         DS = new org.h2.jdbcx.JdbcDataSource();
         DS.setURL("jdbc:h2:mem:locktest;DB_CLOSE_DELAY=-1");
@@ -30,7 +30,7 @@ public class DbDistributedLockTest {
         }
     }
 
-    @AfterClass
+    @AfterAll
     public static void teardown() throws Exception {
         if (DS != null) {
             try (java.sql.Connection c = DS.getConnection();
@@ -47,7 +47,7 @@ public class DbDistributedLockTest {
         assertNotNull(t1);
         // 立即再抢（不等待）→ 应失败
         String t2 = lock.tryLock();
-        assertNull("second acquire without wait should fail", t2);
+        assertNull( t2, "second acquire without wait should fail");
         // CAS 释放
         assertTrue(lock.unlock(t1));
         // 释放后能再拿
@@ -64,7 +64,7 @@ public class DbDistributedLockTest {
         // 等 300ms 让锁自动过期
         Thread.sleep(300);
         String t2 = lock.tryLock();
-        assertNotNull("after expiration should re-acquire", t2);
+        assertNotNull( t2, "after expiration should re-acquire");
         lock.unlock(t2);
     }
 
@@ -103,6 +103,6 @@ public class DbDistributedLockTest {
         for (Thread t : threads) t.start();
         for (Thread t : threads) t.join();
         // 任何时刻 insideCount ≤ 1
-        assertTrue("max concurrent should be 1, got " + maxConcurrent.get(), maxConcurrent.get() <= 1);
+        assertTrue( maxConcurrent.get() <= 1, "max concurrent should be 1, got " + maxConcurrent.get());
     }
 }

@@ -1,17 +1,17 @@
 package com.zifang.util.core.trace;
 
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 自研 trace 测试。
  */
 public class TraceContextHolderTest {
 
-    @After
+    @AfterEach
     public void cleanup() {
         TraceContextHolder.stop();
     }

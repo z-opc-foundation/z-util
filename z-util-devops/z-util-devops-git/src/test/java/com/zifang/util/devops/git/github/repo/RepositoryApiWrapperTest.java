@@ -2,13 +2,13 @@ package com.zifang.util.devops.git.github.repo;
 
 import com.zifang.util.devops.git.github.model.Repository;
 import com.zifang.util.devops.git.github.test.MockGithubServer;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * RepositoryApiWrapper 的 mock-server 驱动测试。

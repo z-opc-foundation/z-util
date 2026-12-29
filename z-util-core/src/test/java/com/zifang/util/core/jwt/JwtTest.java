@@ -1,8 +1,8 @@
 package com.zifang.util.core.jwt;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 自研 JWT 工具测试（无 JJWT 依赖）。
@@ -34,19 +34,23 @@ public class JwtTest {
         assertTrue(parsed.exp() > System.currentTimeMillis() / 1000);
     }
 
-    @Test(expected = JwtException.class)
+    @Test
     public void testWrongSecret_throws() {
+        JwtException ex = assertThrows(JwtException.class, () -> {
         String token = Jwt.builder()
                 .algorithm(Jwt.HS256).secret("right-secret").claims(new Claims().sub("bob"))
                 .build();
         Jwt.parser().algorithm(Jwt.HS256).secret("wrong-secret").parse(token);
+        });
     }
 
-    @Test(expected = JwtException.class)
+    @Test
     public void testExpired_throws() {
+        JwtException ex = assertThrows(JwtException.class, () -> {
         Claims c = new Claims().sub("x").exp(System.currentTimeMillis() / 1000 - 100);
         String token = Jwt.builder().algorithm(Jwt.HS256).secret("k").claims(c).build();
         Jwt.parser().algorithm(Jwt.HS256).secret("k").parse(token);
+        });
     }
 
     @Test
@@ -63,11 +67,13 @@ public class JwtTest {
         assertEquals("x", parsed.sub());
     }
 
-    @Test(expected = JwtException.class)
+    @Test
     public void testRequireExp_missing_throws() {
+        JwtException ex = assertThrows(JwtException.class, () -> {
         Claims c = new Claims().sub("x");   // no exp
         String token = Jwt.builder().algorithm(Jwt.HS256).secret("k").claims(c).build();
         Jwt.parser().algorithm(Jwt.HS256).secret("k").requireExp().parse(token);
+        });
     }
 
     @Test

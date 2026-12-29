@@ -2,9 +2,9 @@ package com.zifang.util.http.parser.curl;
 
 import com.zifang.util.http.base.define.RequestMethod;
 import com.zifang.util.http.base.pojo.HttpRequestDefinition;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * cURL 解析器测试类
@@ -139,20 +139,24 @@ public class CurlParserTest {
         assertEquals("application/x-www-form-urlencoded", definition.getHttpRequestHeader().get("Content-Type"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testEmptyCommand方法。
      */
     public void testEmptyCommand() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CurlParser.parse("");
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testNullCommand方法。
      */
     public void testNullCommand() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CurlParser.parse(null);
+        });
     }
 
     @Test

@@ -1,6 +1,6 @@
 package com.zifang.util.core.pattern.command;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 命令模式测试
@@ -389,23 +389,27 @@ public class CommandTest {
         assertFalse(registry.contains("cmd1"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testCommandRegistryNullName方法。
      */
     public void testCommandRegistryNullName() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CommandRegistry<CommandContext> registry = new CommandRegistry<>();
         registry.register(null, SimpleCommand.of("test", ctx -> {
         }));
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testCommandRegistryNullCommand方法。
      */
     public void testCommandRegistryNullCommand() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CommandRegistry<CommandContext> registry = new CommandRegistry<>();
         registry.register("test", null);
+        });
     }
 
     @Test

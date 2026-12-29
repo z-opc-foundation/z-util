@@ -1,14 +1,14 @@
 package com.zifang.util.bc.weave;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 import java.util.Collections;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 自研字节级织入端到端：读既有 class → 织入入口钩子 → 定义 → 执行。
@@ -18,11 +18,11 @@ public class EntryWeaveTest {
 
     private byte[] wovenBytes;
 
-    @Before
+    @BeforeEach
     public void weaveEchoService() throws Exception {
         byte[] original;
         try (InputStream is = EchoService.class.getResourceAsStream("EchoService.class")) {
-            assertTrue("EchoService.class 资源未找到", is != null);
+            assertTrue( is != null, "EchoService.class 资源未找到");
             original = readAll(is);
         }
         wovenBytes = EntryWeaver.weave(original, WeaveRecorder.class, "record");
@@ -51,7 +51,7 @@ public class EntryWeaveTest {
         assertTrue(WeaveRecorder.ENTRIES.contains(wovenClass() + "#echo"));
         assertTrue(WeaveRecorder.ENTRIES.contains(wovenClass() + "#len"));
         for (String entry : WeaveRecorder.ENTRIES) {
-            assertFalse("构造器不应织入: " + entry, entry.contains("#<init>"));
+            assertFalse( entry.contains("#<init>"), "构造器不应织入: " + entry);
         }
     }
 

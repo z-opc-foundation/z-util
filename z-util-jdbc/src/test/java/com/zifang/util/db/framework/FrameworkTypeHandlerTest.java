@@ -7,8 +7,8 @@ import com.zifang.util.db.session.SqlSession;
 import com.zifang.util.db.session.SqlSessionFactory;
 import com.zifang.util.db.session.SqlSessionFactoryBuilder;
 import com.zifang.util.db.type.TypeHandlerRegistry;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -18,11 +18,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 类型处理器：默认读写转换、枚举自动注册、自定义 JDBC 类型、日期/小数/二进制往返。
@@ -67,7 +67,7 @@ public class FrameworkTypeHandlerTest {
     private DataSource ds;
     private SqlSessionFactory factory;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         ds = FrameworkTestSupport.newDataSource("framework_type");
         FrameworkTestSupport.exec(ds,

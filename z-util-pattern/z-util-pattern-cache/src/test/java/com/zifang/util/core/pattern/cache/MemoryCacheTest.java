@@ -1,15 +1,15 @@
 package com.zifang.util.core.pattern.cache;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * MemoryCache / LoadingCache 单元测试。
@@ -18,7 +18,7 @@ public class MemoryCacheTest {
 
     private Cache<String, String> cache;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         cache = CacheBuilder.<String, String>newBuilder()
                 .name("test")
@@ -26,7 +26,7 @@ public class MemoryCacheTest {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         cache.shutdown();
     }

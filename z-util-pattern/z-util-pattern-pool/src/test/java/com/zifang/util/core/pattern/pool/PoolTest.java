@@ -1,11 +1,11 @@
 package com.zifang.util.core.pattern.pool;
 
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 对象池测试
@@ -18,7 +18,7 @@ public class PoolTest {
 
     private ObjectPool<StringBuffer> pool;
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */
@@ -270,7 +270,7 @@ public class PoolTest {
         StringBuffer sb1 = stackPool.borrowObject();
         // 直接问池本身要 PooledObject —— 该方法已从 private 放开为 public。
         // 此前这里靠一个同名 helper 占位，而那个 helper 直接 return null，
-        // 于是本用例长期被 @Ignore 掩盖（"findPooledObject 是 stub"）。
+        // 于是本用例长期被 @Disabled 掩盖（"findPooledObject 是 stub"）。
         PooledObject<StringBuffer> p1 = stackPool.findPooledObject(sb1);
 
         assertNotNull(p1);

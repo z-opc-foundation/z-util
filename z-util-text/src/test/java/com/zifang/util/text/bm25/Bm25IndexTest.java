@@ -1,14 +1,14 @@
 package com.zifang.util.text.bm25;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * BM25 的正反两侧：含查询词的文档必须排在前面、不含的不得出现；删文档后统计要跟着变。
@@ -24,7 +24,7 @@ public class Bm25IndexTest {
 
         List<Bm25Index.Scored> hits = index.search("分词 检索", 5);
         assertFalse(hits.isEmpty());
-        assertEquals("d1 同时含分词与检索，应排第一", "d1", hits.get(0).docId());
+        assertEquals( "d1",  hits.get(0).docId(), "d1 同时含分词与检索，应排第一");
         assertTrue(hits.get(0).score() > 0d);
     }
 
@@ -53,7 +53,7 @@ public class Bm25IndexTest {
 
         index.remove("d1");
         assertEquals(1, index.size());
-        assertTrue("删掉的文档不应再命中", index.search("alpha", 5).isEmpty());
+        assertTrue( index.search("alpha", 5).isEmpty(), "删掉的文档不应再命中");
 
         index.remove("不存在的");
         assertEquals(1, index.size());

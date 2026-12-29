@@ -5,8 +5,9 @@ import com.zifang.util.db.context.DataSourceContext;
 import com.zifang.util.db.context.DatasourceContextManager;
 import com.zifang.util.db.respository.RepositoryProxy;
 import com.zifang.util.db.transaction.TransactionManager;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Disabled;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +34,7 @@ public class Test0 {
                 (proxy, method, args) -> null);
     }
 
-    @Before
+    @BeforeEach
     /**
      * init方法。
      */
@@ -50,7 +51,7 @@ public class Test0 {
     }
 
     @Test
-    @org.junit.Ignore("需要 MySQL 数据库连接")
+    @Disabled("需要 MySQL 数据库连接")
     /**
      * test方法。
      */
@@ -73,7 +74,7 @@ public class Test0 {
     }
 
     @Test
-    @org.junit.Ignore("需要 MySQL 数据库连接")
+    @Disabled("需要 MySQL 数据库连接")
     /**
      * test1方法。
      */

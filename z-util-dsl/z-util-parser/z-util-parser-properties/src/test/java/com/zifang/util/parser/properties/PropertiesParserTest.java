@@ -1,7 +1,7 @@
 package com.zifang.util.parser.properties;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
@@ -29,9 +29,9 @@ public class PropertiesParserTest {
         String input = "name=zifang\nage=30";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("zifang", model.getProperty("name"));
-        Assert.assertEquals("30", model.getProperty("age"));
-        Assert.assertEquals(2, model.size());
+        Assertions.assertEquals("zifang", model.getProperty("name"));
+        Assertions.assertEquals("30", model.getProperty("age"));
+        Assertions.assertEquals(2, model.size());
     }
 
     /**
@@ -49,10 +49,10 @@ public class PropertiesParserTest {
                 "age=30";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("zifang", model.getProperty("name"));
-        Assert.assertEquals("30", model.getProperty("age"));
-        Assert.assertEquals("This is a comment This is also a comment", model.getComment("name"));
-        Assert.assertEquals("Another comment", model.getComment("age"));
+        Assertions.assertEquals("zifang", model.getProperty("name"));
+        Assertions.assertEquals("30", model.getProperty("age"));
+        Assertions.assertEquals("This is a comment This is also a comment", model.getComment("name"));
+        Assertions.assertEquals("Another comment", model.getComment("age"));
     }
 
     /**
@@ -66,8 +66,8 @@ public class PropertiesParserTest {
         String input = "name=\nage=30";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("", model.getProperty("name"));
-        Assert.assertEquals("30", model.getProperty("age"));
+        Assertions.assertEquals("", model.getProperty("name"));
+        Assertions.assertEquals("30", model.getProperty("age"));
     }
 
     /**
@@ -82,8 +82,8 @@ public class PropertiesParserTest {
         String input = "content=line1\\\nline2\\\nline3\nnext=value";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("line1line2line3", model.getProperty("content"));
-        Assert.assertEquals("value", model.getProperty("next"));
+        Assertions.assertEquals("line1line2line3", model.getProperty("content"));
+        Assertions.assertEquals("value", model.getProperty("next"));
     }
 
     /**
@@ -97,7 +97,7 @@ public class PropertiesParserTest {
         String input = "chars=\\u0041\\u0042\\u0043";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("ABC", model.getProperty("chars"));
+        Assertions.assertEquals("ABC", model.getProperty("chars"));
     }
 
     /**
@@ -111,8 +111,8 @@ public class PropertiesParserTest {
         String input = "name=zifang1\nname=zifang2";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("zifang2", model.getProperty("name"));
-        Assert.assertEquals(1, model.size());
+        Assertions.assertEquals("zifang2", model.getProperty("name"));
+        Assertions.assertEquals(1, model.size());
     }
 
     /**
@@ -126,9 +126,9 @@ public class PropertiesParserTest {
         String input = "name=zifang\n\n\nage=30\n";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("zifang", model.getProperty("name"));
-        Assert.assertEquals("30", model.getProperty("age"));
-        Assert.assertEquals(2, model.size());
+        Assertions.assertEquals("zifang", model.getProperty("name"));
+        Assertions.assertEquals("30", model.getProperty("age"));
+        Assertions.assertEquals(2, model.size());
     }
 
     /**
@@ -142,8 +142,8 @@ public class PropertiesParserTest {
         String input = "  name=zifang\n   age=30";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("zifang", model.getProperty("name"));
-        Assert.assertEquals("30", model.getProperty("age"));
+        Assertions.assertEquals("zifang", model.getProperty("name"));
+        Assertions.assertEquals("30", model.getProperty("age"));
     }
 
     /**
@@ -157,10 +157,10 @@ public class PropertiesParserTest {
         String input = "items[0]=apple\nitems[1]=banana\nitems[2]=cherry";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("apple", model.getProperty("items[0]"));
-        Assert.assertEquals("banana", model.getProperty("items[1]"));
-        Assert.assertEquals("cherry", model.getProperty("items[2]"));
-        Assert.assertEquals(3, model.size());
+        Assertions.assertEquals("apple", model.getProperty("items[0]"));
+        Assertions.assertEquals("banana", model.getProperty("items[1]"));
+        Assertions.assertEquals("cherry", model.getProperty("items[2]"));
+        Assertions.assertEquals(3, model.size());
     }
 
     /**
@@ -185,11 +185,11 @@ public class PropertiesParserTest {
 
         PropertiesModel reparsed = parser.parse(output);
 
-        Assert.assertEquals(model.getProperty("name"), reparsed.getProperty("name"));
-        Assert.assertEquals(model.getProperty("age"), reparsed.getProperty("age"));
-        Assert.assertEquals(model.getProperty("empty"), reparsed.getProperty("empty"));
-        Assert.assertEquals(model.getProperty("unicode"), reparsed.getProperty("unicode"));
-        Assert.assertEquals(model.getProperty("escaped"), reparsed.getProperty("escaped"));
+        Assertions.assertEquals(model.getProperty("name"), reparsed.getProperty("name"));
+        Assertions.assertEquals(model.getProperty("age"), reparsed.getProperty("age"));
+        Assertions.assertEquals(model.getProperty("empty"), reparsed.getProperty("empty"));
+        Assertions.assertEquals(model.getProperty("unicode"), reparsed.getProperty("unicode"));
+        Assertions.assertEquals(model.getProperty("escaped"), reparsed.getProperty("escaped"));
     }
 
     /**
@@ -207,11 +207,11 @@ public class PropertiesParserTest {
                 "backslash=c:\\program\\files";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("hello\tworld", model.getProperty("tab"));
-        Assert.assertEquals("line1\nline2", model.getProperty("newline"));
-        Assert.assertEquals("line1\rline2", model.getProperty("return"));
-        Assert.assertEquals("say\"hello\"", model.getProperty("quote"));
-        Assert.assertEquals("c:\\program\\files", model.getProperty("backslash"));
+        Assertions.assertEquals("hello\tworld", model.getProperty("tab"));
+        Assertions.assertEquals("line1\nline2", model.getProperty("newline"));
+        Assertions.assertEquals("line1\rline2", model.getProperty("return"));
+        Assertions.assertEquals("say\"hello\"", model.getProperty("quote"));
+        Assertions.assertEquals("c:\\program\\files", model.getProperty("backslash"));
     }
 
     /**
@@ -226,9 +226,9 @@ public class PropertiesParserTest {
         PropertiesModel model = parser.parse(input);
 
         List<String> keys = model.getOrderedKeys();
-        Assert.assertEquals("zebra", keys.get(0));
-        Assert.assertEquals("apple", keys.get(1));
-        Assert.assertEquals("banana", keys.get(2));
+        Assertions.assertEquals("zebra", keys.get(0));
+        Assertions.assertEquals("apple", keys.get(1));
+        Assertions.assertEquals("banana", keys.get(2));
     }
 
     // ==================== 新增测试用例 ====================
@@ -245,8 +245,8 @@ public class PropertiesParserTest {
         java.io.StringReader reader = new java.io.StringReader(content);
         PropertiesModel model = parser.parse(reader);
 
-        Assert.assertEquals("zifang", model.getProperty("name"));
-        Assert.assertEquals("30", model.getProperty("age"));
+        Assertions.assertEquals("zifang", model.getProperty("name"));
+        Assertions.assertEquals("30", model.getProperty("age"));
     }
 
     /**
@@ -266,9 +266,9 @@ public class PropertiesParserTest {
         writer.close();
 
         PropertiesModel model = parser.parse(tempFile);
-        Assert.assertEquals("value1", model.getProperty("key1"));
-        Assert.assertEquals("value2", model.getProperty("key2"));
-        Assert.assertEquals("value3", model.getProperty("key3"));
+        Assertions.assertEquals("value1", model.getProperty("key1"));
+        Assertions.assertEquals("value2", model.getProperty("key2"));
+        Assertions.assertEquals("value3", model.getProperty("key3"));
     }
 
     /**
@@ -286,9 +286,9 @@ public class PropertiesParserTest {
         parser.storeToWriter(model, stringWriter);
 
         String output = stringWriter.toString();
-        Assert.assertTrue(output.contains("name=test"));
-        Assert.assertTrue(output.contains("value=123"));
-        Assert.assertTrue(output.contains("#This is a comment"));
+        Assertions.assertTrue(output.contains("name=test"));
+        Assertions.assertTrue(output.contains("value=123"));
+        Assertions.assertTrue(output.contains("#This is a comment"));
     }
 
     /**
@@ -304,8 +304,8 @@ public class PropertiesParserTest {
         PropertiesModel model = parser.parse(input);
 
         // key with space会被解析，space在=之前，所以key是"key with space"
-        Assert.assertEquals("value1", model.getProperty("key with space"));
-        Assert.assertEquals("value2", model.getProperty("another key"));
+        Assertions.assertEquals("value1", model.getProperty("key with space"));
+        Assertions.assertEquals("value2", model.getProperty("another key"));
     }
 
     /**
@@ -319,14 +319,14 @@ public class PropertiesParserTest {
         String input = "greeting=你好世界\nmessage=欢迎使用";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("你好世界", model.getProperty("greeting"));
-        Assert.assertEquals("欢迎使用", model.getProperty("message"));
+        Assertions.assertEquals("你好世界", model.getProperty("greeting"));
+        Assertions.assertEquals("欢迎使用", model.getProperty("message"));
 
         // Round-trip test
         String output = parser.store(model);
         PropertiesModel reparsed = parser.parse(output);
-        Assert.assertEquals("你好世界", reparsed.getProperty("greeting"));
-        Assert.assertEquals("欢迎使用", reparsed.getProperty("message"));
+        Assertions.assertEquals("你好世界", reparsed.getProperty("greeting"));
+        Assertions.assertEquals("欢迎使用", reparsed.getProperty("message"));
     }
 
     /**
@@ -340,9 +340,9 @@ public class PropertiesParserTest {
         String input = "quote1=他说：\"你好\"\nquote2=她说：'你好'\nboth=双\"单'混合";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("他说：\"你好\"", model.getProperty("quote1"));
-        Assert.assertEquals("她说：'你好'", model.getProperty("quote2"));
-        Assert.assertEquals("双\"单'混合", model.getProperty("both"));
+        Assertions.assertEquals("他说：\"你好\"", model.getProperty("quote1"));
+        Assertions.assertEquals("她说：'你好'", model.getProperty("quote2"));
+        Assertions.assertEquals("双\"单'混合", model.getProperty("both"));
     }
 
     /**
@@ -364,15 +364,15 @@ public class PropertiesParserTest {
         PropertiesModel model = parser.parse(sb.toString());
         long parseTime = System.currentTimeMillis() - startTime;
 
-        Assert.assertEquals(keyCount, model.size());
+        Assertions.assertEquals(keyCount, model.size());
 
         // Verify all keys are present
         for (int i = 0; i < keyCount; i++) {
-            Assert.assertEquals("value" + i, model.getProperty("key" + i));
+            Assertions.assertEquals("value" + i, model.getProperty("key" + i));
         }
 
         // Performance should be reasonable (< 1 second for 150 keys)
-        Assert.assertTrue("Parse time should be less than 1000ms, was: " + parseTime, parseTime < 1000);
+        Assertions.assertTrue(parseTime < 1000, "Parse time should be less than 1000ms, was: " + parseTime);
     }
 
     /**
@@ -386,9 +386,9 @@ public class PropertiesParserTest {
         String input = "existing=value";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("value", model.getPropertyOrDefault("existing", "default"));
-        Assert.assertEquals("default", model.getPropertyOrDefault("nonexistent", "default"));
-        Assert.assertNull(model.getPropertyOrDefault("nonexistent", null));
+        Assertions.assertEquals("value", model.getPropertyOrDefault("existing", "default"));
+        Assertions.assertEquals("default", model.getPropertyOrDefault("nonexistent", "default"));
+        Assertions.assertNull(model.getPropertyOrDefault("nonexistent", null));
     }
 
     /**
@@ -402,10 +402,10 @@ public class PropertiesParserTest {
         String input = "key1=value1\nkey2=value2";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertTrue(model.containsKey("key1"));
-        Assert.assertTrue(model.containsKey("key2"));
-        Assert.assertFalse(model.containsKey("key3"));
-        Assert.assertFalse(model.containsKey(""));
+        Assertions.assertTrue(model.containsKey("key1"));
+        Assertions.assertTrue(model.containsKey("key2"));
+        Assertions.assertFalse(model.containsKey("key3"));
+        Assertions.assertFalse(model.containsKey(""));
     }
 
     /**
@@ -419,17 +419,17 @@ public class PropertiesParserTest {
         String input = "key1=value1\nkey2=value2\nkey3=value3";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals(3, model.size());
+        Assertions.assertEquals(3, model.size());
 
         String removed = model.removeProperty("key2");
-        Assert.assertEquals("value2", removed);
-        Assert.assertEquals(2, model.size());
-        Assert.assertFalse(model.containsKey("key2"));
-        Assert.assertTrue(model.containsKey("key1"));
-        Assert.assertTrue(model.containsKey("key3"));
+        Assertions.assertEquals("value2", removed);
+        Assertions.assertEquals(2, model.size());
+        Assertions.assertFalse(model.containsKey("key2"));
+        Assertions.assertTrue(model.containsKey("key1"));
+        Assertions.assertTrue(model.containsKey("key3"));
 
         // Removing non-existent key should return null
-        Assert.assertNull(model.removeProperty("nonexistent"));
+        Assertions.assertNull(model.removeProperty("nonexistent"));
     }
 
     /**
@@ -444,10 +444,10 @@ public class PropertiesParserTest {
         PropertiesModel model = parser.parse(input);
 
         List<String> allKeys = model.getAllKeys();
-        Assert.assertEquals(3, allKeys.size());
-        Assert.assertEquals("zebra", allKeys.get(0));
-        Assert.assertEquals("apple", allKeys.get(1));
-        Assert.assertEquals("banana", allKeys.get(2));
+        Assertions.assertEquals(3, allKeys.size());
+        Assertions.assertEquals("zebra", allKeys.get(0));
+        Assertions.assertEquals("apple", allKeys.get(1));
+        Assertions.assertEquals("banana", allKeys.get(2));
     }
 
     /**
@@ -461,10 +461,10 @@ public class PropertiesParserTest {
         String input = "# This comment has a # hash inside\nname=test\n# Another # comment # for value\nvalue=123";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("test", model.getProperty("name"));
-        Assert.assertEquals("123", model.getProperty("value"));
+        Assertions.assertEquals("test", model.getProperty("name"));
+        Assertions.assertEquals("123", model.getProperty("value"));
         // Comments are stored as-is, # is part of the comment
-        Assert.assertNotNull(model.getComment("name"));
+        Assertions.assertNotNull(model.getComment("name"));
     }
 
     /**
@@ -478,8 +478,8 @@ public class PropertiesParserTest {
         String input = "longtext=line1\\\nline2\\\nline3\\\nline4\\\nline5\nnext=value";
         PropertiesModel model = parser.parse(input);
 
-        Assert.assertEquals("line1line2line3line4line5", model.getProperty("longtext"));
-        Assert.assertEquals("value", model.getProperty("next"));
+        Assertions.assertEquals("line1line2line3line4line5", model.getProperty("longtext"));
+        Assertions.assertEquals("value", model.getProperty("next"));
     }
 
     /**
@@ -494,10 +494,10 @@ public class PropertiesParserTest {
         PropertiesModel model = parser.parse(input);
 
         // single backslash should remain as one
-        Assert.assertEquals("c:\\path", model.getProperty("single"));
+        Assertions.assertEquals("c:\\path", model.getProperty("single"));
         // double backslash should become one
-        Assert.assertEquals("before\\\\after", model.getProperty("double"));
+        Assertions.assertEquals("before\\\\after", model.getProperty("double"));
         // path style
-        Assert.assertEquals("c:\\u005Cusers\\name", model.getProperty("path"));
+        Assertions.assertEquals("c:\\u005Cusers\\name", model.getProperty("path"));
     }
 }

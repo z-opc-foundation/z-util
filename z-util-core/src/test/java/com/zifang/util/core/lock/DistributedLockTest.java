@@ -1,12 +1,12 @@
 package com.zifang.util.core.lock;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 文件锁测试（自研，对标 Redisson FileLock）。
@@ -63,6 +63,6 @@ public class DistributedLockTest {
         }
         for (Thread t : threads) t.start();
         for (Thread t : threads) t.join();
-        assertTrue("expected at least 1 acquire, got " + acquired.get(), acquired.get() >= 1);
+        assertTrue( acquired.get() >= 1, "expected at least 1 acquire, got " + acquired.get());
     }
 }

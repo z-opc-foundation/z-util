@@ -1,12 +1,12 @@
 package com.zifang.util.monitor.thread.executor;
 
 import com.zifang.util.monitor.thread.alarm.LogAlarmService;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * MonitorableExecutorTest类。

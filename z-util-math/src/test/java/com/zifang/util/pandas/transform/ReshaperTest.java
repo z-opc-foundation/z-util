@@ -3,12 +3,12 @@ package com.zifang.util.pandas.transform;
 import com.zifang.util.pandas.DataFrame;
 import com.zifang.util.pandas.Series;
 import com.zifang.util.pandas.num.Index;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Reshaper 数据转换操作测试类
@@ -22,7 +22,7 @@ public class ReshaperTest {
 
     private DataFrame sampleData;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -87,7 +87,7 @@ public class ReshaperTest {
 
         // 验证列名包含原始列和透视列
         List<String> columns = pivotTable.columns();
-        assertTrue("应该包含 product 列", columns.contains("product"));
+        assertTrue( columns.contains("product"), "应该包含 product 列");
     }
 
     @Test
@@ -118,16 +118,16 @@ public class ReshaperTest {
 
         assertNotNull(melted);
         // 原始数据 6 行，融合后有 12 行（每行数据展开为 2 行）
-        assertEquals("融合后的行数应该是原始行数 * valueVars 数量",
-                sampleData.nRows() * valueVars.size(), melted.nRows());
+        assertEquals(
+                sampleData.nRows() * valueVars.size(),  melted.nRows(), "融合后的行数应该是原始行数 * valueVars 数量");
 
         // 验证列名
         List<String> columns = melted.columns();
-        assertTrue("应该包含 date 列", columns.contains("date"));
-        assertTrue("应该包含 product 列", columns.contains("product"));
-        assertTrue("应该包含 region 列", columns.contains("region"));
-        assertTrue("应该包含 metric 列", columns.contains("metric"));
-        assertTrue("应该包含 value 列", columns.contains("value"));
+        assertTrue( columns.contains("date"), "应该包含 date 列");
+        assertTrue( columns.contains("product"), "应该包含 product 列");
+        assertTrue( columns.contains("region"), "应该包含 region 列");
+        assertTrue( columns.contains("metric"), "应该包含 metric 列");
+        assertTrue( columns.contains("value"), "应该包含 value 列");
     }
 
     @Test
@@ -143,8 +143,8 @@ public class ReshaperTest {
 
         assertNotNull(melted);
         List<String> columns = melted.columns();
-        assertTrue("应该包含 variable 列（默认）", columns.contains("variable"));
-        assertTrue("应该包含 value 列（默认）", columns.contains("value"));
+        assertTrue( columns.contains("variable"), "应该包含 variable 列（默认）");
+        assertTrue( columns.contains("value"), "应该包含 value 列（默认）");
     }
 
     @Test
@@ -163,7 +163,7 @@ public class ReshaperTest {
 
         assertNotNull(stacked);
         // 2x2 数据框堆叠后应该有 4 个元素
-        assertEquals("堆叠后的长度应该是原始行数 * 列数", 4, stacked.length());
+        assertEquals( 4,  stacked.length(), "堆叠后的长度应该是原始行数 * 列数");
 
         // 验证索引格式
         String[] index = stacked.index().toArray();
@@ -194,8 +194,8 @@ public class ReshaperTest {
 
         assertNotNull(unstacked);
         // 应该有 2 行（row1, row2）和 2 列（A, B）
-        assertTrue("取消堆叠后的行数应该大于0", unstacked.nRows() > 0);
-        assertTrue("取消堆叠后的列数应该大于0", unstacked.nCols() > 0);
+        assertTrue( unstacked.nRows() > 0, "取消堆叠后的行数应该大于0");
+        assertTrue( unstacked.nCols() > 0, "取消堆叠后的列数应该大于0");
     }
 
     @Test
@@ -213,8 +213,8 @@ public class ReshaperTest {
 
         assertNotNull(transposed);
         // 原 3x2 转置后应该是 2x3
-        assertEquals("转置后的行数应该等于原列数", df.nCols(), transposed.nRows());
-        assertEquals("转置后的列数应该等于原行数 + 1（索引列）", df.nRows() + 1, transposed.nCols());
+        assertEquals( df.nCols(),  transposed.nRows(), "转置后的行数应该等于原列数");
+        assertEquals( df.nRows() + 1,  transposed.nCols(), "转置后的列数应该等于原行数 + 1（索引列）");
     }
 
     @Test
@@ -226,12 +226,12 @@ public class ReshaperTest {
         DataFrame crosstab = Reshaper.crosstab(sampleData, "product", "region");
 
         assertNotNull(crosstab);
-        assertTrue("交叉表应该有行", crosstab.nRows() > 0);
-        assertTrue("交叉表应该有列", crosstab.nCols() > 0);
+        assertTrue( crosstab.nRows() > 0, "交叉表应该有行");
+        assertTrue( crosstab.nCols() > 0, "交叉表应该有列");
 
         // 验证列名包含行变量和列变量值
         List<String> columns = crosstab.columns();
-        assertTrue("交叉表应该包含 product 列", columns.contains("product"));
+        assertTrue( columns.contains("product"), "交叉表应该包含 product 列");
     }
 
     @Test
@@ -247,14 +247,14 @@ public class ReshaperTest {
 
         // 堆叠
         Series stacked = Reshaper.stack(original);
-        assertNotNull("堆叠应该成功", stacked);
+        assertNotNull( stacked, "堆叠应该成功");
 
         // 取消堆叠
         DataFrame unstacked = Reshaper.unstack(stacked);
-        assertNotNull("取消堆叠应该成功", unstacked);
+        assertNotNull( unstacked, "取消堆叠应该成功");
 
         // 验证形状（可能会有差异，取决于具体实现）
-        assertTrue("往返操作后的数据框应该有行", unstacked.nRows() > 0);
-        assertTrue("往返操作后的数据框应该有列", unstacked.nCols() > 0);
+        assertTrue( unstacked.nRows() > 0, "往返操作后的数据框应该有行");
+        assertTrue( unstacked.nCols() > 0, "往返操作后的数据框应该有列");
     }
 }

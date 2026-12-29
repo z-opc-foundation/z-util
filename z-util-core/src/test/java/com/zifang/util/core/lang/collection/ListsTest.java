@@ -1,11 +1,11 @@
 package com.zifang.util.core.lang.collection;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.*;
 import java.util.function.Predicate;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ListsTest类。
@@ -162,12 +162,14 @@ public class ListsTest {
         assertTrue(result.containsAll(Arrays.asList("a", "b")));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testOfIterable_Null方法。
      */
     public void testOfIterable_Null() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         Lists.of((Iterable<String>) null);
+        });
     }
 
     // --- filter ---

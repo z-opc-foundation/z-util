@@ -1,7 +1,7 @@
 package com.zifang.util.json;
 
 import com.zifang.util.json.model.JsonObject;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -9,10 +9,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 枚举序列化契约。
@@ -60,8 +60,8 @@ public class JsonUtilEnumTest {
     public void enumNeverSerializesAsNullNameOrdinalObject() {
         // 这是迁移前实际产出的形态：看着像有值，其实读不回来
         String json = JsonUtil.toJson(new Task("t1", Status.RUNNING));
-        assertTrue("不能退回 {\"name\":null,\"ordinal\":null} 形态: " + json,
-                !json.contains("ordinal"));
+        assertTrue(
+                !json.contains("ordinal"), "不能退回 {\"name\":null,\"ordinal\":null} 形态: " + json);
     }
 
     @Test

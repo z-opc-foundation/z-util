@@ -2,12 +2,12 @@ package com.zifang.util.yaml;
 
 import com.zifang.util.dsl.g4.G4FileParser;
 import com.zifang.util.dsl.g4.model.G4Rule;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 调试 G4 文件加载的测试。
@@ -50,7 +50,7 @@ public class YamlG4DebugTest {
         for (G4Rule r : rules) {
             System.out.println("  [" + r.getType() + "] " + r.getName() + " : " + r.getBody());
         }
-        assertFalse("Should have parser rules", rules.isEmpty());
+        assertFalse( rules.isEmpty(), "Should have parser rules");
     }
 
     @Test
@@ -78,6 +78,6 @@ public class YamlG4DebugTest {
         for (G4Rule r : rules) {
             System.out.println("  [" + r.getType() + "] " + r.getName());
         }
-        assertFalse("Should have lexer rules", rules.isEmpty());
+        assertFalse( rules.isEmpty(), "Should have lexer rules");
     }
 }

@@ -3,9 +3,9 @@ package com.zifang.util.core.pattern.validation;
 import com.zifang.util.core.pattern.validation.annotation.*;
 import com.zifang.util.core.pattern.validation.core.ValidateResult;
 import com.zifang.util.core.pattern.validation.core.ValidationEngine;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 校验框架测试
@@ -25,7 +25,7 @@ public class ValidationTest {
     public void testNotNullValid() {
         User user = new User("zifang", "123456", "test@example.com", 25, "13800138000");
         ValidateResult result = ValidationEngine.validate(user);
-        assertFalse("NotNull校验通过时不应有错误", result.hasErrors());
+        assertFalse( result.hasErrors(), "NotNull校验通过时不应有错误");
     }
 
     @Test
@@ -35,7 +35,7 @@ public class ValidationTest {
     public void testNotNullInvalid() {
         User user = new User(null, "123456", "test@example.com", 25, "13800138000");
         ValidateResult result = ValidationEngine.validate(user);
-        assertTrue("username为null应有错误", result.hasErrors());
+        assertTrue( result.hasErrors(), "username为null应有错误");
         assertNotNull(result.getErrors().get("username"));
     }
 
@@ -48,7 +48,7 @@ public class ValidationTest {
     public void testLengthValid() {
         User user = new User("zifang", "12345678", "test@example.com", 25, "13800138000");
         ValidateResult result = ValidationEngine.validate(user);
-        assertFalse("Length校验通过时不应有错误", result.hasErrors());
+        assertFalse( result.hasErrors(), "Length校验通过时不应有错误");
     }
 
     @Test
@@ -58,7 +58,7 @@ public class ValidationTest {
     public void testLengthTooShort() {
         User user = new User("zifang", "123", "test@example.com", 25, "13800138000");
         ValidateResult result = ValidationEngine.validate(user);
-        assertTrue("密码过短应有错误", result.hasErrors());
+        assertTrue( result.hasErrors(), "密码过短应有错误");
     }
 
     // ==================== Length 测试 ====================
@@ -70,7 +70,7 @@ public class ValidationTest {
     public void testLengthTooLong() {
         User user = new User("zifang", "123456789012345678901", "test@example.com", 25, "13800138000");
         ValidateResult result = ValidationEngine.validate(user);
-        assertTrue("密码过长应有错误", result.hasErrors());
+        assertTrue( result.hasErrors(), "密码过长应有错误");
     }
 
     @Test
@@ -80,7 +80,7 @@ public class ValidationTest {
     public void testEmailValid() {
         User user = new User("zifang", "123456", "test@example.com", 25, "13800138000");
         ValidateResult result = ValidationEngine.validate(user);
-        assertFalse("Email校验通过时不应有错误", result.hasErrors());
+        assertFalse( result.hasErrors(), "Email校验通过时不应有错误");
     }
 
     @Test
@@ -90,7 +90,7 @@ public class ValidationTest {
     public void testEmailInvalid() {
         User user = new User("zifang", "123456", "invalid-email", 25, "13800138000");
         ValidateResult result = ValidationEngine.validate(user);
-        assertTrue("邮箱格式错误应有错误", result.hasErrors());
+        assertTrue( result.hasErrors(), "邮箱格式错误应有错误");
     }
 
     // ==================== Email 测试 ====================
@@ -102,7 +102,7 @@ public class ValidationTest {
     public void testRangeValid() {
         User user = new User("zifang", "123456", "test@example.com", 25, "13800138000");
         ValidateResult result = ValidationEngine.validate(user);
-        assertFalse("Range校验通过时不应有错误", result.hasErrors());
+        assertFalse( result.hasErrors(), "Range校验通过时不应有错误");
     }
 
     @Test
@@ -112,7 +112,7 @@ public class ValidationTest {
     public void testRangeTooLow() {
         Product product = new Product("Test", -1.0);
         ValidateResult result = ValidationEngine.validate(product);
-        assertTrue("价格为负应有错误", result.hasErrors());
+        assertTrue( result.hasErrors(), "价格为负应有错误");
     }
 
     // ==================== Range 测试 ====================
@@ -124,7 +124,7 @@ public class ValidationTest {
     public void testPatternValid() {
         User user = new User("zifang", "123456", "test@example.com", 25, "13800138000");
         ValidateResult result = ValidationEngine.validate(user);
-        assertFalse("手机号格式正确时不应有错误", result.hasErrors());
+        assertFalse( result.hasErrors(), "手机号格式正确时不应有错误");
     }
 
     @Test
@@ -134,7 +134,7 @@ public class ValidationTest {
     public void testPatternInvalid() {
         User user = new User("zifang", "123456", "test@example.com", 25, "12345");
         ValidateResult result = ValidationEngine.validate(user);
-        assertTrue("手机号格式错误应有错误", result.hasErrors());
+        assertTrue( result.hasErrors(), "手机号格式错误应有错误");
     }
 
     // ==================== Pattern 测试 ====================
@@ -146,7 +146,7 @@ public class ValidationTest {
     public void testMultipleErrors() {
         User user = new User(null, "123", "invalid-email", 200, "12345");
         ValidateResult result = ValidationEngine.validate(user);
-        assertTrue("多个字段错误时应有错误", result.hasErrors());
+        assertTrue( result.hasErrors(), "多个字段错误时应有错误");
         // 5个错误: username(null), password(太短), email(格式错误), age(超出范围), phone(格式错误)
         assertEquals(5, result.getErrors().size());
     }
@@ -158,18 +158,20 @@ public class ValidationTest {
     public void testAllValid() {
         User user = new User("zifang", "123456", "test@example.com", 25, "13800138000");
         ValidateResult result = ValidationEngine.validate(user);
-        assertFalse("所有字段有效时不应有错误", result.hasErrors());
+        assertFalse( result.hasErrors(), "所有字段有效时不应有错误");
     }
 
     // ==================== 多字段综合测试 ====================
 
-    @Test(expected = com.zifang.util.core.pattern.validation.core.ValidationException.class)
+    @Test
     /**
      * testValidateAndThrow方法。
      */
     public void testValidateAndThrow() {
+        com.zifang.util.core.pattern.validation.core.ValidationException ex = assertThrows(com.zifang.util.core.pattern.validation.core.ValidationException.class, () -> {
         User user = new User(null, "123", "invalid-email", 25, "12345");
         ValidationEngine.validateAndThrow(user);
+        });
     }
 
     @Test
@@ -180,7 +182,7 @@ public class ValidationTest {
         User user = new User(null, "123", "invalid-email", 25, "12345");
         ValidateResult result = ValidationEngine.validate(user);
         String str = result.toString();
-        assertTrue("toString应包含valid", str.contains("valid"));
+        assertTrue( str.contains("valid"), "toString应包含valid");
     }
 
     // ==================== 异常测试 ====================

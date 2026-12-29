@@ -1,15 +1,15 @@
 package com.zifang.util.core.pattern.cache;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * WTinyLfuCache 单元测试。
@@ -22,7 +22,7 @@ public class WTinyLfuCacheTest {
 
     private Cache<String, String> cache;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         cache = CacheBuilder.<String, String>newBuilder()
                 .name("wtinylfu-test")
@@ -32,7 +32,7 @@ public class WTinyLfuCacheTest {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         cache.shutdown();
     }
@@ -80,14 +80,18 @@ public class WTinyLfuCacheTest {
 
     // ==================== null key/value ====================
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testPut_nullKeyThrows() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         cache.put((String) null, "v");
+        });
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testPut_nullValueThrows() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         cache.put("k", (String) null);
+        });
     }
 
     // ==================== 容量淘汰 ====================
@@ -104,10 +108,10 @@ public class WTinyLfuCacheTest {
             for (int i = 0; i < 50; i++) c.put("k" + i, "v" + i);
             // W-TinyLFU 在 put 时 size 可能短暂超出（put 后才 evict），但最终应≤ maxSize + window 容差
             int maxAllowed = 20 + Math.max(1, (int) (20 * 0.01)) + 5;
-            assertTrue("size=" + c.size() + " should be <= " + maxAllowed, c.size() <= maxAllowed);
+            assertTrue( c.size() <= maxAllowed, "size=" + c.size() + " should be <= " + maxAllowed);
             // 至少发生了一次淘汰
-            assertTrue("evictions=" + c.stats().evictionCount(),
-                    c.stats().evictionCount() >= 1);
+            assertTrue(
+                    c.stats().evictionCount() >= 1, "evictions=" + c.stats().evictionCount());
         } finally {
             c.shutdown();
         }
@@ -135,7 +139,7 @@ public class WTinyLfuCacheTest {
             for (int i = 0; i < 5; i++) {
                 if (c.contains("hot" + i)) hotSurvived++;
             }
-            assertTrue("at least one hot key should survive scan, got " + hotSurvived, hotSurvived >= 1);
+            assertTrue( hotSurvived >= 1, "at least one hot key should survive scan, got " + hotSurvived);
         } finally {
             c.shutdown();
         }
@@ -217,7 +221,7 @@ public class WTinyLfuCacheTest {
                 .build();
         try {
             for (int i = 0; i < 20; i++) c.put("k" + i, "v");
-            assertTrue("evictions=" + evictions.get(), evictions.get() >= 1);
+            assertTrue( evictions.get() >= 1, "evictions=" + evictions.get());
         } finally {
             c.shutdown();
         }
@@ -249,8 +253,8 @@ public class WTinyLfuCacheTest {
         } catch (IllegalStateException expected) {
             assertEquals("loader boom", expected.getMessage());
         }
-        assertTrue("loadFailure should be recorded",
-                cache.stats().loadFailureCount() >= 1);
+        assertTrue(
+                cache.stats().loadFailureCount() >= 1, "loadFailure should be recorded");
     }
 
     // ==================== getOrLoad（WTinyLfuCache 特有方法） ====================
@@ -270,10 +274,12 @@ public class WTinyLfuCacheTest {
 
     // ==================== put(key, loader) ====================
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testPutWithLoader_nullLoader_throwsNPE() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         // WTinyLfuCache.put(K, Function) 不校验 null loader，直接 NPE
         cache.put("k", (java.util.function.Function<String, String>) null);
+        });
     }
 
     @Test
@@ -345,7 +351,7 @@ public class WTinyLfuCacheTest {
                 .build();
         try {
             for (int i = 0; i < 30; i++) c.put("k" + i, "v");
-            assertTrue("evictions=" + c.stats().evictionCount(), c.stats().evictionCount() >= 1);
+            assertTrue( c.stats().evictionCount() >= 1, "evictions=" + c.stats().evictionCount());
         } finally {
             c.shutdown();
         }
@@ -367,15 +373,19 @@ public class WTinyLfuCacheTest {
         cache.shutdown();
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     public void testShutdown_thenPutThrows() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         cache.shutdown();
         cache.put("k", "v");
+        });
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     public void testShutdown_thenGetThrows() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         cache.shutdown();
         cache.get("k");
+        });
     }
 }

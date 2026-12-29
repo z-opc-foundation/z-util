@@ -8,12 +8,12 @@ import com.zifang.util.cli.model.OptionGroup;
 import com.zifang.util.cli.model.Options;
 import com.zifang.util.cli.parser.CommandLineParser;
 import com.zifang.util.cli.parser.DefaultParser;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CLITest类。

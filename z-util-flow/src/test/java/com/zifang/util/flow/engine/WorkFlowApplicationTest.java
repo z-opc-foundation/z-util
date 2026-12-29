@@ -1,9 +1,9 @@
 package com.zifang.util.flow.engine;
 import java.util.ArrayList;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 
 import com.zifang.util.flow.config.Connector;
@@ -16,7 +16,7 @@ import com.zifang.util.flow.conponents.WorkFlowApplicationContext;
 
 
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * WorkFlowApplication 类测试
@@ -36,7 +36,7 @@ public class WorkFlowApplicationTest {
 
     private WorkFlowApplication workFlowApplication;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -47,7 +47,7 @@ public class WorkFlowApplicationTest {
         WorkFlowApplication.workflowContextId.set(0);
     }
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */
@@ -61,9 +61,9 @@ public class WorkFlowApplicationTest {
      * testStaticFieldsExist方法。
      */
     public void testStaticFieldsExist() {
-        assertNotNull("workFlowContextMap should not be null", WorkFlowApplication.workFlowContextMap);
-        assertNotNull("threadPool should not be null", WorkFlowApplication.threadPool);
-        assertNotNull("workflowContextId should not be null", WorkFlowApplication.workflowContextId);
+        assertNotNull( WorkFlowApplication.workFlowContextMap, "workFlowContextMap should not be null");
+        assertNotNull( WorkFlowApplication.threadPool, "threadPool should not be null");
+        assertNotNull( WorkFlowApplication.workflowContextId, "workflowContextId should not be null");
     }
 
     @Test
@@ -71,7 +71,7 @@ public class WorkFlowApplicationTest {
      * testWorkFlowContextMapInitiallyEmpty方法。
      */
     public void testWorkFlowContextMapInitiallyEmpty() {
-        assertTrue("workFlowContextMap should be empty initially", WorkFlowApplication.workFlowContextMap.isEmpty());
+        assertTrue( WorkFlowApplication.workFlowContextMap.isEmpty(), "workFlowContextMap should be empty initially");
     }
 
     @Test
@@ -79,7 +79,7 @@ public class WorkFlowApplicationTest {
      * testWorkflowContextIdInitiallyZero方法。
      */
     public void testWorkflowContextIdInitiallyZero() {
-        assertEquals("workflowContextId should start at 0", 0, WorkFlowApplication.workflowContextId.get());
+        assertEquals( 0,  WorkFlowApplication.workflowContextId.get(), "workflowContextId should start at 0");
     }
 
     @Test
@@ -97,7 +97,7 @@ public class WorkFlowApplicationTest {
      */
     public void testGetWorkFlowApplicationContextWithNonExistentId() {
         WorkFlowApplicationContext context = workFlowApplication.getWorkFlowApplicationContext(999);
-        assertNull("Should return null for non-existent context ID", context);
+        assertNull( context, "Should return null for non-existent context ID");
     }
 
     @Test
@@ -107,7 +107,7 @@ public class WorkFlowApplicationTest {
     public void testGetWorkFlowApplicationContextWithNullId() {
         // Using 0 which should not exist
         WorkFlowApplicationContext context = workFlowApplication.getWorkFlowApplicationContext(0);
-        assertNull("Should return null for context ID 0", context);
+        assertNull( context, "Should return null for context ID 0");
     }
 
     @Test
@@ -119,7 +119,7 @@ public class WorkFlowApplicationTest {
         testContext.setWorkFlowApplicationContextId(1);
         WorkFlowApplication.workFlowContextMap.put(1, testContext);
 
-        assertEquals("Should be able to retrieve context from map", testContext, WorkFlowApplication.workFlowContextMap.get(1));
+        assertEquals( testContext,  WorkFlowApplication.workFlowContextMap.get(1), "Should be able to retrieve context from map");
     }
 
     @Test
@@ -132,7 +132,7 @@ public class WorkFlowApplicationTest {
         WorkFlowApplication.workFlowContextMap.put(1, testContext);
 
         WorkFlowApplication.workFlowContextMap.remove(1);
-        assertNull("Should be able to remove context from map", WorkFlowApplication.workFlowContextMap.get(1));
+        assertNull( WorkFlowApplication.workFlowContextMap.get(1), "Should be able to remove context from map");
     }
 
     @Test
@@ -142,7 +142,7 @@ public class WorkFlowApplicationTest {
     public void testWorkflowContextIdIncrement() {
         int initialValue = WorkFlowApplication.workflowContextId.get();
         WorkFlowApplication.workflowContextId.incrementAndGet();
-        assertEquals("workflowContextId should be incremented", initialValue + 1, WorkFlowApplication.workflowContextId.get());
+        assertEquals( initialValue + 1,  WorkFlowApplication.workflowContextId.get(), "workflowContextId should be incremented");
     }
 
     @Test
@@ -159,7 +159,7 @@ public class WorkFlowApplicationTest {
         WorkFlowApplication.workFlowContextMap.put(2, context2);
 
         assertEquals(2, WorkFlowApplication.workFlowContextMap.size());
-        assertNotSame("Contexts should be different objects", context1, context2);
+        assertNotSame(context1, context2, "Contexts should be different objects");
     }
 
     @Test
@@ -177,10 +177,10 @@ public class WorkFlowApplicationTest {
         try {
             Boolean result = workFlowApplication.addSimpleWorkflowNode(999, newNode);
             // 如果没有抛异常，返回值应该是 false
-            assertFalse("Should return false for non-existent context", result);
+            assertFalse( result, "Should return false for non-existent context");
         } catch (NullPointerException e) {
             // 当前实现会导致 NPE，这是已知的限制
-            assertTrue("NPE expected for non-existent context", true);
+            assertTrue( true, "NPE expected for non-existent context");
         }
     }
 
@@ -192,10 +192,10 @@ public class WorkFlowApplicationTest {
         try {
             Boolean result = workFlowApplication.removeWorkflownNode(999, "someNodeId");
             // 如果没有抛异常，返回值可能是 false
-            assertNotNull("Result should not be null", result);
+            assertNotNull( result, "Result should not be null");
         } catch (NullPointerException e) {
             // 当前实现会导致 NPE，这是已知的限制
-            assertTrue("NPE expected for non-existent context", true);
+            assertTrue( true, "NPE expected for non-existent context");
         }
     }
 
@@ -212,10 +212,10 @@ public class WorkFlowApplicationTest {
         try {
             Boolean result = workFlowApplication.modifyWorkflowNodeConfiguration(999, modifiedNode);
             // 如果没有抛异常，返回值可能是 false 或 null
-            assertNotNull("Result should not be null", result);
+            assertNotNull( result, "Result should not be null");
         } catch (NullPointerException e) {
             // 当前实现会导致 NPE，这是已知的限制
-            assertTrue("NPE expected for non-existent context", true);
+            assertTrue( true, "NPE expected for non-existent context");
         }
     }
 
@@ -226,7 +226,7 @@ public class WorkFlowApplicationTest {
     public void testResetWorkflowNodeMethodExists() {
         // 测试 resetWorkflowNode 方法存在（虽然返回 null）
         Boolean result = workFlowApplication.resetWorkflowNode();
-        assertNull("resetWorkflowNode returns null (not implemented)", result);
+        assertNull( result, "resetWorkflowNode returns null (not implemented)");
     }
 
     @Test
@@ -236,7 +236,7 @@ public class WorkFlowApplicationTest {
     public void testStartReferToMethodExists() {
         // 测试 startReferTo 方法存在（虽然返回 null）
         Boolean result = workFlowApplication.startReferTo();
-        assertNull("startReferTo returns null (not implemented)", result);
+        assertNull( result, "startReferTo returns null (not implemented)");
     }
 
     @Test
@@ -246,7 +246,7 @@ public class WorkFlowApplicationTest {
     public void testForcePauseMethodExists() {
         // 测试 forcePause 方法存在（虽然返回 null）
         Boolean result = workFlowApplication.forcePause();
-        assertNull("forcePause returns null (not implemented)", result);
+        assertNull( result, "forcePause returns null (not implemented)");
     }
 
     @Test
@@ -256,7 +256,7 @@ public class WorkFlowApplicationTest {
     public void testResumeMethodExists() {
         // 测试 resume 方法存在（虽然返回 null）
         Boolean result = workFlowApplication.resume();
-        assertNull("resume returns null (not implemented)", result);
+        assertNull( result, "resume returns null (not implemented)");
     }
 
     @Test
@@ -266,6 +266,6 @@ public class WorkFlowApplicationTest {
     public void testStatusMethodExists() {
         // 测试 status 方法存在（虽然返回 null）
         Boolean result = workFlowApplication.status();
-        assertNull("status returns null (not implemented)", result);
+        assertNull( result, "status returns null (not implemented)");
     }
 }

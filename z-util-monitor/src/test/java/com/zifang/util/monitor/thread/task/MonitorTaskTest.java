@@ -3,12 +3,12 @@ package com.zifang.util.monitor.thread.task;
 import com.zifang.util.monitor.thread.Monitorable;
 import com.zifang.util.monitor.thread.Status;
 import com.zifang.util.monitor.thread.StatusLevel;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * MonitorTaskTest类。

@@ -1,9 +1,8 @@
 package com.zifang.util.core.lang.primitive;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 /**
  * LongUtilTest类。
@@ -30,12 +29,14 @@ public class LongUtilTest {
         assertEquals(Long.valueOf(Long.MIN_VALUE), LongUtil.parseLong(String.valueOf(Long.MIN_VALUE)));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * parseLong_withInvalidString方法。
      */
     public void parseLong_withInvalidString() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         LongUtil.parseLong("not a number");
+        });
     }
 
     @Test

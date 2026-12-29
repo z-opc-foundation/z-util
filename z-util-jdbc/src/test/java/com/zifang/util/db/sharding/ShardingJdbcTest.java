@@ -23,8 +23,8 @@ import com.zifang.util.db.sharding.rule.ShardingRule;
 import com.zifang.util.db.sharding.sql.SqlStatement;
 import com.zifang.util.db.sharding.sql.SqlStatementParser;
 import org.h2.jdbcx.JdbcDataSource;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -72,15 +72,15 @@ public class ShardingJdbcTest {
     @Test
     public void actualDataNodesExpandsNestedRanges() {
         List<ActualDataNode> nodes = ActualDataNode.parse("t_order", "ds_${0..1}.t_order_${0..2}");
-        Assert.assertEquals(6, nodes.size());
-        Assert.assertEquals("ds_0", nodes.get(0).getDataSourceName());
-        Assert.assertEquals("t_order_0", nodes.get(0).getActualTable());
-        Assert.assertEquals("ds_1", nodes.get(5).getDataSourceName());
-        Assert.assertEquals("t_order_2", nodes.get(5).getActualTable());
+        Assertions.assertEquals(6, nodes.size());
+        Assertions.assertEquals("ds_0", nodes.get(0).getDataSourceName());
+        Assertions.assertEquals("t_order_0", nodes.get(0).getActualTable());
+        Assertions.assertEquals("ds_1", nodes.get(5).getDataSourceName());
+        Assertions.assertEquals("t_order_2", nodes.get(5).getActualTable());
         // 零填充
         List<ActualDataNode> padded = ActualDataNode.parse("t", "ds_${00..01}.t");
-        Assert.assertEquals("ds_00", padded.get(0).getDataSourceName());
-        Assert.assertEquals("ds_01", padded.get(1).getDataSourceName());
+        Assertions.assertEquals("ds_00", padded.get(0).getDataSourceName());
+        Assertions.assertEquals("ds_01", padded.get(1).getDataSourceName());
     }
 
     @Test
@@ -92,24 +92,24 @@ public class ShardingJdbcTest {
         SqlStatement stmt = SqlStatementParser.parse(
                 "SELECT id, SUM(amount) AS total FROM t_order WHERE (user_id = ? OR user_id = ?) AND order_id IN (?, 3) "
                         + "GROUP BY id ORDER BY id DESC LIMIT 5 OFFSET 2", binder);
-        Assert.assertTrue(stmt.isSelect());
-        Assert.assertEquals("t_order", stmt.getPrimaryTable());
-        Assert.assertTrue(stmt.hasAggregation());
-        Assert.assertTrue(stmt.hasGroupBy());
-        Assert.assertTrue(stmt.hasOrderBy());
-        Assert.assertTrue(stmt.isHasLimit());
-        Assert.assertEquals(Integer.valueOf(5), stmt.getLimit());
-        Assert.assertEquals(Integer.valueOf(2), stmt.getOffset());
+        Assertions.assertTrue(stmt.isSelect());
+        Assertions.assertEquals("t_order", stmt.getPrimaryTable());
+        Assertions.assertTrue(stmt.hasAggregation());
+        Assertions.assertTrue(stmt.hasGroupBy());
+        Assertions.assertTrue(stmt.hasOrderBy());
+        Assertions.assertTrue(stmt.isHasLimit());
+        Assertions.assertEquals(Integer.valueOf(5), stmt.getLimit());
+        Assertions.assertEquals(Integer.valueOf(2), stmt.getOffset());
         SqlStatement.Condition where = stmt.getWhere();
-        Assert.assertEquals(SqlStatement.ConditionKind.LOGICAL, where.getKind());
-        Assert.assertEquals("AND", where.getLogical());
+        Assertions.assertEquals(SqlStatement.ConditionKind.LOGICAL, where.getKind());
+        Assertions.assertEquals("AND", where.getLogical());
         SqlStatement.Condition orCond = where.getChildren().get(0);
-        Assert.assertEquals("OR", orCond.getLogical());
-        Assert.assertEquals(7L, orCond.getChildren().get(0).getValues().get(0));
-        Assert.assertEquals(8L, orCond.getChildren().get(1).getValues().get(0));
+        Assertions.assertEquals("OR", orCond.getLogical());
+        Assertions.assertEquals(7L, orCond.getChildren().get(0).getValues().get(0));
+        Assertions.assertEquals(8L, orCond.getChildren().get(1).getValues().get(0));
         SqlStatement.Condition inCond = where.getChildren().get(1);
-        Assert.assertEquals(SqlStatement.ConditionKind.IN, inCond.getKind());
-        Assert.assertEquals(Arrays.<Object>asList(9L, 3L), inCond.getValues());
+        Assertions.assertEquals(SqlStatement.ConditionKind.IN, inCond.getKind());
+        Assertions.assertEquals(Arrays.<Object>asList(9L, 3L), inCond.getValues());
     }
 
     @Test
@@ -118,19 +118,19 @@ public class ShardingJdbcTest {
         binder.set("uid", 12L);
         SqlStatement select = SqlStatementParser.parse(
                 "SELECT * FROM t_order WHERE user_id = :uid", binder);
-        Assert.assertEquals(12L, select.getWhere().getValues().get(0));
+        Assertions.assertEquals(12L, select.getWhere().getValues().get(0));
 
         SqlStatement insert = SqlStatementParser.parse(
                 "INSERT INTO t_order (user_id, order_id, amount) VALUES (?, 2, -3.5), (4, 5, NULL)", new ShardingBinder());
-        Assert.assertTrue(insert.isInsert());
-        Assert.assertTrue(insert.isBatchInsert());
-        Assert.assertEquals(Arrays.asList("user_id", "order_id", "amount"), insert.getInsertColumns());
-        Assert.assertEquals(2, insert.getInsertValues().size());
-        Assert.assertEquals(2, insert.getInsertValueSpans().size());
-        Assert.assertEquals(SqlStatement.UNRESOLVED, insert.getInsertValues().get(0).get(0));
-        Assert.assertEquals(2L, insert.getInsertValues().get(0).get(1));
-        Assert.assertEquals(new BigDecimal("-3.5"), insert.getInsertValues().get(0).get(2));
-        Assert.assertNull(insert.getInsertValues().get(1).get(2));
+        Assertions.assertTrue(insert.isInsert());
+        Assertions.assertTrue(insert.isBatchInsert());
+        Assertions.assertEquals(Arrays.asList("user_id", "order_id", "amount"), insert.getInsertColumns());
+        Assertions.assertEquals(2, insert.getInsertValues().size());
+        Assertions.assertEquals(2, insert.getInsertValueSpans().size());
+        Assertions.assertEquals(SqlStatement.UNRESOLVED, insert.getInsertValues().get(0).get(0));
+        Assertions.assertEquals(2L, insert.getInsertValues().get(0).get(1));
+        Assertions.assertEquals(new BigDecimal("-3.5"), insert.getInsertValues().get(0).get(2));
+        Assertions.assertNull(insert.getInsertValues().get(1).get(2));
     }
 
     // ------------------------------------------------------------------ 算法
@@ -139,17 +139,17 @@ public class ShardingJdbcTest {
     public void algorithmsRouteValuesRangesAndHints() {
         List<String> tables = Arrays.asList("t_order_0", "t_order_1", "t_order_2", "t_order_3");
         ModShardingAlgorithm mod = new ModShardingAlgorithm();
-        Assert.assertEquals(Collections.singletonList("t_order_1"),
+        Assertions.assertEquals(Collections.singletonList("t_order_1"),
                 mod.doSharding(tables, ShardingValue.ofValue("order_id", 5L)));
         // 区间保守全路由
-        Assert.assertEquals(4, mod.doSharding(tables, ShardingValue.ofRange("order_id", 1L, true, 3L, true)).size());
+        Assertions.assertEquals(4, mod.doSharding(tables, ShardingValue.ofRange("order_id", 1L, true, 3L, true)).size());
 
         HashModShardingAlgorithm hashMod = new HashModShardingAlgorithm();
         String hashTarget = hashMod.doSharding(tables, ShardingValue.ofValue("order_id", "abc")).iterator().next();
-        Assert.assertEquals("t_order_" + Math.floorMod("abc".hashCode(), 4), hashTarget);
+        Assertions.assertEquals("t_order_" + Math.floorMod("abc".hashCode(), 4), hashTarget);
 
         InlineShardingAlgorithm inline = new InlineShardingAlgorithm("t_order_${order_id % 4}");
-        Assert.assertEquals(Collections.singletonList("t_order_2"),
+        Assertions.assertEquals(Collections.singletonList("t_order_2"),
                 inline.doSharding(tables, ShardingValue.ofValue("order_id", 6L)));
 
         RangeShardingAlgorithm range = new RangeShardingAlgorithm();
@@ -161,22 +161,22 @@ public class ShardingJdbcTest {
         range.init(props);
         Collection<String> rangeHit = range.doSharding(Arrays.asList("t_order_0", "t_order_1"),
                 ShardingValue.ofValue("order_id", 150L));
-        Assert.assertEquals(Collections.singletonList("t_order_1"), new java.util.ArrayList<String>(rangeHit));
+        Assertions.assertEquals(Collections.singletonList("t_order_1"), new java.util.ArrayList<String>(rangeHit));
         // BETWEEN 区间与目标范围求交
         Collection<String> overlap = range.doSharding(Arrays.asList("t_order_0", "t_order_1"),
                 ShardingValue.ofRange("order_id", 90L, true, 110L, true));
-        Assert.assertEquals(2, overlap.size());
+        Assertions.assertEquals(2, overlap.size());
 
         ComplexShardingAlgorithm complex = new ComplexShardingAlgorithm();
         Map<String, List<Object>> cols = new LinkedHashMap<String, List<Object>>();
         cols.put("user_id", Collections.<Object>singletonList(4L));
         cols.put("order_id", Collections.<Object>singletonList(8L));
         Collection<String> complexHit = complex.doSharding(tables, ShardingValue.ofColumns(cols));
-        Assert.assertEquals(Collections.singletonList("t_order_0"), new java.util.ArrayList<String>(complexHit));
+        Assertions.assertEquals(Collections.singletonList("t_order_0"), new java.util.ArrayList<String>(complexHit));
 
         HintInlineShardingAlgorithm hint = new HintInlineShardingAlgorithm();
         Collection<String> hintHit = hint.doSharding(tables, Collections.<Object>singletonList("3"));
-        Assert.assertEquals(Collections.singletonList("t_order_3"), new java.util.ArrayList<String>(hintHit));
+        Assertions.assertEquals(Collections.singletonList("t_order_3"), new java.util.ArrayList<String>(hintHit));
     }
 
     // ------------------------------------------------------------------ 路由
@@ -189,38 +189,38 @@ public class ShardingJdbcTest {
                         .databaseStrategy(ShardingStrategyConfiguration.standard("user_id", new ModShardingAlgorithm())))
                 .broadcastTables("t_dict");
         ShardingRule rule = ShardingRule.build(cfg);
-        Assert.assertTrue(rule.isBroadcastTable("t_dict"));
-        Assert.assertFalse(rule.hasTableRule("t_dict"));
+        Assertions.assertTrue(rule.isBroadcastTable("t_dict"));
+        Assertions.assertFalse(rule.hasTableRule("t_dict"));
         ShardingRouter router = new ShardingRouter(rule);
 
         // 库 = user_id % 2，表 = order_id % 2
         SqlStatement select = SqlStatementParser.parse("SELECT * FROM t_order WHERE user_id = 7 AND order_id = 3");
         List<ShardingRouter.RouteUnit> units = router.route(select, null, null);
-        Assert.assertEquals(1, units.size());
-        Assert.assertEquals("ds_1", units.get(0).getDataSourceName());
-        Assert.assertEquals("t_order_1", units.get(0).getActualTable());
-        Assert.assertTrue(units.get(0).getSql().contains("t_order_1"));
+        Assertions.assertEquals(1, units.size());
+        Assertions.assertEquals("ds_1", units.get(0).getDataSourceName());
+        Assertions.assertEquals("t_order_1", units.get(0).getActualTable());
+        Assertions.assertTrue(units.get(0).getSql().contains("t_order_1"));
 
         // 无分片条件：全库全表
         SqlStatement all = SqlStatementParser.parse("SELECT * FROM t_order");
-        Assert.assertEquals(4, router.route(all, null, null).size());
+        Assertions.assertEquals(4, router.route(all, null, null).size());
 
         // IN 跨分片
         SqlStatement inStmt = SqlStatementParser.parse("SELECT * FROM t_order WHERE user_id = 2 AND order_id IN (0, 1)");
-        Assert.assertEquals(2, router.route(inStmt, null, null).size());
+        Assertions.assertEquals(2, router.route(inStmt, null, null).size());
 
         // 广播表写入走全部数据源
         SqlStatement dictInsert = SqlStatementParser.parse("INSERT INTO t_dict (k, v) VALUES ('a', 1)");
         List<ShardingRouter.RouteUnit> dictUnits = router.route(dictInsert, null, null);
-        Assert.assertEquals(2, dictUnits.size());
+        Assertions.assertEquals(2, dictUnits.size());
 
         // INSERT 按分片列值路由
         SqlStatement insert = SqlStatementParser.parse(
                 "INSERT INTO t_order (user_id, order_id, amount) VALUES (3, 1, 10)");
         List<ShardingRouter.RouteUnit> insertUnits = router.route(insert, null, null);
-        Assert.assertEquals(1, insertUnits.size());
-        Assert.assertEquals("ds_1", insertUnits.get(0).getDataSourceName());
-        Assert.assertEquals("t_order_1", insertUnits.get(0).getActualTable());
+        Assertions.assertEquals(1, insertUnits.size());
+        Assertions.assertEquals("ds_1", insertUnits.get(0).getDataSourceName());
+        Assertions.assertEquals("t_order_1", insertUnits.get(0).getActualTable());
     }
 
     @Test
@@ -233,15 +233,15 @@ public class ShardingJdbcTest {
         ShardingRouter router = new ShardingRouter(ShardingRule.build(cfg));
         SqlStatement stmt = SqlStatementParser.parse("SELECT * FROM t_order WHERE order_id = 1");
         // 无 hint：全表
-        Assert.assertEquals(4, router.route(stmt, null, null).size());
+        Assertions.assertEquals(4, router.route(stmt, null, null).size());
         try (HintManager hint = HintManager.getInstance()) {
             hint.addTableShardingValue("t_order", 2);
             List<ShardingRouter.RouteUnit> units = router.route(stmt, null, null);
-            Assert.assertEquals(1, units.size());
-            Assert.assertEquals("t_order_2", units.get(0).getActualTable());
+            Assertions.assertEquals(1, units.size());
+            Assertions.assertEquals("t_order_2", units.get(0).getActualTable());
         }
         // 关闭后清理
-        Assert.assertEquals(4, router.route(stmt, null, null).size());
+        Assertions.assertEquals(4, router.route(stmt, null, null).size());
     }
 
     @Test
@@ -262,8 +262,8 @@ public class ShardingJdbcTest {
         SqlStatement stmt = SqlStatementParser.parse(
                 "SELECT * FROM t_order WHERE order_id BETWEEN 120 AND 130");
         List<ShardingRouter.RouteUnit> units = router.route(stmt, null, null);
-        Assert.assertEquals(1, units.size());
-        Assert.assertEquals("t_order_1", units.get(0).getActualTable());
+        Assertions.assertEquals(1, units.size());
+        Assertions.assertEquals("t_order_1", units.get(0).getActualTable());
     }
 
     // ------------------------------------------------------------------ JDBC 单库多表
@@ -291,12 +291,12 @@ public class ShardingJdbcTest {
         insert(sharding, insertSql, 2L, 6L, "40.00");
 
         // 分片落点：order_id % 4（1,5 -> t_order_1；2,6 -> t_order_2）
-        Assert.assertEquals(2L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_1"));
-        Assert.assertEquals(2L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_2"));
-        Assert.assertEquals(0L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_0"));
-        Assert.assertEquals(0L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_3"));
+        Assertions.assertEquals(2L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_1"));
+        Assertions.assertEquals(2L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_2"));
+        Assertions.assertEquals(0L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_0"));
+        Assertions.assertEquals(0L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_3"));
         // 主键已由 Snowflake 注入
-        Assert.assertEquals(0L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_0 WHERE id IS NULL"));
+        Assertions.assertEquals(0L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_0 WHERE id IS NULL"));
 
         // 命中单个分片
         try (Connection c = sharding.getConnection();
@@ -304,10 +304,10 @@ public class ShardingJdbcTest {
                      "SELECT order_id, amount FROM t_order WHERE order_id = ?")) {
             ps.setLong(1, 5L);
             try (ResultSet rs = ps.executeQuery()) {
-                Assert.assertTrue(rs.next());
-                Assert.assertEquals(5L, rs.getLong("order_id"));
-                Assert.assertEquals(new BigDecimal("20.00"), rs.getBigDecimal("amount"));
-                Assert.assertFalse(rs.next());
+                Assertions.assertTrue(rs.next());
+                Assertions.assertEquals(5L, rs.getLong("order_id"));
+                Assertions.assertEquals(new BigDecimal("20.00"), rs.getBigDecimal("amount"));
+                Assertions.assertFalse(rs.next());
             }
         }
 
@@ -315,49 +315,49 @@ public class ShardingJdbcTest {
         QueryResult ordered = sharding.query(
                 "SELECT order_id, amount FROM t_order ORDER BY amount DESC LIMIT 2",
                 Collections.<Integer, Object>emptyMap());
-        Assert.assertEquals(2, ordered.rowCount());
-        Assert.assertEquals(new BigDecimal("40.00"), ordered.getRows().get(0).get(1));
-        Assert.assertEquals(new BigDecimal("30.00"), ordered.getRows().get(1).get(1));
+        Assertions.assertEquals(2, ordered.rowCount());
+        Assertions.assertEquals(new BigDecimal("40.00"), ordered.getRows().get(0).get(1));
+        Assertions.assertEquals(new BigDecimal("30.00"), ordered.getRows().get(1).get(1));
 
         // 聚合跨分片归并
         QueryResult agg = sharding.query(
                 "SELECT COUNT(*) AS cnt, SUM(amount) AS total, AVG(amount) AS avg_amount, "
                         + "MIN(amount) AS min_amount, MAX(amount) AS max_amount FROM t_order",
                 Collections.<Integer, Object>emptyMap());
-        Assert.assertEquals(1, agg.rowCount());
-        Assert.assertEquals(4L, agg.getRows().get(0).get(0));
-        Assert.assertEquals(0, new BigDecimal("100.00").compareTo(new BigDecimal(agg.getRows().get(0).get(1).toString())));
-        Assert.assertEquals(0, new BigDecimal("25").compareTo(new BigDecimal(agg.getRows().get(0).get(2).toString())));
-        Assert.assertEquals(0, new BigDecimal("10.00").compareTo(new BigDecimal(agg.getRows().get(0).get(3).toString())));
-        Assert.assertEquals(0, new BigDecimal("40.00").compareTo(new BigDecimal(agg.getRows().get(0).get(4).toString())));
+        Assertions.assertEquals(1, agg.rowCount());
+        Assertions.assertEquals(4L, agg.getRows().get(0).get(0));
+        Assertions.assertEquals(0, new BigDecimal("100.00").compareTo(new BigDecimal(agg.getRows().get(0).get(1).toString())));
+        Assertions.assertEquals(0, new BigDecimal("25").compareTo(new BigDecimal(agg.getRows().get(0).get(2).toString())));
+        Assertions.assertEquals(0, new BigDecimal("10.00").compareTo(new BigDecimal(agg.getRows().get(0).get(3).toString())));
+        Assertions.assertEquals(0, new BigDecimal("40.00").compareTo(new BigDecimal(agg.getRows().get(0).get(4).toString())));
 
         // GROUP BY 跨分片归并
         QueryResult grouped = sharding.query(
                 "SELECT user_id, COUNT(*) AS cnt, SUM(amount) AS total FROM t_order GROUP BY user_id ORDER BY user_id",
                 Collections.<Integer, Object>emptyMap());
-        Assert.assertEquals(2, grouped.rowCount());
-        Assert.assertEquals(1L, grouped.getRows().get(0).get(0));
-        Assert.assertEquals(2L, grouped.getRows().get(0).get(1));
-        Assert.assertEquals(0, new BigDecimal("30.00").compareTo(new BigDecimal(grouped.getRows().get(0).get(2).toString())));
-        Assert.assertEquals(2L, grouped.getRows().get(1).get(0));
-        Assert.assertEquals(2L, grouped.getRows().get(1).get(1));
-        Assert.assertEquals(0, new BigDecimal("70.00").compareTo(new BigDecimal(grouped.getRows().get(1).get(2).toString())));
+        Assertions.assertEquals(2, grouped.rowCount());
+        Assertions.assertEquals(1L, grouped.getRows().get(0).get(0));
+        Assertions.assertEquals(2L, grouped.getRows().get(0).get(1));
+        Assertions.assertEquals(0, new BigDecimal("30.00").compareTo(new BigDecimal(grouped.getRows().get(0).get(2).toString())));
+        Assertions.assertEquals(2L, grouped.getRows().get(1).get(0));
+        Assertions.assertEquals(2L, grouped.getRows().get(1).get(1));
+        Assertions.assertEquals(0, new BigDecimal("70.00").compareTo(new BigDecimal(grouped.getRows().get(1).get(2).toString())));
 
         // UPDATE / DELETE 按分片键路由
         try (Connection c = sharding.getConnection();
              PreparedStatement ps = c.prepareStatement("UPDATE t_order SET amount = ? WHERE order_id = ?")) {
             ps.setBigDecimal(1, new BigDecimal("55.50"));
             ps.setLong(2, 6L);
-            Assert.assertEquals(1, ps.executeUpdate());
+            Assertions.assertEquals(1, ps.executeUpdate());
         }
         try (Connection c = sharding.getConnection();
              PreparedStatement ps = c.prepareStatement("DELETE FROM t_order WHERE order_id = ?")) {
             ps.setLong(1, 1L);
-            Assert.assertEquals(1, ps.executeUpdate());
+            Assertions.assertEquals(1, ps.executeUpdate());
         }
-        Assert.assertEquals(0L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_1 WHERE order_id = 1"));
-        Assert.assertEquals(1L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_1"));
-        Assert.assertEquals(0, new BigDecimal("55.50")
+        Assertions.assertEquals(0L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_1 WHERE order_id = 1"));
+        Assertions.assertEquals(1L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_1"));
+        Assertions.assertEquals(0, new BigDecimal("55.50")
                 .compareTo(querySingleDecimal(ds0, "SELECT amount FROM t_order_2 WHERE order_id = 6")));
     }
 
@@ -392,10 +392,10 @@ public class ShardingJdbcTest {
             ps.setString(1, "level");
             ps.setString(2, "gold");
             // 两个物理库各受影响 1 行
-            Assert.assertEquals(2, ps.executeUpdate());
+            Assertions.assertEquals(2, ps.executeUpdate());
         }
-        Assert.assertEquals(1L, countDirect(ds0, "SELECT COUNT(*) FROM t_dict"));
-        Assert.assertEquals(1L, countDirect(ds1, "SELECT COUNT(*) FROM t_dict"));
+        Assertions.assertEquals(1L, countDirect(ds0, "SELECT COUNT(*) FROM t_dict"));
+        Assertions.assertEquals(1L, countDirect(ds1, "SELECT COUNT(*) FROM t_dict"));
 
         // 分库分表写入：user_id=7→ds_1，order_id=3→t_order_1
         try (Connection c = sharding.getConnection();
@@ -404,28 +404,28 @@ public class ShardingJdbcTest {
             ps.setLong(1, 7L);
             ps.setLong(2, 3L);
             ps.setInt(3, 100);
-            Assert.assertEquals(1, ps.executeUpdate());
+            Assertions.assertEquals(1, ps.executeUpdate());
             ps.setLong(1, 2L);
             ps.setLong(2, 2L);
             ps.setInt(3, 200);
-            Assert.assertEquals(1, ps.executeUpdate());
+            Assertions.assertEquals(1, ps.executeUpdate());
         }
-        Assert.assertEquals(1L, countDirect(ds1, "SELECT COUNT(*) FROM t_order_1"));
-        Assert.assertEquals(1L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_0"));
+        Assertions.assertEquals(1L, countDirect(ds1, "SELECT COUNT(*) FROM t_order_1"));
+        Assertions.assertEquals(1L, countDirect(ds0, "SELECT COUNT(*) FROM t_order_0"));
 
         // 单分片精确查询
         QueryResult one = sharding.query(
                 "SELECT user_id, order_id, amount FROM t_order WHERE user_id = ? AND order_id = ?",
                 map(0, 7L, 1, 3L));
-        Assert.assertEquals(1, one.rowCount());
-        Assert.assertEquals(100, ((Number) one.getRows().get(0).get(2)).intValue());
+        Assertions.assertEquals(1, one.rowCount());
+        Assertions.assertEquals(100, ((Number) one.getRows().get(0).get(2)).intValue());
 
         // 跨库聚合
         QueryResult sum = sharding.query(
                 "SELECT COUNT(*) AS cnt, SUM(amount) AS total FROM t_order",
                 Collections.<Integer, Object>emptyMap());
-        Assert.assertEquals(2L, sum.getRows().get(0).get(0));
-        Assert.assertEquals(300L, ((Number) sum.getRows().get(0).get(1)).longValue());
+        Assertions.assertEquals(2L, sum.getRows().get(0).get(0));
+        Assertions.assertEquals(300L, ((Number) sum.getRows().get(0).get(1)).longValue());
     }
 
     // ------------------------------------------------------------------ 执行器直调
@@ -448,16 +448,16 @@ public class ShardingJdbcTest {
         insertBinder.set(0, 1L);
         insertBinder.set(1, 11L);
         insertBinder.set(2, "a");
-        Assert.assertEquals(1, executor.executeUpdate(
+        Assertions.assertEquals(1, executor.executeUpdate(
                 "INSERT INTO t_item (id, item_id, name) VALUES (?, ?, ?)", insertBinder));
 
         ShardingBinder selectBinder = new ShardingBinder();
         selectBinder.set(0, 11L);
         QueryResult result = executor.executeQuery(
                 "SELECT name FROM t_item WHERE item_id = ?", selectBinder);
-        Assert.assertEquals(1, result.rowCount());
-        Assert.assertEquals("a", result.getRows().get(0).get(0));
-        Assert.assertEquals(1L, countDirect(ds0, "SELECT COUNT(*) FROM t_item_1"));
+        Assertions.assertEquals(1, result.rowCount());
+        Assertions.assertEquals("a", result.getRows().get(0).get(0));
+        Assertions.assertEquals(1L, countDirect(ds0, "SELECT COUNT(*) FROM t_item_1"));
     }
 
     // ------------------------------------------------------------------ 辅助
@@ -483,7 +483,7 @@ public class ShardingJdbcTest {
     private static long countDirect(DataSource ds, String sql) throws Exception {
         try (Connection c = ds.getConnection(); Statement st = c.createStatement();
              ResultSet rs = st.executeQuery(sql)) {
-            Assert.assertTrue(rs.next());
+            Assertions.assertTrue(rs.next());
             return rs.getLong(1);
         }
     }
@@ -491,7 +491,7 @@ public class ShardingJdbcTest {
     private static BigDecimal querySingleDecimal(DataSource ds, String sql) throws Exception {
         try (Connection c = ds.getConnection(); Statement st = c.createStatement();
              ResultSet rs = st.executeQuery(sql)) {
-            Assert.assertTrue(rs.next());
+            Assertions.assertTrue(rs.next());
             return rs.getBigDecimal(1);
         }
     }

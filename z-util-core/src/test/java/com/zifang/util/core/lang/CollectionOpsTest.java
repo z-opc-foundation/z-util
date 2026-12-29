@@ -1,12 +1,12 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class CollectionOpsTest {
 
@@ -33,9 +33,11 @@ public class CollectionOpsTest {
         assertTrue(parts.isEmpty());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testPartitionInvalidSize() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CollectionOps.partition(Arrays.asList(1, 2), 0);
+        });
     }
 
     @Test

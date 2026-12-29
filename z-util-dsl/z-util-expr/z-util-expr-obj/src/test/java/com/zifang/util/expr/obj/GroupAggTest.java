@@ -1,6 +1,6 @@
 package com.zifang.util.expr.obj;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * R2-P2-9：把渲染层 buildAxis / buildCombo / buildPie 三套手写累加器
@@ -123,8 +123,8 @@ public class GroupAggTest {
                 }});
         // 无 by ⇒ 整表一组；空表也要写出聚合（COUNT=0，SUM=0 与 SQL 引擎同口径）
         assertEquals(0L, ((Number) one.get("count")).longValue());
-        assertTrue("SUM on empty set is 0 in Aggregates / SQL engine",
-                ((Number) one.get("total")).longValue() == 0L);
+        assertTrue(
+                ((Number) one.get("total")).longValue() == 0L, "SUM on empty set is 0 in Aggregates / SQL engine");
     }
 
     private static Map<String, Object> row(Object... kv) {

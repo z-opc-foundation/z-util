@@ -1,9 +1,8 @@
 package com.zifang.util.core.lang.primitive;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 /**
  * ShortUtilTest类。
@@ -30,12 +29,14 @@ public class ShortUtilTest {
         assertEquals(Short.valueOf("-32768"), ShortUtil.parseShort("-32768"));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * parseShort_withInvalidString方法。
      */
     public void parseShort_withInvalidString() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         ShortUtil.parseShort("not a number");
+        });
     }
 
     @Test
@@ -63,11 +64,13 @@ public class ShortUtilTest {
         assertEquals(Short.valueOf("42"), ShortUtil.parseShortOrDefault("42", Short.valueOf("99")));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * parseShortOrDefault_withInvalidValue方法。
      */
     public void parseShortOrDefault_withInvalidValue() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         ShortUtil.parseShortOrDefault("notanumber", Short.valueOf("0"));
+        });
     }
 }

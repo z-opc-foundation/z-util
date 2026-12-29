@@ -5,11 +5,11 @@ import com.zifang.util.cli.model.CommandLine;
 import com.zifang.util.cli.model.Option;
 import com.zifang.util.cli.model.OptionGroup;
 import com.zifang.util.cli.model.Options;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Properties;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Unit tests for DefaultParser.
@@ -253,16 +253,18 @@ public class DefaultParserTest {
         assertEquals("cmdline.txt", cmd.getOptionValue("f"));
     }
 
-    @Test(expected = UnrecognizedOptionException.class)
+    @Test
     /**
      * testParseWithUnknownPropertyOption方法。
      */
     public void testParseWithUnknownPropertyOption() throws ParseException {
+        UnrecognizedOptionException ex = assertThrows(UnrecognizedOptionException.class, () -> {
         Options options = new Options();
         Properties props = new Properties();
         props.setProperty("unknown", "value");
 
         parser.parse(options, new String[]{}, props);
+        });
     }
 
     @Test
@@ -314,15 +316,17 @@ public class DefaultParserTest {
 
     // ==================== Required option tests ====================
 
-    @Test(expected = MissingOptionException.class)
+    @Test
     /**
      * testParseMissingRequiredOption方法。
      */
     public void testParseMissingRequiredOption() throws ParseException {
+        MissingOptionException ex = assertThrows(MissingOptionException.class, () -> {
         Options options = new Options();
         options.addOption(Option.builder().opt("r").description("Required").required(true).build());
 
         parser.parse(options, new String[]{});
+        });
     }
 
     @Test
@@ -351,16 +355,18 @@ public class DefaultParserTest {
         assertTrue(cmd.hasOption("s"));
     }
 
-    @Test(expected = MissingOptionException.class)
+    @Test
     /**
      * testParseMultipleRequiredOptionsOneMissing方法。
      */
     public void testParseMultipleRequiredOptionsOneMissing() throws ParseException {
+        MissingOptionException ex = assertThrows(MissingOptionException.class, () -> {
         Options options = new Options();
         options.addOption(Option.builder().opt("r").description("Required").required(true).build());
         options.addOption(Option.builder().opt("s").description("Also required").required(true).build());
 
         parser.parse(options, new String[]{"-r"});
+        });
     }
 
     // ==================== Option group tests ====================
@@ -382,11 +388,12 @@ public class DefaultParserTest {
         assertFalse(cmd.hasOption("b"));
     }
 
-    @Test(expected = AlreadySelectedException.class)
+    @Test
     /**
      * testParseOptionGroupSelectBoth方法。
      */
     public void testParseOptionGroupSelectBoth() throws ParseException {
+        AlreadySelectedException ex = assertThrows(AlreadySelectedException.class, () -> {
         Options options = new Options();
         OptionGroup group = new OptionGroup();
         group.addOption(Option.builder().opt("a").description("Format A").build());
@@ -394,6 +401,7 @@ public class DefaultParserTest {
         options.addOptionGroup(group);
 
         parser.parse(options, new String[]{"-a", "-b"});
+        });
     }
 
     @Test
@@ -415,26 +423,30 @@ public class DefaultParserTest {
 
     // ==================== Exception tests ====================
 
-    @Test(expected = UnrecognizedOptionException.class)
+    @Test
     /**
      * testParseUnrecognizedShortOption方法。
      */
     public void testParseUnrecognizedShortOption() throws ParseException {
+        UnrecognizedOptionException ex = assertThrows(UnrecognizedOptionException.class, () -> {
         Options options = new Options();
         options.addOption("a", false, "Toggle A");
 
         parser.parse(options, new String[]{"-z"});
+        });
     }
 
-    @Test(expected = UnrecognizedOptionException.class)
+    @Test
     /**
      * testParseUnrecognizedLongOption方法。
      */
     public void testParseUnrecognizedLongOption() throws ParseException {
+        UnrecognizedOptionException ex = assertThrows(UnrecognizedOptionException.class, () -> {
         Options options = new Options();
         options.addOption("a", false, "Toggle A");
 
         parser.parse(options, new String[]{"--unknown"});
+        });
     }
 
     @Test
@@ -455,15 +467,17 @@ public class DefaultParserTest {
         }
     }
 
-    @Test(expected = MissingArgumentException.class)
+    @Test
     /**
      * testParseMissingArgumentForOption方法。
      */
     public void testParseMissingArgumentForOption() throws ParseException {
+        MissingArgumentException ex = assertThrows(MissingArgumentException.class, () -> {
         Options options = new Options();
         options.addOption("f", true, "Input file");
 
         parser.parse(options, new String[]{"-f"});
+        });
     }
 
     @Test

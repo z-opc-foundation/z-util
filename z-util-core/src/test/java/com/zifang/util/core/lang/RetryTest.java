@@ -1,10 +1,10 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
 
 public class RetryTest {
 
@@ -36,8 +36,9 @@ public class RetryTest {
         assertEquals(3, calls.get());
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     public void testExhaustRetries() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         AtomicInteger calls = new AtomicInteger();
         try {
             Retry.<String>builder()
@@ -51,6 +52,7 @@ public class RetryTest {
         } catch (Exception e) {
             throw (RuntimeException) e;
         }
+        });
     }
 
     @Test

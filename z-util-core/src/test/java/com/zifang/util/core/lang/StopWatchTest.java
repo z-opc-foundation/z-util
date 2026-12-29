@@ -1,8 +1,8 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * StopWatch 单元测试。
@@ -36,16 +36,20 @@ public class StopWatchTest {
         assertTrue(sw.getTotalTimeMillis() >= 50);
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     public void testDoubleStartThrows() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         StopWatch sw = new StopWatch();
         sw.start("a");
         sw.start("b");
+        });
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     public void testStopWithoutStartThrows() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         new StopWatch().stop();
+        });
     }
 
     @Test

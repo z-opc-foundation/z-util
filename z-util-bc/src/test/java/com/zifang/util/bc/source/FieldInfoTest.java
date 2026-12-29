@@ -1,9 +1,9 @@
 package com.zifang.util.bc.source;
 
 import com.zifang.util.bc.source.generator.info.FieldInfo;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * FieldInfo 模型测试

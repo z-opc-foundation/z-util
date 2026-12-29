@@ -2,11 +2,11 @@ package com.zifang.util.xml.parser;
 
 import com.zifang.util.xml.XmlUtil;
 import com.zifang.util.xml.model.*;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * XmlParser 核心功能测试。
@@ -235,20 +235,24 @@ public class XmlParserTest {
 
     // ===== 错误处理 =====
 
-    @Test(expected = com.zifang.util.xml.exception.XmlParseException.class)
+    @Test
     /**
      * testParseMismatchedTags方法。
      */
     public void testParseMismatchedTags() throws Exception {
+        com.zifang.util.xml.exception.XmlParseException ex = assertThrows(com.zifang.util.xml.exception.XmlParseException.class, () -> {
         XmlUtil.parse("<root><child></wrong></root>");
+        });
     }
 
-    @Test(expected = com.zifang.util.xml.exception.XmlParseException.class)
+    @Test
     /**
      * testParseUnclosedTag方法。
      */
     public void testParseUnclosedTag() throws Exception {
+        com.zifang.util.xml.exception.XmlParseException ex = assertThrows(com.zifang.util.xml.exception.XmlParseException.class, () -> {
         XmlUtil.parse("<root><child></root>");
+        });
     }
 
     // ===== 序列化往返 =====

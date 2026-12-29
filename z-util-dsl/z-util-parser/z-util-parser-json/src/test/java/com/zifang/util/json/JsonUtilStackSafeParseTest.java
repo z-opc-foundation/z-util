@@ -3,12 +3,12 @@ package com.zifang.util.json;
 import com.zifang.util.json.exception.JsonParseException;
 import com.zifang.util.json.model.JsonArray;
 import com.zifang.util.json.model.JsonObject;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 栈安全解析能力（IterativeJsonParser）回归：
@@ -32,7 +32,7 @@ public class JsonUtilStackSafeParseTest {
         }
         sb.append("]}");
         String big = sb.toString();
-        assertTrue("测试报文应达到数百 KB 量级，实际 " + big.length(), big.length() > 500_000);
+        assertTrue( big.length() > 500_000, "测试报文应达到数百 KB 量级，实际 " + big.length());
 
         long t0 = System.currentTimeMillis();
         Object parsed = JsonUtil.parse(big);
@@ -44,7 +44,7 @@ public class JsonUtilStackSafeParseTest {
         JsonObject g = groups.getJsonObject(3999);
         assertEquals("group-3999", g.get("groupKey"));
         assertEquals(2, g.getJsonArray("repos").size());
-        assertTrue("线性解析 900KB 应在数秒内完成，实际 " + cost + "ms", cost < 10_000);
+        assertTrue( cost < 10_000, "线性解析 900KB 应在数秒内完成，实际 " + cost + "ms");
     }
 
     /** 深嵌套数组：6000 层显式栈解析不爆栈。 */
@@ -58,7 +58,7 @@ public class JsonUtilStackSafeParseTest {
 
         Object cur = JsonUtil.parse(sb.toString());
         for (int i = 0; i < depth; i++) {
-            assertTrue("第 " + i + " 层应为 JsonArray", cur instanceof JsonArray);
+            assertTrue( cur instanceof JsonArray, "第 " + i + " 层应为 JsonArray");
             JsonArray arr = (JsonArray) cur;
             assertEquals(1, arr.size());
             cur = arr.get(0);
@@ -77,7 +77,7 @@ public class JsonUtilStackSafeParseTest {
 
         Object cur = JsonUtil.parse(sb.toString());
         for (int i = 0; i < depth; i++) {
-            assertTrue("第 " + i + " 层应为 JsonObject", cur instanceof JsonObject);
+            assertTrue( cur instanceof JsonObject, "第 " + i + " 层应为 JsonObject");
             cur = ((JsonObject) cur).get("a");
         }
         assertEquals(Integer.valueOf(1), cur);
@@ -94,10 +94,10 @@ public class JsonUtilStackSafeParseTest {
         Object parsed = JsonUtil.parse(sb.toString());
 
         String pretty = JsonUtil.toJson(parsed);
-        assertTrue("美化输出应包含开括号", pretty.startsWith("[\n"));
+        assertTrue( pretty.startsWith("[\n"), "美化输出应包含开括号");
         Object back = JsonUtil.parse(pretty);
         for (int i = 0; i < depth; i++) {
-            assertTrue("第 " + i + " 层应为 JsonArray", back instanceof JsonArray);
+            assertTrue( back instanceof JsonArray, "第 " + i + " 层应为 JsonArray");
             back = ((JsonArray) back).get(0);
         }
         assertEquals(Integer.valueOf(42), back);

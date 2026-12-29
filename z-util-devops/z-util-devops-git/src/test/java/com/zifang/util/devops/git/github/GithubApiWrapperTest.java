@@ -7,9 +7,9 @@ import com.zifang.util.devops.git.github.pr.PullRequestApiWrapper;
 import com.zifang.util.devops.git.github.release.ReleaseApiWrapper;
 import com.zifang.util.devops.git.github.repo.RepositoryApiWrapper;
 import com.zifang.util.devops.git.github.user.UserApiWrapper;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * GithubApiWrapper 静态工厂方法测试

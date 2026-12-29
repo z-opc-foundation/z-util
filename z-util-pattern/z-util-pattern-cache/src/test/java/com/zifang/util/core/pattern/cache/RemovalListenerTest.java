@@ -1,10 +1,10 @@
 package com.zifang.util.core.pattern.cache;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * RemovalListener / RemovalNotification / RemovalCause 单元测试。

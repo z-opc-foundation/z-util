@@ -1,8 +1,8 @@
 package com.zifang.util.ch;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * NumberChineseUtil测试：整数逐位中文念法转换。

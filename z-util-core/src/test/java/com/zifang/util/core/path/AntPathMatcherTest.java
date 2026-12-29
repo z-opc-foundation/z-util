@@ -1,13 +1,13 @@
 package com.zifang.util.core.path;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 路径匹配的正反两侧：三种通配各自命中、边界（零段 / 跨段 / 正则元字符）不能误判。
@@ -26,7 +26,7 @@ public class AntPathMatcherTest {
         Map<String, String> vars = AntPathMatcher.extractPathVariables("/api/users/{id}", "/api/users/42");
         assertEquals("42", vars.get("id"));
 
-        assertNull("占位符不跨段", AntPathMatcher.extractPathVariables("/api/users/{id}", "/api/users/42/roles"));
+        assertNull( AntPathMatcher.extractPathVariables("/api/users/{id}", "/api/users/42/roles"), "占位符不跨段");
         assertNull(AntPathMatcher.extractPathVariables("/api/users/{id}", "/api/users/"));
     }
 
@@ -34,7 +34,7 @@ public class AntPathMatcherTest {
     public void singleStarStaysWithinOneSegment() {
         assertTrue(AntPathMatcher.matches("/api/*", "/api/users"));
         assertTrue(AntPathMatcher.matches("/api/us*", "/api/users"));
-        assertFalse("单星不跨段", AntPathMatcher.matches("/api/*", "/api/users/1"));
+        assertFalse( AntPathMatcher.matches("/api/*", "/api/users/1"), "单星不跨段");
     }
 
     @Test
@@ -55,7 +55,7 @@ public class AntPathMatcherTest {
     @Test
     public void regexMetacharactersAreLiteral() {
         assertTrue(AntPathMatcher.matches("/a.b", "/a.b"));
-        assertFalse("点号不得当通配", AntPathMatcher.matches("/a.b", "/axb"));
+        assertFalse( AntPathMatcher.matches("/a.b", "/axb"), "点号不得当通配");
         assertTrue(AntPathMatcher.matches("/a+b", "/a+b"));
         assertFalse(AntPathMatcher.matches("/a(b)", "/ab"));
     }

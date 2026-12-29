@@ -4,10 +4,10 @@ import com.sun.net.httpserver.HttpServer;
 import com.zifang.util.http.base.define.RequestMethod;
 import com.zifang.util.http.base.pojo.HttpRequestDefinition;
 import com.zifang.util.http.base.pojo.HttpRequestLine;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 
 import java.io.ByteArrayOutputStream;
@@ -21,10 +21,10 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 出站追踪传播：MDC 中的 traceparent / grayTag 自动注入请求头（execute / upload / async），
@@ -38,7 +38,7 @@ public class HttpExecutorTracePropagationTest {
     private static int port;
     private static File uploadFile;
 
-    @BeforeClass
+    @BeforeAll
     public static void startServer() throws Exception {
         uploadFile = File.createTempFile("z-util-http-trace", ".txt");
         try (FileOutputStream out = new FileOutputStream(uploadFile)) {
@@ -63,7 +63,7 @@ public class HttpExecutorTracePropagationTest {
         server.start();
     }
 
-    @AfterClass
+    @AfterAll
     public static void stopServer() {
         if (server != null) {
             server.stop(0);
@@ -73,7 +73,7 @@ public class HttpExecutorTracePropagationTest {
         }
     }
 
-    @After
+    @AfterEach
     public void clearMdc() {
         MDC.clear();
     }
@@ -134,8 +134,8 @@ public class HttpExecutorTracePropagationTest {
         HttpExecutionResult r = HttpExecutor.getDefault().sendUpload(def, "file", uploadFile);
 
         assertTrue(r.isSuccess());
-        assertTrue("upload 请求应透传 traceparent: " + r.getBody(), r.getBody().contains("traceparent=" + TRACE));
-        assertTrue("upload 请求应透传灰度标签: " + r.getBody(), r.getBody().contains("gray=blue"));
+        assertTrue( r.getBody().contains("traceparent=" + TRACE), "upload 请求应透传 traceparent: " + r.getBody());
+        assertTrue( r.getBody().contains("gray=blue"), "upload 请求应透传灰度标签: " + r.getBody());
     }
 
     @Test

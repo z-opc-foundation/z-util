@@ -1,7 +1,7 @@
 package com.zifang.util.expr.obj;
 
 import com.zifang.util.json.JsonUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
@@ -12,8 +12,8 @@ import static com.zifang.util.expr.obj.Fixture.asMap;
 import static com.zifang.util.expr.obj.Fixture.asRows;
 import static com.zifang.util.expr.obj.Fixture.map;
 import static com.zifang.util.expr.obj.Fixture.program;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * 证明"程序 = JSON"：同一份整形程序，写成 JSON 字符串与写成 Map 走的是同一条路。
@@ -81,7 +81,7 @@ public class JsonSpecTest {
                         "into", map("region", "${region}", "total", "${total}",
                                 "lines", map("op", "map", "of", "lines",
                                         "into", map("city", "${city}"))))), rows);
-        assertEquals("JSON 程序与 Map 程序必须产出同一结果", fromMap, fromJson);
+        assertEquals( fromMap,  fromJson, "JSON 程序与 Map 程序必须产出同一结果");
     }
 
     @Test

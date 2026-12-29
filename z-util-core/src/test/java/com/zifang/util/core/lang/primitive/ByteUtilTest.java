@@ -1,20 +1,22 @@
 package com.zifang.util.core.lang.primitive;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ByteUtilTest类。
  */
 public class ByteUtilTest {
 
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * merge_withNullOrigin方法。
      */
     public void merge_withNullOrigin() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         ByteUtil.merge(null);
+        });
     }
 
     @Test
@@ -57,12 +59,14 @@ public class ByteUtilTest {
         assertArrayEquals(new byte[]{1, 2}, result);
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * rightPaddingZero_zeroLength方法。
      */
     public void rightPaddingZero_zeroLength() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         ByteUtil.rightPaddingZero(new byte[]{1, 2}, 0);
+        });
     }
 
     @Test
@@ -177,12 +181,14 @@ public class ByteUtilTest {
         assertEquals(Byte.valueOf("127"), ByteUtil.parseByte("127"));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * parseByte_withInvalidString方法。
      */
     public void parseByte_withInvalidString() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         ByteUtil.parseByte("not a number");
+        });
     }
 
     @Test
@@ -212,11 +218,13 @@ public class ByteUtilTest {
         assertEquals(Byte.valueOf("-5"), ByteUtil.parseByteOrDefault("-5", Byte.valueOf("99")));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * parseByteOrDefault_withInvalidValue方法。
      */
     public void parseByteOrDefault_withInvalidValue() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         ByteUtil.parseByteOrDefault("notanumber", Byte.valueOf("0"));
+        });
     }
 }

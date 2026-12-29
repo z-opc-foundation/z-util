@@ -1,13 +1,13 @@
 package com.zifang.util.expr.groovy;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Unit tests for GroovyExecutor.
@@ -16,12 +16,12 @@ public class GroovyExecutorTest {
 
     private GroovyExecutor executor;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         executor = new GroovyExecutor();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         executor = null;
     }
@@ -183,24 +183,32 @@ public class GroovyExecutorTest {
 
     // ==================== Exception Tests ====================
 
-    @Test(expected = GroovyException.class)
+    @Test
     public void testEvalInvalidSyntax() {
+        GroovyException ex = assertThrows(GroovyException.class, () -> {
         executor.eval("1 +");
+        });
     }
 
-    @Test(expected = GroovyException.class)
+    @Test
     public void testEvalUnclosedParenthesis() {
+        GroovyException ex = assertThrows(GroovyException.class, () -> {
         executor.eval("(1 + 2");
+        });
     }
 
-    @Test(expected = GroovyException.class)
+    @Test
     public void testEvalUndefinedVariable() {
+        GroovyException ex = assertThrows(GroovyException.class, () -> {
         executor.eval("undefinedVariable + 1");
+        });
     }
 
-    @Test(expected = GroovyException.class)
+    @Test
     public void testEvalInvalidMethodCall() {
+        GroovyException ex = assertThrows(GroovyException.class, () -> {
         executor.eval("'string'.nonExistentMethod()");
+        });
     }
 
     @Test
@@ -232,9 +240,11 @@ public class GroovyExecutorTest {
         assertEquals("", result);
     }
 
-    @Test(expected = GroovyException.class)
+    @Test
     public void testEvalZeroDivision() {
+        GroovyException ex = assertThrows(GroovyException.class, () -> {
         executor.eval("1 / 0");
+        });
     }
 
     @Test

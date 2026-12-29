@@ -1,11 +1,11 @@
 package com.zifang.util.core.pattern.memento;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * MementoTest类。
@@ -58,24 +58,28 @@ public class MementoTest {
         assertTrue(context.hasPrevious());
     }
 
-    @Test(expected = IndexOutOfBoundsException.class)
+    @Test
     /**
      * testPreviousAtFirstThrows方法。
      */
     public void testPreviousAtFirstThrows() {
+        IndexOutOfBoundsException ex = assertThrows(IndexOutOfBoundsException.class, () -> {
         MementoContext<String> context = new MementoContext<>();
         context.save("state1");
         context.previous();
+        });
     }
 
-    @Test(expected = IndexOutOfBoundsException.class)
+    @Test
     /**
      * testNextAtLastThrows方法。
      */
     public void testNextAtLastThrows() {
+        IndexOutOfBoundsException ex = assertThrows(IndexOutOfBoundsException.class, () -> {
         MementoContext<String> context = new MementoContext<>();
         context.save("state1");
         context.next();
+        });
     }
 
     @Test
@@ -118,14 +122,16 @@ public class MementoTest {
         assertEquals(2, context.getPointer());
     }
 
-    @Test(expected = IndexOutOfBoundsException.class)
+    @Test
     /**
      * testMoveToOutOfBoundsThrows方法。
      */
     public void testMoveToOutOfBoundsThrows() {
+        IndexOutOfBoundsException ex = assertThrows(IndexOutOfBoundsException.class, () -> {
         MementoContext<String> context = new MementoContext<>();
         context.save("state1");
         context.moveTo(5);
+        });
     }
 
     @Test

@@ -1,8 +1,8 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ArraysUtilTest类。
@@ -144,14 +144,16 @@ public class ArraysUtilTest {
     // Note: append(T[] buffer, T[] newElement) has a bug - it uses Arrays.asList()
     // which returns a fixed-size list and then calls addAll(), causing UnsupportedOperationException
     // This test documents the buggy behavior
-    @Test(expected = UnsupportedOperationException.class)
+    @Test
     /**
      * testAppendArray方法。
      */
     public void testAppendArray() {
+        UnsupportedOperationException ex = assertThrows(UnsupportedOperationException.class, () -> {
         Integer[] original = {1, 2};
         Integer[] toAppend = {3, 4};
         ArraysUtil.append(original, toAppend);
+        });
     }
 
     // Bug in append(T[] buffer, T[] newElement): uses Arrays.asList() which returns
@@ -1038,12 +1040,14 @@ public class ArraysUtilTest {
         assertArrayEquals(new String[]{"a", "b", "c"}, result);
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testRemoveEmptyStringsNull方法。
      */
     public void testRemoveEmptyStringsNull() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         ArraysUtil.removeEmptyStrings(null);
+        });
     }
 
     @Test

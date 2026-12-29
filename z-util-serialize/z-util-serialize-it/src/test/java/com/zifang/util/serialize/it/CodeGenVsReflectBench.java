@@ -6,14 +6,14 @@ import com.zifang.util.serialize.core.ZInput;
 import com.zifang.util.serialize.core.ZOutput;
 import com.zifang.util.serialize.it.model.SimpleUser;
 import com.zifang.util.serialize.it.model.SimpleUserCodec;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * 性能对比：生成的 Codec vs 反射 Codec（直接测量 codec，不含 header 开销）。
@@ -23,7 +23,7 @@ public class CodeGenVsReflectBench {
     private static final int WARMUP = 5000;
     private static final int ITERATIONS = 200_000;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         CodecRegistry.register(SimpleUser.class, SimpleUserCodec.INSTANCE);
     }

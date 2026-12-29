@@ -1,12 +1,8 @@
 package com.zifang.util.core.encrypt;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 /**
  * AesUtil工具类的单元测试
@@ -70,34 +66,42 @@ public class AesUtilTest {
     /**
      * testDecryptWithWrongPassword方法：口令不一致时解密失败。
      */
-    @Test(expected = RuntimeException.class)
+    @Test
     public void testDecryptWithWrongPassword() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         String encrypted = AesUtil.encryptToString("secret", PASSWORD);
         AesUtil.decryptToString(encrypted, "wrong-password");
+        });
     }
 
     /**
      * testDecryptWithInvalidHex方法：非法十六进制密文抛出 IllegalArgumentException。
      */
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testDecryptWithInvalidHex() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         AesUtil.decryptToString("not-hex", PASSWORD);
+        });
     }
 
     /**
      * testDecryptWithOddLengthHex方法：奇数长度十六进制串抛出 IllegalArgumentException。
      */
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testDecryptWithOddLengthHex() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         AesUtil.decryptToString("ABC", PASSWORD);
+        });
     }
 
     /**
      * testEncryptWithNullPassword方法：口令为 null 抛出 IllegalArgumentException。
      */
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testEncryptWithNullPassword() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         AesUtil.encryptToString("content", null);
+        });
     }
 
     /**
@@ -115,9 +119,11 @@ public class AesUtilTest {
     /**
      * testGenerateKeyWithInvalidSize方法：非法位数抛出 IllegalArgumentException。
      */
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testGenerateKeyWithInvalidSize() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         AesUtil.generateKey(100);
+        });
     }
 
     /**

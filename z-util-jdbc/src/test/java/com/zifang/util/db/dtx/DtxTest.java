@@ -1,7 +1,7 @@
 package com.zifang.util.db.dtx;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,10 +19,10 @@ public class DtxTest {
                 .step("create", () -> log.add("create"), () -> log.add("undo-create"))
                 .step("pay", () -> log.add("pay"), () -> log.add("undo-pay"));
         SagaResult result = new SagaCoordinator().execute(saga);
-        Assert.assertTrue(result.isSuccess());
-        Assert.assertEquals(Arrays.asList("create", "pay"), result.executed());
-        Assert.assertTrue(result.compensated().isEmpty());
-        Assert.assertEquals(Arrays.asList("create", "pay"), log);
+        Assertions.assertTrue(result.isSuccess());
+        Assertions.assertEquals(Arrays.asList("create", "pay"), result.executed());
+        Assertions.assertTrue(result.compensated().isEmpty());
+        Assertions.assertEquals(Arrays.asList("create", "pay"), log);
     }
 
     @Test
@@ -36,11 +36,11 @@ public class DtxTest {
                     throw new IllegalStateException("boom");
                 }, () -> log.add("undo-ship"));
         SagaResult result = new SagaCoordinator().execute(saga);
-        Assert.assertFalse(result.isSuccess());
-        Assert.assertEquals("ship", result.failedStep());
-        Assert.assertEquals(Arrays.asList("create", "pay"), result.executed());
-        Assert.assertEquals(Arrays.asList("pay", "create"), result.compensated());
-        Assert.assertTrue(result.failure() instanceof IllegalStateException);
+        Assertions.assertFalse(result.isSuccess());
+        Assertions.assertEquals("ship", result.failedStep());
+        Assertions.assertEquals(Arrays.asList("create", "pay"), result.executed());
+        Assertions.assertEquals(Arrays.asList("pay", "create"), result.compensated());
+        Assertions.assertTrue(result.failure() instanceof IllegalStateException);
     }
 
     @Test
@@ -50,8 +50,8 @@ public class DtxTest {
                 .participant("a", action("a", log, false))
                 .participant("b", action("b", log, false));
         TccResult result = new TccCoordinator().execute(tx);
-        Assert.assertTrue(result.isSuccess());
-        Assert.assertEquals(Arrays.asList("try:a", "try:b", "confirm:a", "confirm:b"), log);
+        Assertions.assertTrue(result.isSuccess());
+        Assertions.assertEquals(Arrays.asList("try:a", "try:b", "confirm:a", "confirm:b"), log);
     }
 
     @Test
@@ -62,10 +62,10 @@ public class DtxTest {
                 .participant("b", action("b", log, true))
                 .participant("c", action("c", log, false));
         TccResult result = new TccCoordinator().execute(tx);
-        Assert.assertFalse(result.isSuccess());
-        Assert.assertEquals(Arrays.asList("a"), result.tried());
-        Assert.assertEquals(Arrays.asList("a"), result.cancelled());
-        Assert.assertEquals(Arrays.asList("try:a", "try:b", "cancel:a"), log);
+        Assertions.assertFalse(result.isSuccess());
+        Assertions.assertEquals(Arrays.asList("a"), result.tried());
+        Assertions.assertEquals(Arrays.asList("a"), result.cancelled());
+        Assertions.assertEquals(Arrays.asList("try:a", "try:b", "cancel:a"), log);
     }
 
     private static TccAction action(String id, List<String> log, boolean failTry) {
@@ -97,8 +97,8 @@ public class DtxTest {
                 .action(atAction("x", log, false))
                 .action(atAction("y", log, false));
         AtResult okResult = new AtCoordinator().execute(ok);
-        Assert.assertTrue(okResult.isSuccess());
-        Assert.assertEquals(Arrays.asList("apply:x", "apply:y"), log);
+        Assertions.assertTrue(okResult.isSuccess());
+        Assertions.assertEquals(Arrays.asList("apply:x", "apply:y"), log);
 
         log.clear();
         AtTransaction failed = AtTransaction.named("failed")
@@ -106,9 +106,9 @@ public class DtxTest {
                 .action(atAction("y", log, false))
                 .action(atAction("z", log, true));
         AtResult failedResult = new AtCoordinator().execute(failed);
-        Assert.assertFalse(failedResult.isSuccess());
-        Assert.assertEquals(Arrays.asList("y", "x"), failedResult.undone());
-        Assert.assertEquals(Arrays.asList("apply:x", "apply:y", "apply:z", "undo:y", "undo:x"), log);
+        Assertions.assertFalse(failedResult.isSuccess());
+        Assertions.assertEquals(Arrays.asList("y", "x"), failedResult.undone());
+        Assertions.assertEquals(Arrays.asList("apply:x", "apply:y", "apply:z", "undo:y", "undo:x"), log);
     }
 
     private static AtAction atAction(String name, List<String> log, boolean failApply) {

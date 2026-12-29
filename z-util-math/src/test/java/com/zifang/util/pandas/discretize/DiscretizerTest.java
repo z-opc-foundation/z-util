@@ -1,9 +1,9 @@
 package com.zifang.util.pandas.discretize;
 
 import com.zifang.util.pandas.Series;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Discretizer 数据离散化和分箱测试类

@@ -3,14 +3,14 @@ package com.zifang.util.db.dialect;
 import com.zifang.util.core.lang.exception.BusinessException;
 import com.zifang.util.db.meta.DataSourceDTO;
 import com.zifang.util.db.support.Identifiers;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.sql.Types;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 方言层：引用符、URL、分页与类型归一的纯文本断言，不需要真实实例。
@@ -56,8 +56,8 @@ public class DialectSqlTest {
     @Test
     public void buildUrls() {
         String mysql = new MySqlDialect().buildUrl(def("mysql", "10.0.0.1", 3306, "z_report"));
-        assertTrue(mysql, mysql.startsWith("jdbc:mysql://10.0.0.1:3306/z_report?"));
-        assertTrue(mysql, mysql.contains("useUnicode=true"));
+        assertTrue(mysql.startsWith("jdbc:mysql://10.0.0.1:3306/z_report?"), mysql);
+        assertTrue(mysql.contains("useUnicode=true"), mysql);
 
         assertEquals("jdbc:postgresql://10.0.0.2:5432/z_report",
                 new PostgresDialect().buildUrl(def("postgres", "10.0.0.2", 5432, "z_report")));

@@ -1,8 +1,8 @@
 package com.zifang.util.core.lang.beans;
 
 import com.zifang.util.core.lang.BeanUtil;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -17,10 +17,10 @@ public class BeanUtilTest {
      * isBeanTest方法。
      */
     public void isBeanTest() {
-        Assert.assertFalse(BeanUtil.isBean(new IsBeanTest1()));
-        Assert.assertTrue(BeanUtil.isBean(new IsBeanTest2()));
-        Assert.assertFalse(BeanUtil.isBean(new IsBeanTest3()));
-        Assert.assertTrue(BeanUtil.isBean(new IsBeanTest4()));
+        Assertions.assertFalse(BeanUtil.isBean(new IsBeanTest1()));
+        Assertions.assertTrue(BeanUtil.isBean(new IsBeanTest2()));
+        Assertions.assertFalse(BeanUtil.isBean(new IsBeanTest3()));
+        Assertions.assertTrue(BeanUtil.isBean(new IsBeanTest4()));
     }
 
     @Test

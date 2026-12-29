@@ -4,12 +4,12 @@ import com.zifang.util.devops.docker.dto.ContainerDTO;
 import com.zifang.util.devops.docker.dto.ImageDTO;
 import com.zifang.util.devops.docker.dto.NetworkDTO;
 import com.zifang.util.devops.docker.dto.VolumeDTO;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * DockerClientTest类。
@@ -18,7 +18,7 @@ public class DockerClientTest {
 
     private DockerClient client;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */

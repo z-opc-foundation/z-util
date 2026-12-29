@@ -1,8 +1,8 @@
 package com.zifang.util.bc.bytecode.decompile.core;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * AccessFlagConvertor 测试：十六进制访问标志 → Java 修饰符字符串（含尾部空格）。

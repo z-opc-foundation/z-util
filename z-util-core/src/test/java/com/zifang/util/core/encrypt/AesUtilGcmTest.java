@@ -1,18 +1,12 @@
 package com.zifang.util.core.encrypt;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Random;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 /**
  * AesUtil的GCM认证加密分支单元测试。
@@ -41,7 +35,7 @@ public class AesUtilGcmTest {
         byte[] plain = "same input".getBytes(StandardCharsets.UTF_8);
         byte[] first = AesUtil.encryptGcm(plain, KEY);
         byte[] second = AesUtil.encryptGcm(plain, KEY);
-        assertFalse("同一明文两次加密必须不同（IV 随机）", Arrays.equals(first, second));
+        assertFalse( Arrays.equals(first, second), "同一明文两次加密必须不同（IV 随机）");
         assertArrayEquals(plain, AesUtil.decryptGcm(first, KEY));
         assertArrayEquals(plain, AesUtil.decryptGcm(second, KEY));
     }
@@ -88,19 +82,25 @@ public class AesUtilGcmTest {
         }
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testRejectsBadKeyLength() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         AesUtil.encryptGcm("x".getBytes(StandardCharsets.UTF_8), newKey(15));
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testRejectsShortCiphertext() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         AesUtil.decryptGcm(new byte[5], KEY);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testRejectsNullPlain() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         AesUtil.encryptGcm(null, KEY);
+        });
     }
 
     @Test

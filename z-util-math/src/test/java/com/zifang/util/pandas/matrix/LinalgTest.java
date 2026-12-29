@@ -1,9 +1,9 @@
 package com.zifang.util.pandas.matrix;
 
 import com.zifang.util.pandas.num.Num;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Linalg 类测试 - pandas 版线性代数工具
@@ -68,14 +68,16 @@ public class LinalgTest {
         assertEquals(32.0, result, 1e-10);
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testInnerInvalidDimensions方法。
      */
     public void testInnerInvalidDimensions() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Num a = new Num(new double[][]{{1.0, 2.0}, {3.0, 4.0}});
         Num b = new Num(new double[]{1.0, 2.0});
         Linalg.inner(a, b);
+        });
     }
 
     @Test

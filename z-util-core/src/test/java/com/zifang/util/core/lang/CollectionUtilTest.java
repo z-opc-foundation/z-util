@@ -1,11 +1,11 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.*;
 import java.util.stream.Collectors;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CollectionUtilTest类。
@@ -521,12 +521,14 @@ public class CollectionUtilTest {
         assertEquals(6, CollectionUtil.capacity(4));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testCapacity_WithNegativeValue方法。
      */
     public void testCapacity_WithNegativeValue() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CollectionUtil.capacity(-1);
+        });
     }
 
     // --- parseByteValue ---

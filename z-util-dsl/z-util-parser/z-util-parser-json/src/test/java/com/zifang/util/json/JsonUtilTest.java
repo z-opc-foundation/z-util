@@ -3,11 +3,11 @@ package com.zifang.util.json;
 import com.zifang.util.json.define.TypeReference;
 import com.zifang.util.json.model.JsonArray;
 import com.zifang.util.json.model.JsonObject;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * JsonUtilTest类。

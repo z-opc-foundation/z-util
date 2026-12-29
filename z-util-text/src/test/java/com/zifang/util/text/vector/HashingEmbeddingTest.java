@@ -1,9 +1,9 @@
 package com.zifang.util.text.vector;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 本地哈希向量与余弦：同文本自相似为 1、空文本为零向量、维度恒定、非法入参不抛异常只返 0。
@@ -27,7 +27,7 @@ public class HashingEmbeddingTest {
         for (double x : v) {
             norm += x * x;
         }
-        assertEquals("L2 归一化后模长为 1", 1d, Math.sqrt(norm), 1e-9);
+        assertEquals(1d, Math.sqrt(norm), 1e-9, "L2 归一化后模长为 1");
     }
 
     @Test
@@ -37,13 +37,13 @@ public class HashingEmbeddingTest {
         for (double x : v) {
             assertEquals(0d, x, 0d);
         }
-        assertEquals("零向量与任何向量的余弦为 0", 0d, Cosine.similarity(v, embedding.embed("内容")), 0d);
+        assertEquals(0d, Cosine.similarity(v, embedding.embed("内容")), 0d, "零向量与任何向量的余弦为 0");
     }
 
     @Test
     public void differentTextIsLessSimilar() {
         double s = embedding.similarity("分词与检索", "量子力学与天体物理");
-        assertTrue("不同文本相似度应小于 1，实际 " + s, s < 1d);
+        assertTrue( s < 1d, "不同文本相似度应小于 1，实际 " + s);
     }
 
     @Test

@@ -1,12 +1,12 @@
 package com.zifang.util.core.ratelimit;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 时钟注入的确定性测试：不靠 {@code Thread.sleep}，直接推进注入的纳秒时钟。
@@ -24,10 +24,10 @@ public class RateLimiterClockTest {
 
         assertTrue(rl.tryAcquire().isAllowed());
         assertTrue(rl.tryAcquire().isAllowed());
-        assertFalse("窗口内第 3 个必须被拒", rl.tryAcquire().isAllowed());
+        assertFalse( rl.tryAcquire().isAllowed(), "窗口内第 3 个必须被拒");
 
         clock.addAndGet(ONE_SECOND);
-        assertTrue("窗口翻篇后必须放行", rl.tryAcquire().isAllowed());
+        assertTrue( rl.tryAcquire().isAllowed(), "窗口翻篇后必须放行");
     }
 
     @Test
@@ -38,8 +38,8 @@ public class RateLimiterClockTest {
         assertTrue(rl.tryAcquire().isAllowed());
         RateLimitDecision denied = rl.tryAcquire();
         assertFalse(denied.isAllowed());
-        assertTrue("retry-after 应等于剩余窗口长度", denied.getRetryAfterNanos() > 0);
-        assertTrue("retry-after 不应超过一个窗口", denied.getRetryAfterNanos() <= ONE_SECOND);
+        assertTrue( denied.getRetryAfterNanos() > 0, "retry-after 应等于剩余窗口长度");
+        assertTrue( denied.getRetryAfterNanos() <= ONE_SECOND, "retry-after 不应超过一个窗口");
     }
 
     @Test
@@ -49,10 +49,10 @@ public class RateLimiterClockTest {
 
         assertTrue(rl.tryAcquire().isAllowed());
         assertTrue(rl.tryAcquire().isAllowed());
-        assertFalse("窗口内第 3 个必须被拒", rl.tryAcquire().isAllowed());
+        assertFalse( rl.tryAcquire().isAllowed(), "窗口内第 3 个必须被拒");
 
         clock.addAndGet(ONE_SECOND);
-        assertTrue("滑出窗口后必须放行", rl.tryAcquire().isAllowed());
+        assertTrue( rl.tryAcquire().isAllowed(), "滑出窗口后必须放行");
     }
 
     @Test
@@ -60,11 +60,11 @@ public class RateLimiterClockTest {
         AtomicLong clock = new AtomicLong(ONE_SECOND);   // 起点给足一个令牌周期
         TokenBucketRateLimiter rl = new TokenBucketRateLimiter(1, 1, clock::get);
 
-        assertTrue("桶里应有 1 个令牌", rl.tryAcquire().isAllowed());
-        assertFalse("令牌耗尽后必须被拒", rl.tryAcquire().isAllowed());
+        assertTrue( rl.tryAcquire().isAllowed(), "桶里应有 1 个令牌");
+        assertFalse( rl.tryAcquire().isAllowed(), "令牌耗尽后必须被拒");
 
         clock.addAndGet(ONE_SECOND);
-        assertTrue("推进一个周期后必须补 1 个令牌", rl.tryAcquire().isAllowed());
+        assertTrue( rl.tryAcquire().isAllowed(), "推进一个周期后必须补 1 个令牌");
     }
 
     @Test

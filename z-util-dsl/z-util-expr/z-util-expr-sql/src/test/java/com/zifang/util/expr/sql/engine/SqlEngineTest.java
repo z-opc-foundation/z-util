@@ -1,11 +1,11 @@
 package com.zifang.util.expr.sql.engine;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * SqlEngine 执行引擎单元测试。
@@ -15,7 +15,7 @@ public class SqlEngineTest {
 
     private VirtualTableEngine engine;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         engine = new VirtualTableEngine();
 

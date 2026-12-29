@@ -2,11 +2,11 @@ package com.zifang.util.devops.git.github.release;
 
 import com.zifang.util.devops.git.github.model.Release;
 import com.zifang.util.devops.git.github.test.MockGithubServer;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * ReleaseApiWrapper 的 mock-server 驱动测试，覆盖 §release 全部 5 方法。

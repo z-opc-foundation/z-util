@@ -1,8 +1,8 @@
 package com.zifang.util.expression.instruction;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Instruction 指令类完整测试

@@ -1,9 +1,9 @@
 package com.zifang.util.core.time;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 回归钉：{@code getTodayStartStr()} / {@code getTodayEndStr()} 必须真的返回「今天的起止」，
@@ -16,9 +16,9 @@ public class DateUtilTodayStrTest {
         String start = DateUtil.getTodayStartStr();
         String end = DateUtil.getTodayEndStr();
 
-        assertNotEquals("起止字符串不得相同（历史 bug：两者都返回当前时刻）", start, end);
-        assertTrue("当天开始应为 00:00:00，实际 " + start, start.endsWith(" 00:00:00"));
-        assertTrue("当天结束应为 23:59:59，实际 " + end, end.endsWith(" 23:59:59"));
+        assertNotEquals( start,  end, "起止字符串不得相同（历史 bug：两者都返回当前时刻）");
+        assertTrue( start.endsWith(" 00:00:00"), "当天开始应为 00:00:00，实际 " + start);
+        assertTrue( end.endsWith(" 23:59:59"), "当天结束应为 23:59:59，实际 " + end);
     }
 
     @Test

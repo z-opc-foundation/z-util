@@ -5,8 +5,8 @@ import com.zifang.util.db.mapping.Configuration;
 import com.zifang.util.db.session.SqlSession;
 import com.zifang.util.db.session.SqlSessionFactory;
 import com.zifang.util.db.session.SqlSessionFactoryBuilder;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
@@ -18,11 +18,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 进阶 XML 测试：foreach list/array/Map、trim 后缀覆盖、selectKey BEFORE、useGeneratedKeys、
@@ -106,7 +106,7 @@ public class FrameworkXmlAdvancedTest {
             + "  </select>\n"
             + "</mapper>\n";
 
-    @Before
+    @BeforeEach
     public void setUp() {
         ds = FrameworkTestSupport.newDataSource("framework_xml_advanced");
         FrameworkTestSupport.exec(ds, "DELETE FROM t_user", "ALTER TABLE t_user ALTER COLUMN id RESTART WITH 1");
@@ -155,7 +155,7 @@ public class FrameworkXmlAdvancedTest {
 
             User generated = new User("gen-key", 51, "g@example.com");
             assertEquals(1, mapper.insertGenerated(generated));
-            assertNotNull("useGeneratedKeys 应回填主键", generated.getId());
+            assertNotNull( generated.getId(), "useGeneratedKeys 应回填主键");
             List<User> generatedFound = session.selectList("xmlOnly.listByIds",
                     java.util.Collections.singletonMap("ids", java.util.Collections.singletonList(generated.getId())));
             assertEquals(1, generatedFound.size());
@@ -232,7 +232,7 @@ public class FrameworkXmlAdvancedTest {
             try (SqlSession session = new SqlSessionFactoryBuilder().build(cfg).openSession(true)) {
                 String value = session.selectOne("xxeProbe.probe");
                 assertNotNull(value);
-                assertFalse("外部实体内容不得被解析读入: " + value, value.contains("SECRET_XXE_MARKER"));
+                assertFalse( value.contains("SECRET_XXE_MARKER"), "外部实体内容不得被解析读入: " + value);
             }
         } catch (RuntimeException parseError) {
             // 解析器直接拒绝外部实体同样视为安全

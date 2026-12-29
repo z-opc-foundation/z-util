@@ -9,10 +9,10 @@ import com.zifang.util.db.query.Query;
 import com.zifang.util.db.query.SqlSpec;
 import com.zifang.util.expr.obj.ObjException;
 import com.zifang.util.expr.sql.engine.Table;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -21,10 +21,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * JDBC 取数 → 内存 SQL 引擎端到端：真实建库取行，在内存里做 join、分组聚合、
@@ -41,7 +41,7 @@ public class InMemoryTablesH2Test {
 
     private DynamicQuery dq;
 
-    @BeforeClass
+    @BeforeAll
     public static void initRegistry() {
         registry = new DataSourceRegistry();
         DataSourceDTO def = new DataSourceDTO();
@@ -53,7 +53,7 @@ public class InMemoryTablesH2Test {
         registry.register(def);
     }
 
-    @Before
+    @BeforeEach
     public void createTables() {
         dq = new DynamicQuery(registry.require(CODE), new H2Dialect());
         dq.executeUpdate(SqlSpec.of("DROP TABLE IF EXISTS \"t_order\""));
@@ -74,7 +74,7 @@ public class InMemoryTablesH2Test {
         order(5L, 9L, "10.00", "PAID");
     }
 
-    @AfterClass
+    @AfterAll
     public static void closeRegistry() {
         if (registry != null) {
             registry.close();
@@ -229,7 +229,7 @@ public class InMemoryTablesH2Test {
             loaded().shape(map("op", "from", "table", "t_missing"));
             fail("表名写错要当场报错");
         } catch (ObjException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("t_order"));
+            assertTrue(e.getMessage().contains("t_order"), e.getMessage());
         }
     }
 

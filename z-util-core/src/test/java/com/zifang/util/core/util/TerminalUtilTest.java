@@ -1,6 +1,7 @@
 package com.zifang.util.core.util;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -8,9 +9,9 @@ import java.util.Arrays;
 import java.util.Collections;
 
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * TerminalUtil 测试。
@@ -51,7 +52,7 @@ public class TerminalUtilTest {
     /**
      * 回归：旧实现只读 stdout，stderr 无人消费时子进程写满管道即永久阻塞。
      */
-    @Test(timeout = 60000)
+    @Timeout(60)
     public void execDoesNotDeadlockOnLargeStdoutAndStderr() throws Exception {
         TerminalUtil.Result result = TerminalUtil.exec(Arrays.asList(
                 "sh", "-c",
@@ -84,11 +85,11 @@ public class TerminalUtilTest {
             TerminalUtil.exec(Arrays.asList("sleep", "30"), Duration.ofMillis(500));
             fail("超时应当抛 TimeoutException");
         } catch (TerminalUtil.TimeoutException e) {
-            assertTrue("异常信息应指明是哪条命令超时: " + e.getMessage(),
-                    e.getMessage().contains("sleep"));
+            assertTrue(
+                    e.getMessage().contains("sleep"), "异常信息应指明是哪条命令超时: " + e.getMessage());
         }
         long elapsedMs = (System.nanoTime() - start) / 1_000_000;
-        assertTrue("应尽快返回而非等满 30 秒，实际 " + elapsedMs + "ms", elapsedMs < 10000);
+        assertTrue( elapsedMs < 10000, "应尽快返回而非等满 30 秒，实际 " + elapsedMs + "ms");
     }
 
     @Test

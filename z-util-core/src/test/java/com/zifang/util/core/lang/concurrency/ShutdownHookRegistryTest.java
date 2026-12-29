@@ -1,22 +1,22 @@
 package com.zifang.util.core.lang.concurrency;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ShutdownHookRegistry的单元测试。
  */
 public class ShutdownHookRegistryTest {
 
-    @Before
+    @BeforeEach
     public void resetRegistry() {
         ShutdownHookRegistry.clear();
     }
@@ -25,7 +25,7 @@ public class ShutdownHookRegistryTest {
     public void testRegisterIsIdempotentByKey() {
         final int[] runs = new int[1];
         assertTrue(ShutdownHookRegistry.register("stop-server", () -> runs[0]++));
-        assertFalse("同 key 重复注册必须被忽略", ShutdownHookRegistry.register("stop-server", () -> runs[0]++));
+        assertFalse( ShutdownHookRegistry.register("stop-server", () -> runs[0]++), "同 key 重复注册必须被忽略");
         assertEquals(1, ShutdownHookRegistry.size());
         ShutdownHookRegistry.runAll();
         assertEquals(1, runs[0]);
@@ -38,7 +38,7 @@ public class ShutdownHookRegistryTest {
         ShutdownHookRegistry.register("second", () -> order.add("second"));
         ShutdownHookRegistry.register("third", () -> order.add("third"));
         ShutdownHookRegistry.runAll();
-        assertEquals("后注册的先关", order, new ArrayList<>(java.util.Arrays.asList("third", "second", "first")));
+        assertEquals( order,  new ArrayList<>(java.util.Arrays.asList("third", "second", "first")), "后注册的先关");
     }
 
     @Test
@@ -78,7 +78,7 @@ public class ShutdownHookRegistryTest {
         ShutdownHookRegistry.runAll();
         long costMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin);
         assertEquals(1, done.size());
-        assertTrue("超时上限没起作用，耗时 " + costMillis + "ms", costMillis < 5_000);
+        assertTrue( costMillis < 5_000, "超时上限没起作用，耗时 " + costMillis + "ms");
     }
 
     @Test
@@ -122,7 +122,7 @@ public class ShutdownHookRegistryTest {
         });
         ShutdownHookRegistry.runAll();
         ShutdownHookRegistry.runAll();
-        assertEquals("runAll 不清表，测试里可反复模拟关停", 2, runs[0]);
+        assertEquals( 2,  runs[0], "runAll 不清表，测试里可反复模拟关停");
         assertEquals(1, ShutdownHookRegistry.size());
     }
 }

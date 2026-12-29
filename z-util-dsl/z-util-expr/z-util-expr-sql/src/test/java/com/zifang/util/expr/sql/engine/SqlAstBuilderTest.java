@@ -1,12 +1,12 @@
 package com.zifang.util.expr.sql.engine;
 
 import com.zifang.util.expr.sql.engine.ast.*;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * SqlAstBuilder 解析器单元测试。
@@ -16,7 +16,7 @@ public class SqlAstBuilderTest {
 
     private SqlAstBuilder builder;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         builder = new SqlAstBuilder();
     }

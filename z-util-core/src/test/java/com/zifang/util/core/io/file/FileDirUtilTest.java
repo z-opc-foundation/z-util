@@ -1,15 +1,15 @@
 package com.zifang.util.core.io.file;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * FileDirUtilTest类。
@@ -18,7 +18,7 @@ public class FileDirUtilTest {
 
     private File tempBaseDir;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -27,7 +27,7 @@ public class FileDirUtilTest {
         tempBaseDir.deleteOnExit();
     }
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */
@@ -84,20 +84,24 @@ public class FileDirUtilTest {
         assertTrue(existingDir.isDirectory());
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testMkdirWithNullPath方法。
      */
     public void testMkdirWithNullPath() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.mkdir((String) null);
+        });
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testMkdirWithEmptyPath方法。
      */
     public void testMkdirWithEmptyPath() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.mkdir("");
+        });
     }
 
     // ==================== mkdirs ====================
@@ -158,20 +162,24 @@ public class FileDirUtilTest {
         assertEquals(0, dir.listFiles().length);
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testCleanDirWithNull方法。
      */
     public void testCleanDirWithNull() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.cleanDir(null);
+        });
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testCleanDirWithNonExistent方法。
      */
     public void testCleanDirWithNonExistent() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.cleanDir(new File(tempBaseDir, "non-existent"));
+        });
     }
 
     // ==================== deleteDir ====================
@@ -201,12 +209,14 @@ public class FileDirUtilTest {
         FileDirUtil.deleteDir(nonExistent); // should not throw
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testDeleteDirWithNull方法。
      */
     public void testDeleteDirWithNull() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.deleteDir((File) null);
+        });
     }
 
     // ==================== deleteFile ====================
@@ -231,12 +241,14 @@ public class FileDirUtilTest {
         FileDirUtil.deleteFile(nonExistent); // should not throw
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testDeleteFileWithNull方法。
      */
     public void testDeleteFileWithNull() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.deleteFile((File) null);
+        });
     }
 
     // ==================== isEmptyDir ====================
@@ -272,12 +284,14 @@ public class FileDirUtilTest {
         assertFalse(FileDirUtil.isEmptyDir(file));
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testIsEmptyDirWithNull方法。
      */
     public void testIsEmptyDirWithNull() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.isEmptyDir(null);
+        });
     }
 
     // ==================== listFiles ====================
@@ -309,12 +323,14 @@ public class FileDirUtilTest {
         assertEquals(0, files.size());
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testListFilesWithNull方法。
      */
     public void testListFilesWithNull() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.listFiles(null);
+        });
     }
 
     // ==================== listFiles with extension filter ====================
@@ -375,12 +391,14 @@ public class FileDirUtilTest {
         assertEquals(0, files.size());
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testListFilesRecursivelyWithNull方法。
      */
     public void testListFilesRecursivelyWithNull() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.listFilesRecursively(null);
+        });
     }
 
     // ==================== searchFile ====================
@@ -428,20 +446,24 @@ public class FileDirUtilTest {
         assertNull(found);
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testSearchFileWithNullDir方法。
      */
     public void testSearchFileWithNullDir() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.searchFile(null, "file.txt");
+        });
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testSearchFileWithNullName方法。
      */
     public void testSearchFileWithNullName() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.searchFile(tempBaseDir, null);
+        });
     }
 
     // ==================== ensureDirExists ====================
@@ -486,11 +508,13 @@ public class FileDirUtilTest {
         assertTrue(!java.nio.file.Files.exists(tempBaseDir.toPath().resolve("quiet")));
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testEnsureDirExistsWithNull方法。
      */
     public void testEnsureDirExistsWithNull() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileDirUtil.ensureDirExists(null);
+        });
     }
 }

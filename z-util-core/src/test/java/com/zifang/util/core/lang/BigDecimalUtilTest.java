@@ -1,10 +1,10 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * BigDecimalUtilTest类。
@@ -51,12 +51,14 @@ public class BigDecimalUtilTest {
         assertNotNull(result);
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testDivString_WithNegativeScale方法。
      */
     public void testDivString_WithNegativeScale() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         BigDecimalUtil.div("10", "2", -1, BigDecimal.ROUND_HALF_UP);
+        });
     }
 
     // --- compareTo ---

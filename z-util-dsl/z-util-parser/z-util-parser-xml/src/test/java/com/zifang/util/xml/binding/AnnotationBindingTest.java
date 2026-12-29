@@ -5,12 +5,12 @@ import com.zifang.util.xml.binding.fixture.SmsBody;
 import com.zifang.util.xml.binding.fixture.SmsDeliverReq;
 import com.zifang.util.xml.binding.fixture.TitleRequest;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * XmlBinding 注解驱动的序列化/反序列化测试。

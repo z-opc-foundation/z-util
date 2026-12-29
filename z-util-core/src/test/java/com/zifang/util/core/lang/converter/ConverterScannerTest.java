@@ -10,10 +10,8 @@ import com.zifang.util.core.lang.converter.fixture.YearMonthConverter;
 import java.time.Duration;
 import java.time.YearMonth;
 import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 注解 + 扫描驱动注册。

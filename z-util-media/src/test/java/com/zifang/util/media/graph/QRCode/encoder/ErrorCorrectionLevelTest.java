@@ -1,8 +1,8 @@
 package com.zifang.util.media.graph.qrcode.encoder;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
 
 /**
  * ErrorCorrectionLevelTest类。
@@ -56,12 +56,14 @@ public class ErrorCorrectionLevelTest {
         assertEquals(ErrorCorrectionLevel.H, ErrorCorrectionLevel.fromBits(2));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testFromBitsInvalid方法。
      */
     public void testFromBitsInvalid() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         ErrorCorrectionLevel.fromBits(99);
+        });
     }
 
     @Test

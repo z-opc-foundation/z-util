@@ -2,8 +2,8 @@ package com.zifang.util.db.routing;
 
 import com.zifang.util.db.transaction.TransactionManager;
 import org.h2.jdbcx.JdbcDataSource;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.Statement;
@@ -31,12 +31,12 @@ public class RoutingAndShardingTest {
         slave1.getConnection().createStatement().execute("CREATE TABLE IF NOT EXISTS t (v VARCHAR(16))");
 
         ReadWriteDataSource ds = ReadWriteDataSource.of(master, slave1);
-        Assert.assertFalse(ds.routeToSlave());
-        Assert.assertSame(master, ds.resolve());
+        Assertions.assertFalse(ds.routeToSlave());
+        Assertions.assertSame(master, ds.resolve());
 
-        Assert.assertTrue(RoutingContext.withRead(() -> ds.routeToSlave()));
+        Assertions.assertTrue(RoutingContext.withRead(() -> ds.routeToSlave()));
         try (Connection c = RoutingContext.withRead(() -> ds.getConnection())) {
-            Assert.assertNotNull(c);
+            Assertions.assertNotNull(c);
         }
 
         // 主库默认写；只读上下文走从库；从库不可用时回退主库
@@ -44,11 +44,11 @@ public class RoutingAndShardingTest {
         JdbcDataSource broken = new JdbcDataSource();
         broken.setURL("jdbc:h2:mem:missing;IFEXISTS=TRUE");
         ReadWriteDataSource failover = ReadWriteDataSource.of(master, broken);
-        Assert.assertNotNull(RoutingContext.withRead(() -> failover.getConnection()));
+        Assertions.assertNotNull(RoutingContext.withRead(() -> failover.getConnection()));
 
         ds.close();
-        Assert.assertSame(master, ds.master());
-        Assert.assertEquals(1, ds.slaves().size());
+        Assertions.assertSame(master, ds.master());
+        Assertions.assertEquals(1, ds.slaves().size());
     }
 
     @Test
@@ -57,22 +57,22 @@ public class RoutingAndShardingTest {
         shards.put("ds0", h2("shard0"));
         shards.put("ds1", h2("shard1"));
         ShardingDataSource ds = ShardingDataSource.hashMod(shards);
-        Assert.assertEquals(2, ds.shardCount());
-        Assert.assertEquals(0, ds.routeIndex());
-        Assert.assertSame(ds.shard(0), ds.resolve());
+        Assertions.assertEquals(2, ds.shardCount());
+        Assertions.assertEquals(0, ds.routeIndex());
+        Assertions.assertSame(ds.shard(0), ds.resolve());
 
         Object key = 42;
         int expected = Math.floorMod(key.hashCode(), 2);
-        Assert.assertEquals(Integer.valueOf(expected), RoutingContext.withShardKey(key, ds::routeIndex));
-        Assert.assertSame(ds.shard(expected), RoutingContext.withShardKey(key, ds::resolve));
+        Assertions.assertEquals(Integer.valueOf(expected), RoutingContext.withShardKey(key, ds::routeIndex));
+        Assertions.assertSame(ds.shard(expected), RoutingContext.withShardKey(key, ds::resolve));
 
         ShardingTableRouter router = new ShardingTableRouter(4);
-        Assert.assertEquals("t_order_" + Math.floorMod(7, 4), router.physicalTable("t_order", 7));
+        Assertions.assertEquals("t_order_" + Math.floorMod(7, 4), router.physicalTable("t_order", 7));
         String sql = router.rewrite("SELECT * FROM t_order WHERE id = ?", "t_order", 7);
-        Assert.assertTrue(sql.contains("t_order_" + Math.floorMod(7, 4)));
+        Assertions.assertTrue(sql.contains("t_order_" + Math.floorMod(7, 4)));
         // 已带后缀的物理表名不被误伤
         String kept = router.rewrite("SELECT * FROM t_order_1", "t_order", 7);
-        Assert.assertEquals("SELECT * FROM t_order_1", kept);
+        Assertions.assertEquals("SELECT * FROM t_order_1", kept);
         ds.close();
     }
 
@@ -82,14 +82,14 @@ public class RoutingAndShardingTest {
         JdbcDataSource slave = h2("tx_slave");
         ReadWriteDataSource ds = ReadWriteDataSource.of(master, slave);
         TransactionManager tm = new TransactionManager(ds);
-        Assert.assertFalse(tm.isRouteReadOnlyToSlave());
+        Assertions.assertFalse(tm.isRouteReadOnlyToSlave());
         tm.routeReadOnlyToSlave(true);
-        Assert.assertTrue(tm.isRouteReadOnlyToSlave());
+        Assertions.assertTrue(tm.isRouteReadOnlyToSlave());
 
         tm.begin(com.zifang.util.db.define.Propagation.REQUIRED,
                 com.zifang.util.db.define.Isolation.DEFAULT, true);
         try {
-            Assert.assertNotNull(tm.currentConnection());
+            Assertions.assertNotNull(tm.currentConnection());
         } finally {
             tm.commit();
         }

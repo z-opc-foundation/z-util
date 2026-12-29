@@ -1,6 +1,6 @@
 package com.zifang.util.core.io.file;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
@@ -9,7 +9,7 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * FileHashUtil 测试
@@ -86,20 +86,24 @@ public class FileHashUtilTest {
         assertEquals(expected, FileHashUtil.md5(tmp));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testMd5Null方法。
      */
     public void testMd5Null() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileHashUtil.md5(null);
+        });
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testMd5NonExistent方法。
      */
     public void testMd5NonExistent() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileHashUtil.md5(new File("/non/existent/file.txt"));
+        });
     }
 
     // ==================== sha1 ====================
@@ -114,20 +118,24 @@ public class FileHashUtilTest {
         assertEquals(expected, FileHashUtil.sha1(tmp));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testSha1Null方法。
      */
     public void testSha1Null() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileHashUtil.sha1(null);
+        });
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testSha1NonExistent方法。
      */
     public void testSha1NonExistent() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileHashUtil.sha1(new File("/non/existent/file.txt"));
+        });
     }
 
     // ==================== sha256 ====================
@@ -162,20 +170,24 @@ public class FileHashUtilTest {
         assertEquals(expected, FileHashUtil.sha256(tmp));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testSha256Null方法。
      */
     public void testSha256Null() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileHashUtil.sha256(null);
+        });
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testSha256NonExistent方法。
      */
     public void testSha256NonExistent() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileHashUtil.sha256(new File("/non/existent/file.txt"));
+        });
     }
 
     // ==================== hash (generic) ====================
@@ -210,30 +222,36 @@ public class FileHashUtilTest {
         assertEquals(expected, FileHashUtil.hash(tmp, "SHA-1"));
     }
 
-    @Test(expected = NoSuchAlgorithmException.class)
+    @Test
     /**
      * testHashInvalidAlgorithm方法。
      */
     public void testHashInvalidAlgorithm() throws Exception {
+        NoSuchAlgorithmException ex = assertThrows(NoSuchAlgorithmException.class, () -> {
         File tmp = tmpFile("test");
         FileHashUtil.hash(tmp, "INVALID_ALGO");
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testHashAlgorithmNull方法。
      */
     public void testHashAlgorithmNull() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         File tmp = tmpFile("test");
         FileHashUtil.hash(tmp, null);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testHashFileNull方法。
      */
     public void testHashFileNull() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileHashUtil.hash(null, "MD5");
+        });
     }
 
     // ==================== fileType (magic bytes) ====================
@@ -361,20 +379,24 @@ public class FileHashUtilTest {
         assertNull(FileHashUtil.fileType(tmp));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testFileTypeNull方法。
      */
     public void testFileTypeNull() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileHashUtil.fileType(null);
+        });
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testFileTypeNonExistent方法。
      */
     public void testFileTypeNonExistent() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileHashUtil.fileType(new File("/non/existent/file.txt"));
+        });
     }
 
     // ==================== isImage ====================
@@ -461,19 +483,23 @@ public class FileHashUtilTest {
         tmp.delete();
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testIsImageNull方法。
      */
     public void testIsImageNull() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileHashUtil.isImage(null);
+        });
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testIsImageNonExistent方法。
      */
     public void testIsImageNonExistent() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         FileHashUtil.isImage(new File("/non/existent/file.txt"));
+        });
     }
 }

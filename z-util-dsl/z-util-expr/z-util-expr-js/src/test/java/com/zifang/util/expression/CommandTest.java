@@ -3,7 +3,7 @@ package com.zifang.util.expression;
 import com.zifang.util.expression.instruction.Instruction;
 import com.zifang.util.expression.instruction.InstructionExecutor;
 import com.zifang.util.expression.instruction.OperatorStack;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;

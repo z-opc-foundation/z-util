@@ -1,6 +1,6 @@
 package com.zifang.util.monitor.thread.alarm;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * AlarmServiceTest类。

@@ -5,12 +5,12 @@ import com.zifang.util.xml.binding.annotation.XmlElementWrapper;
 import com.zifang.util.xml.binding.annotation.XmlRootElement;
 import com.zifang.util.xml.binding.annotation.XmlType;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * XmlBinding 自研注解路径完整测试。
@@ -203,6 +203,6 @@ public class XmlBindingTest {
     public void testAutoRootName() {
         Item item = new Item("C01", "Pro", "City");
         String xml = XmlBinding.toXml(item);
-        assertTrue("Expected to start with <Item>, got: " + xml, xml.startsWith("<Item>"));
+        assertTrue( xml.startsWith("<Item>"), "Expected to start with <Item>, got: " + xml);
     }
 }

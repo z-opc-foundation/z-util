@@ -1,8 +1,8 @@
 package com.zifang.util.core.lang.serialize;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ByteWriter/ByteReader 单元测试。
@@ -200,12 +200,14 @@ public class ByteWriterReaderTest {
         assertArrayEquals(data, out);
     }
 
-    @Test(expected = IndexOutOfBoundsException.class)
+    @Test
     public void testReadInsufficientThrows() {
+        IndexOutOfBoundsException ex = assertThrows(IndexOutOfBoundsException.class, () -> {
         ByteWriter w = new ByteWriter();
         w.writeByte(1);
         ByteReader r = new ByteReader(w.toBytes());
         r.readInt();  // only 1 byte available
+        });
     }
 
     @Test

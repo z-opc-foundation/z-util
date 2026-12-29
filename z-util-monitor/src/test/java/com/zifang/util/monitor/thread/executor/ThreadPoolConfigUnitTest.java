@@ -4,11 +4,11 @@ import com.zifang.util.monitor.thread.alarm.AlarmPolicy;
 import com.zifang.util.monitor.thread.alarm.AlarmService;
 import com.zifang.util.monitor.thread.alarm.LogAlarmService;
 import com.zifang.util.monitor.thread.alarm.ThreadPoolOvertimeAlarmPolicy;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ThreadPoolConfigUnitTest类。
@@ -17,7 +17,7 @@ public class ThreadPoolConfigUnitTest {
 
     private ThreadPoolConfigUnit configUnit;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */

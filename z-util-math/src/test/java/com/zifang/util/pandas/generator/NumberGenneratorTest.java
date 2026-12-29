@@ -1,10 +1,8 @@
 package com.zifang.util.pandas.generator;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 /**
  * NumberGennerator 素数筛测试
@@ -25,7 +23,7 @@ public class NumberGenneratorTest {
                     break;
                 }
             }
-            assertEquals("i=" + i, shouldBePrime, isPrime[i]);
+            assertEquals( shouldBePrime,  isPrime[i], "i=" + i);
         }
     }
 
@@ -58,8 +56,10 @@ public class NumberGenneratorTest {
         assertEquals(168, count);
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testNegativeLimitRejected() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         NumberGennerator.primeNumber(-1);
+        });
     }
 }

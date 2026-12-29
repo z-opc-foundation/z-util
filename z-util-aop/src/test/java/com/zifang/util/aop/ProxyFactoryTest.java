@@ -1,10 +1,10 @@
 package com.zifang.util.aop;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 自研 JDK Proxy AOP 测试（不依赖 aspectj/cglib/spring）。

@@ -1,9 +1,8 @@
 package com.zifang.util.core.lang.primitive;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 /**
  * FloatUtilTest类。
@@ -30,12 +29,14 @@ public class FloatUtilTest {
         assertEquals(Float.valueOf(Float.MIN_VALUE), FloatUtil.parseFloat(String.valueOf(Float.MIN_VALUE)));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * parseFloat_withInvalidString方法。
      */
     public void parseFloat_withInvalidString() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         FloatUtil.parseFloat("not a number");
+        });
     }
 
     @Test
@@ -73,11 +74,13 @@ public class FloatUtilTest {
         assertEquals(Float.valueOf("3.14"), FloatUtil.parseFloatOrDefault("3.14", Float.valueOf("99.9")));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * parseFloatOrDefault_withInvalidValue方法。
      */
     public void parseFloatOrDefault_withInvalidValue() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         FloatUtil.parseFloatOrDefault("notanumber", Float.valueOf("0"));
+        });
     }
 }

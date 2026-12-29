@@ -6,19 +6,19 @@ import com.zifang.util.db.plugin.PaginationInterceptor;
 import com.zifang.util.db.session.SqlSession;
 import com.zifang.util.db.session.SqlSessionFactory;
 import com.zifang.util.db.session.SqlSessionFactoryBuilder;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class FrameworkPaginationTest {
 
     private SqlSessionFactory factory;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         DataSource ds = FrameworkTestSupport.newDataSource("framework_page");
         FrameworkTestSupport.exec(ds, "DELETE FROM t_user", "ALTER TABLE t_user ALTER COLUMN id RESTART WITH 1");

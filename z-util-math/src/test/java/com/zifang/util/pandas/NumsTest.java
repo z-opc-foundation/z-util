@@ -2,7 +2,7 @@ package com.zifang.util.pandas;
 
 import com.zifang.util.pandas.num.Num;
 import com.zifang.util.pandas.num.Nums;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * NumsTest类。

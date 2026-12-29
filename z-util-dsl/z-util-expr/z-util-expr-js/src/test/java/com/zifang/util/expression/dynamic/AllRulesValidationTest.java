@@ -2,7 +2,9 @@ package com.zifang.util.expression.dynamic;
 
 import com.zifang.util.dsl.g4.DynamicLexer;
 import com.zifang.util.dsl.token.Token;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 
@@ -33,7 +35,7 @@ public class AllRulesValidationTest {
         lexer.setInput("   \t\t  \r\n\r\n");
         List<Token> tokens = lexer.tokenize();
         // Space is HIDDEN - should produce no tokens
-        org.junit.Assert.assertTrue("Space should be hidden", tokens.isEmpty());
+        assertTrue( tokens.isEmpty(), "Space should be hidden");
     }
 
     // ==================== 注释测试 ====================
@@ -44,8 +46,8 @@ public class AllRulesValidationTest {
         lexer.setInput("// this is a line comment\nvar x = 1;");
         List<Token> tokens = lexer.tokenize();
         // LineComment is HIDDEN - should only see var, x, =, 1, ;
-        org.junit.Assert.assertFalse("Should have tokens", tokens.isEmpty());
-        org.junit.Assert.assertEquals("First token should be Var", "Var", tokens.get(0).getTokenName());
+        assertFalse( tokens.isEmpty(), "Should have tokens");
+        assertEquals( "Var",  tokens.get(0).getTokenName(), "First token should be Var");
     }
 
     @Test
@@ -53,8 +55,8 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("/* multi\nline\ncomment */var x = 1;");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertFalse("Should have tokens", tokens.isEmpty());
-        org.junit.Assert.assertEquals("First token should be Var", "Var", tokens.get(0).getTokenName());
+        assertFalse( tokens.isEmpty(), "Should have tokens");
+        assertEquals( "Var",  tokens.get(0).getTokenName(), "First token should be Var");
     }
 
     // ==================== 关键字测试 ====================
@@ -65,7 +67,7 @@ public class AllRulesValidationTest {
         String keywords = "var let const function return if else for while do break continue true false null undefined";
         lexer.setInput(keywords);
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 16 keyword tokens", 16, tokens.size());
+        assertEquals( 16,  tokens.size(), "Expected 16 keyword tokens");
     }
 
     // ==================== 标识符测试 ====================
@@ -75,9 +77,9 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("foo _bar baz123 _123 ABC xyz XYZ");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 7 identifiers", 7, tokens.size());
+        assertEquals( 7,  tokens.size(), "Expected 7 identifiers");
         for (Token t : tokens) {
-            org.junit.Assert.assertEquals("Expected Identifier", "Identifier", t.getTokenName());
+            assertEquals( "Identifier",  t.getTokenName(), "Expected Identifier");
         }
     }
 
@@ -86,9 +88,9 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("123abc"); // should tokenize as IntLiteral then Identifier
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 2 tokens", 2, tokens.size());
-        org.junit.Assert.assertEquals("First should be IntLiteral", "IntLiteral", tokens.get(0).getTokenName());
-        org.junit.Assert.assertEquals("Second should be Identifier", "Identifier", tokens.get(1).getTokenName());
+        assertEquals( 2,  tokens.size(), "Expected 2 tokens");
+        assertEquals( "IntLiteral",  tokens.get(0).getTokenName(), "First should be IntLiteral");
+        assertEquals( "Identifier",  tokens.get(1).getTokenName(), "Second should be Identifier");
     }
 
     // ==================== 字符串字面量测试 ====================
@@ -98,9 +100,9 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("\"hello world\" \"foo\\tbar\\n\" \"escape\\\\quote\\\"\" \"\"");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 4 string tokens", 4, tokens.size());
+        assertEquals( 4,  tokens.size(), "Expected 4 string tokens");
         for (Token t : tokens) {
-            org.junit.Assert.assertEquals("Expected StringLiteral", "StringLiteral", t.getTokenName());
+            assertEquals( "StringLiteral",  t.getTokenName(), "Expected StringLiteral");
         }
     }
 
@@ -109,9 +111,9 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("'hello world' 'foo\\'bar' '\\\\'");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 3 string tokens", 3, tokens.size());
+        assertEquals( 3,  tokens.size(), "Expected 3 string tokens");
         for (Token t : tokens) {
-            org.junit.Assert.assertEquals("Expected SingleQuoteString", "SingleQuoteString", t.getTokenName());
+            assertEquals( "SingleQuoteString",  t.getTokenName(), "Expected SingleQuoteString");
         }
     }
 
@@ -120,8 +122,8 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("\"\\t\\r\\n\\\"\\\\\"");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 1 token", 1, tokens.size());
-        org.junit.Assert.assertEquals("Expected StringLiteral", "StringLiteral", tokens.get(0).getTokenName());
+        assertEquals( 1,  tokens.size(), "Expected 1 token");
+        assertEquals( "StringLiteral",  tokens.get(0).getTokenName(), "Expected StringLiteral");
     }
 
     @Test
@@ -130,7 +132,7 @@ public class AllRulesValidationTest {
         lexer.setInput("\"unclosed string");
         try {
             lexer.tokenize();
-            org.junit.Assert.fail("Should throw for unclosed string");
+            fail("Should throw for unclosed string");
         } catch (RuntimeException e) {
             // expected
         }
@@ -142,7 +144,7 @@ public class AllRulesValidationTest {
         lexer.setInput("'unclosed");
         try {
             lexer.tokenize();
-            org.junit.Assert.fail("Should throw for unclosed single quote");
+            fail("Should throw for unclosed single quote");
         } catch (RuntimeException e) {
             // expected
         }
@@ -155,9 +157,9 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("0 123 999 007");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 4 int tokens", 4, tokens.size());
+        assertEquals( 4,  tokens.size(), "Expected 4 int tokens");
         for (Token t : tokens) {
-            org.junit.Assert.assertEquals("Expected IntLiteral", "IntLiteral", t.getTokenName());
+            assertEquals( "IntLiteral",  t.getTokenName(), "Expected IntLiteral");
         }
     }
 
@@ -167,7 +169,7 @@ public class AllRulesValidationTest {
         lexer.setInput("0.0 1.234 99.99 .5");
         List<Token> tokens = lexer.tokenize();
         // 0.0, 1.234, 99.99 = DecimalLiteral; .5 = Dot + IntLiteral
-        org.junit.Assert.assertEquals("Expected 5 tokens", 5, tokens.size());
+        assertEquals( 5,  tokens.size(), "Expected 5 tokens");
     }
 
     @Test
@@ -175,9 +177,9 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("0x0 0x1F 0xabcdef 0xABCDEF");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 4 hex tokens", 4, tokens.size());
+        assertEquals( 4,  tokens.size(), "Expected 4 hex tokens");
         for (Token t : tokens) {
-            org.junit.Assert.assertEquals("Expected HexLiteral", "HexLiteral", t.getTokenName());
+            assertEquals( "HexLiteral",  t.getTokenName(), "Expected HexLiteral");
         }
     }
 
@@ -190,7 +192,7 @@ public class AllRulesValidationTest {
         List<Token> tokens = lexer.tokenize();
         // 19 operators: + - * / % = < > <= >= == != && || ! & | ~ ^
         // Note: <= and >= are single tokens, not two
-        org.junit.Assert.assertEquals("Expected 19 operator tokens", 19, tokens.size());
+        assertEquals( 19,  tokens.size(), "Expected 19 operator tokens");
     }
 
     @Test
@@ -198,11 +200,11 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("<= >= == !=");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 4 tokens", 4, tokens.size());
-        org.junit.Assert.assertEquals("LessEqual", tokens.get(0).getTokenName());
-        org.junit.Assert.assertEquals("GreaterEqual", tokens.get(1).getTokenName());
-        org.junit.Assert.assertEquals("Equal", tokens.get(2).getTokenName());
-        org.junit.Assert.assertEquals("NotEqual", tokens.get(3).getTokenName());
+        assertEquals( 4,  tokens.size(), "Expected 4 tokens");
+        assertEquals("LessEqual", tokens.get(0).getTokenName());
+        assertEquals("GreaterEqual", tokens.get(1).getTokenName());
+        assertEquals("Equal", tokens.get(2).getTokenName());
+        assertEquals("NotEqual", tokens.get(3).getTokenName());
     }
 
     // ==================== 界符测试 ====================
@@ -214,7 +216,7 @@ public class AllRulesValidationTest {
         List<Token> tokens = lexer.tokenize();
         // 12 tokens: ( ) { } [ ] ; , . : ? :
         // Note: . and : are single tokens
-        org.junit.Assert.assertEquals("Expected 12 delimiter tokens", 12, tokens.size());
+        assertEquals( 12,  tokens.size(), "Expected 12 delimiter tokens");
     }
 
     // ==================== 复杂代码片段测试 ====================
@@ -229,7 +231,7 @@ public class AllRulesValidationTest {
                 "var result = fib(10);";
         lexer.setInput(code);
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertTrue("Should have many tokens", tokens.size() > 20);
+        assertTrue( tokens.size() > 20, "Should have many tokens");
     }
 
     @Test
@@ -241,10 +243,10 @@ public class AllRulesValidationTest {
         boolean hasRightBracket = tokens.stream().anyMatch(t -> t.getTokenName().equals("RightBracket"));
         boolean hasLeftBrace = tokens.stream().anyMatch(t -> t.getTokenName().equals("LeftBrace"));
         boolean hasRightBrace = tokens.stream().anyMatch(t -> t.getTokenName().equals("RightBrace"));
-        org.junit.Assert.assertTrue("Should have LeftBracket", hasLeftBracket);
-        org.junit.Assert.assertTrue("Should have RightBracket", hasRightBracket);
-        org.junit.Assert.assertTrue("Should have LeftBrace", hasLeftBrace);
-        org.junit.Assert.assertTrue("Should have RightBrace", hasRightBrace);
+        assertTrue( hasLeftBracket, "Should have LeftBracket");
+        assertTrue( hasRightBracket, "Should have RightBracket");
+        assertTrue( hasLeftBrace, "Should have LeftBrace");
+        assertTrue( hasRightBrace, "Should have RightBrace");
     }
 
     @Test
@@ -254,8 +256,8 @@ public class AllRulesValidationTest {
         List<Token> tokens = lexer.tokenize();
         boolean hasQuestion = tokens.stream().anyMatch(t -> t.getTokenName().equals("Question"));
         boolean hasColon = tokens.stream().anyMatch(t -> t.getTokenName().equals("Colon"));
-        org.junit.Assert.assertTrue("Should have Question", hasQuestion);
-        org.junit.Assert.assertTrue("Should have Colon", hasColon);
+        assertTrue( hasQuestion, "Should have Question");
+        assertTrue( hasColon, "Should have Colon");
     }
 
     @Test
@@ -264,7 +266,7 @@ public class AllRulesValidationTest {
         lexer.setInput("\"line1\nline2\"");
         try {
             lexer.tokenize();
-            org.junit.Assert.fail("Should throw for string with newline");
+            fail("Should throw for string with newline");
         } catch (RuntimeException e) {
             // expected
         }
@@ -275,7 +277,7 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("\"\" ''");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 2 tokens", 2, tokens.size());
+        assertEquals( 2,  tokens.size(), "Expected 2 tokens");
     }
 
     @Test
@@ -283,8 +285,8 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("\"abc def\"");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 1 token", 1, tokens.size());
-        org.junit.Assert.assertEquals("StringLiteral", tokens.get(0).getTokenName());
+        assertEquals( 1,  tokens.size(), "Expected 1 token");
+        assertEquals("StringLiteral", tokens.get(0).getTokenName());
     }
 
     @Test
@@ -292,8 +294,8 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("\"\\x41\\x42\"");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 1 token", 1, tokens.size());
-        org.junit.Assert.assertEquals("StringLiteral", tokens.get(0).getTokenName());
+        assertEquals( 1,  tokens.size(), "Expected 1 token");
+        assertEquals("StringLiteral", tokens.get(0).getTokenName());
     }
 
     @Test
@@ -305,10 +307,10 @@ public class AllRulesValidationTest {
         boolean hasBitOr = tokens.stream().anyMatch(t -> t.getTokenName().equals("BitOr"));
         boolean hasXor = tokens.stream().anyMatch(t -> t.getTokenName().equals("Xor"));
         boolean hasBitNot = tokens.stream().anyMatch(t -> t.getTokenName().equals("BitNot"));
-        org.junit.Assert.assertTrue("Should have BitAnd", hasBitAnd);
-        org.junit.Assert.assertTrue("Should have BitOr", hasBitOr);
-        org.junit.Assert.assertTrue("Should have Xor", hasXor);
-        org.junit.Assert.assertTrue("Should have BitNot", hasBitNot);
+        assertTrue( hasBitAnd, "Should have BitAnd");
+        assertTrue( hasBitOr, "Should have BitOr");
+        assertTrue( hasXor, "Should have Xor");
+        assertTrue( hasBitNot, "Should have BitNot");
     }
 
     @Test
@@ -318,8 +320,8 @@ public class AllRulesValidationTest {
         List<Token> tokens = lexer.tokenize();
         boolean hasFor = tokens.stream().anyMatch(t -> t.getTokenName().equals("For"));
         boolean hasSemiColon = tokens.stream().anyMatch(t -> t.getTokenName().equals("SemiColon"));
-        org.junit.Assert.assertTrue("Should have For", hasFor);
-        org.junit.Assert.assertTrue("Should have SemiColon", hasSemiColon);
+        assertTrue( hasFor, "Should have For");
+        assertTrue( hasSemiColon, "Should have SemiColon");
     }
 
     @Test
@@ -329,8 +331,8 @@ public class AllRulesValidationTest {
         List<Token> tokens = lexer.tokenize();
         boolean hasWhile = tokens.stream().anyMatch(t -> t.getTokenName().equals("While"));
         boolean hasDo = tokens.stream().anyMatch(t -> t.getTokenName().equals("Do"));
-        org.junit.Assert.assertTrue("Should have While", hasWhile);
-        org.junit.Assert.assertTrue("Should have Do", hasDo);
+        assertTrue( hasWhile, "Should have While");
+        assertTrue( hasDo, "Should have Do");
     }
 
     @Test
@@ -338,9 +340,9 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("break; continue;");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 4 tokens", 4, tokens.size());
-        org.junit.Assert.assertEquals("Break", tokens.get(0).getTokenName());
-        org.junit.Assert.assertEquals("Continue", tokens.get(2).getTokenName());
+        assertEquals( 4,  tokens.size(), "Expected 4 tokens");
+        assertEquals("Break", tokens.get(0).getTokenName());
+        assertEquals("Continue", tokens.get(2).getTokenName());
     }
 
     @Test
@@ -349,7 +351,7 @@ public class AllRulesValidationTest {
         lexer.setInput("obj.property method()");
         List<Token> tokens = lexer.tokenize();
         boolean hasDot = tokens.stream().anyMatch(t -> t.getTokenName().equals("Dot"));
-        org.junit.Assert.assertTrue("Should have Dot", hasDot);
+        assertTrue( hasDot, "Should have Dot");
     }
 
     @Test
@@ -358,7 +360,7 @@ public class AllRulesValidationTest {
         lexer.setInput("var x = 1, y = 2, z = 3;");
         List<Token> tokens = lexer.tokenize();
         long commaCount = tokens.stream().filter(t -> t.getTokenName().equals("Comma")).count();
-        org.junit.Assert.assertEquals("Expected 2 commas", 2, commaCount);
+        assertEquals( 2,  commaCount, "Expected 2 commas");
     }
 
     // ==================== 边界错误测试 ====================
@@ -369,7 +371,7 @@ public class AllRulesValidationTest {
         try {
             lexer.setInput("@");
             lexer.tokenize();
-            org.junit.Assert.fail("Should throw for unknown char");
+            fail("Should throw for unknown char");
         } catch (RuntimeException e) {
             // expected
         }
@@ -380,7 +382,7 @@ public class AllRulesValidationTest {
         DynamicLexer lexer = createLexer();
         lexer.setInput("123456789012345678901234567890");
         List<Token> tokens = lexer.tokenize();
-        org.junit.Assert.assertEquals("Expected 1 token", 1, tokens.size());
-        org.junit.Assert.assertEquals("IntLiteral", tokens.get(0).getTokenName());
+        assertEquals( 1,  tokens.size(), "Expected 1 token");
+        assertEquals("IntLiteral", tokens.get(0).getTokenName());
     }
 }

@@ -1,11 +1,11 @@
 package com.zifang.util.bc.bytecode.decompile.core;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * ParamsHandler.getParams 测试：方法描述符参数段 → 已转换的类型名列表。

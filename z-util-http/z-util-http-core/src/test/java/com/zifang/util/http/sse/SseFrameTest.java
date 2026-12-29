@@ -1,6 +1,6 @@
 package com.zifang.util.http.sse;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -9,9 +9,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * SseFrame的单元测试，含帧原子性要求。
@@ -61,8 +61,8 @@ public class SseFrameTest {
     public void testWriteToStreamIsSingleWriteAndFlushed() throws Exception {
         CountingStream stream = new CountingStream();
         SseFrame.create().event("a").appendData("b").writeTo(stream);
-        assertEquals("一帧只能有一次非零 write", 1, stream.writes);
-        assertTrue("写出后必须 flush", stream.flushed);
+        assertEquals( 1,  stream.writes, "一帧只能有一次非零 write");
+        assertTrue( stream.flushed, "写出后必须 flush");
         assertEquals("event: a\ndata: b\n\n", new String(stream.toByteArray(), StandardCharsets.UTF_8));
     }
 
@@ -87,7 +87,7 @@ public class SseFrameTest {
             wire.append(frame.wire());
         }
         List<SseEvent> events = SseParser.parse(wire.toString());
-        assertEquals("心跳注释帧不产出事件", 2, events.size());
+        assertEquals( 2,  events.size(), "心跳注释帧不产出事件");
         assertEquals("token", events.get(0).event());
         assertEquals("{\"text\":\"你好\"}", events.get(0).data());
         assertEquals("7", events.get(0).id());

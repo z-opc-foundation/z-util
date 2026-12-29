@@ -626,13 +626,7 @@
                 <scope>test</scope>
             </dependency>
 
-            <!-- Vintage Engine：让老 JUnit 4 测试（@Test org.junit.Test）在 JUnit 5 平台上跑 -->
-            <dependency>
-                <groupId>org.junit.vintage</groupId>
-                <artifactId>junit-vintage-engine</artifactId>
-                <version>${junit.version}</version>
-                <scope>test</scope>
-            </dependency>
+            <!-- Vintage Engine 已删（2026-12-29：414 个 JUnit4 测试文件全部迁移到 Jupiter） -->
 
             <dependency>
                 <groupId>javax.inject</groupId>
@@ -777,13 +771,8 @@
                 <artifactId>opentest4j</artifactId>
                 <version>1.3.0</version>
             </dependency>
-            <!-- junit:junit 4.13.2（经 vintage engine）声明 hamcrest-core 1.3；地板压成 2.2 并
-                 额外带进 org.hamcrest:hamcrest —— 1.3 才是迁前 38 个模块树里的那一件。 -->
-            <dependency>
-                <groupId>org.hamcrest</groupId>
-                <artifactId>hamcrest-core</artifactId>
-                <version>1.3</version>
-            </dependency>
+            <!-- hamcrest-core 已删（2026-12-29：JUnit4→Jupiter 迁移后仓内零 hamcrest 用法；
+                 junit:junit/vintage 退场后也不再经传递引入） -->
 
             <!-- ==================== 自家 jar 件补齐（2026-10-03） ==================== -->
             <!-- 上方「消费模型」步骤 4 那段注释写的是「jar 模块逐个钉进 DM」，但实测当时只补了
@@ -895,9 +884,9 @@
 
     <!-- ============================================================== -->
     <!-- 全仓统一测试台（parent <dependencies> 直供，所有子模块自动继承）：   -->
-    <!--   * junit-jupiter        5.11.4 — JUnit 5 新测试（API + 引擎）     -->
-    <!--   * junit-vintage-engine 5.11.4 — 老 JUnit 4 测试（org.junit.Test）-->
-    <!--     跑在 JUnit 5 平台上                                            -->
+    <!--   * junit-jupiter 5.11.4 — JUnit 5 测试（API + 引擎）                -->
+    <!--   * junit-vintage-engine 已删（2026-12-29：414 个 JUnit4 测试文件全部  -->
+    <!--     迁移到 Jupiter，仓内零 org.junit.* 残留）                        -->
     <!-- 子模块一律不再各自声明这两件（DSL/IOC/ML/visualization 等 42 处       -->
     <!-- 重复声明已删）；版本/作用域仍由上面 DM 统一下发。                   -->
     <!-- 注意两件事：                                                       -->
@@ -910,11 +899,6 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.junit.vintage</groupId>
-            <artifactId>junit-vintage-engine</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -1,6 +1,6 @@
 package com.zifang.util.cli.util;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.net.MalformedURLException;
@@ -9,7 +9,7 @@ import java.net.URL;
 import java.text.ParseException;
 import java.util.Date;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Unit tests for TypeHandler.
@@ -194,12 +194,14 @@ public class TypeHandlerTest {
         assertEquals((byte) 64, result.byteValue());
     }
 
-    @Test(expected = ParseException.class)
+    @Test
     /**
      * testToNumberUnsupportedType方法。
      */
     public void testToNumberUnsupportedType() throws ParseException {
+        ParseException ex = assertThrows(ParseException.class, () -> {
         TypeHandler.toNumber("123", String.class);
+        });
     }
 
     @Test
@@ -246,12 +248,14 @@ public class TypeHandlerTest {
         assertNull(result);
     }
 
-    @Test(expected = ParseException.class)
+    @Test
     /**
      * testToDateInvalidFormat方法。
      */
     public void testToDateInvalidFormat() throws ParseException {
+        ParseException ex = assertThrows(ParseException.class, () -> {
         TypeHandler.toDate("not-a-date", "yyyy-MM-dd");
+        });
     }
 
     @Test
@@ -342,12 +346,14 @@ public class TypeHandlerTest {
         assertNull(result);
     }
 
-    @Test(expected = MalformedURLException.class)
+    @Test
     /**
      * testToURLInvalid方法。
      */
     public void testToURLInvalid() throws MalformedURLException {
+        MalformedURLException ex = assertThrows(MalformedURLException.class, () -> {
         TypeHandler.toURL("not-a-valid-url");
+        });
     }
 
     // ==================== toFile tests ====================
@@ -402,12 +408,14 @@ public class TypeHandlerTest {
         assertEquals(Integer.class, result);
     }
 
-    @Test(expected = ClassNotFoundException.class)
+    @Test
     /**
      * testToClassNotFound方法。
      */
     public void testToClassNotFound() throws ClassNotFoundException {
+        ClassNotFoundException ex = assertThrows(ClassNotFoundException.class, () -> {
         TypeHandler.toClass("com.nonexistent.ClassName");
+        });
     }
 
     @Test
@@ -634,11 +642,13 @@ public class TypeHandlerTest {
         assertNull(result);
     }
 
-    @Test(expected = ParseException.class)
+    @Test
     /**
      * testCastUnsupportedType方法。
      */
     public void testCastUnsupportedType() throws ParseException, MalformedURLException, ClassNotFoundException {
+        ParseException ex = assertThrows(ParseException.class, () -> {
         TypeHandler.cast("value", Object.class);
+        });
     }
 }

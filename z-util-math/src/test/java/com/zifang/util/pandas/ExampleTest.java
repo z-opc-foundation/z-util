@@ -4,13 +4,13 @@ import com.zifang.util.pandas.matrix.Linalg;
 import com.zifang.util.pandas.num.Maths;
 import com.zifang.util.pandas.num.Num;
 import com.zifang.util.pandas.num.Nums;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * util-math 使用示例测试
@@ -35,7 +35,7 @@ public class ExampleTest {
         // 求和 = 0+2+4+...+18 = 90.0。
         // ⚠️ 原先这里期望 18.0 —— 那是**最后一个元素**（max）而不是 sum，
         // 被误当成总和写进了断言。Num.sum() 实为 reduce((a,b) -> a+b, 0.0)，
-        // 实现一直是对的，错的是期望值（此前被 @Ignore 掩盖）。
+        // 实现一直是对的，错的是期望值（此前被 @Disabled 掩盖）。
         Num doubled = arr.multiply(2);
         assertEquals(90.0, doubled.sum(), 0.001);
         assertEquals(18.0, doubled.max(), 0.001);

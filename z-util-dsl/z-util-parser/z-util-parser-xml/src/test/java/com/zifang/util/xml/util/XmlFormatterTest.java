@@ -3,9 +3,9 @@ package com.zifang.util.xml.util;
 import com.zifang.util.xml.XmlUtil;
 import com.zifang.util.xml.model.XDocument;
 import com.zifang.util.xml.model.XElement;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * XmlFormatter 格式化功能测试。

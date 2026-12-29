@@ -2,12 +2,12 @@ package com.zifang.util.bc.source;
 
 import com.zifang.util.bc.source.generator.JavaSourceGenerator;
 import com.zifang.util.bc.source.generator.info.*;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * JavaSourceGenerator 测试

@@ -1,10 +1,10 @@
 package com.zifang.util.ch;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * MoneyUtil 测试类
@@ -96,12 +96,14 @@ public class MoneyUtilTest {
         assertEquals("壹亿元整", MoneyUtil.digitUppercase(100000000));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * testNumber2CNMontrayInvalidInput方法。
      */
     public void testNumber2CNMontrayInvalidInput() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         MoneyUtil.number2CNMontray("abc");
+        });
     }
 
     @Test

@@ -5,11 +5,11 @@ import com.zifang.util.db.context.DataSourceRegistry;
 import com.zifang.util.db.dialect.H2Dialect;
 import com.zifang.util.db.dialect.SqlType;
 import com.zifang.util.db.meta.DataSourceDTO;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -19,12 +19,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 动态查询端到端：真实建池、建表、写入、条件取数、分页与元数据，跑在 H2 内存库上。
@@ -39,7 +39,7 @@ public class DynamicQueryH2Test {
 
     private DynamicQuery dq;
 
-    @BeforeClass
+    @BeforeAll
     public static void initRegistry() {
         registry = new DataSourceRegistry();
         DataSourceDTO def = new DataSourceDTO();
@@ -51,7 +51,7 @@ public class DynamicQueryH2Test {
         registry.register(def);
     }
 
-    @Before
+    @BeforeEach
     public void createTable() {
         dq = new DynamicQuery(registry.require(CODE), new H2Dialect());
         dq.executeUpdate(SqlSpec.of("DROP TABLE IF EXISTS \"t_order\""));
@@ -64,14 +64,14 @@ public class DynamicQueryH2Test {
         insert(4L, "12.00", "DONE", "app", "备注", "2026-09-23");
     }
 
-    @AfterClass
+    @AfterAll
     public static void closeRegistry() {
         if (registry != null) {
             registry.close();
         }
     }
 
-    @After
+    @AfterEach
     public void dropTable() {
         dq.executeUpdate(SqlSpec.of("DROP TABLE IF EXISTS \"t_order\""));
     }

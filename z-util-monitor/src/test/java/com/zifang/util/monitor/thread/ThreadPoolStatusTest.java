@@ -1,9 +1,9 @@
 package com.zifang.util.monitor.thread;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ThreadPoolStatusTest类。
@@ -12,7 +12,7 @@ public class ThreadPoolStatusTest {
 
     private ThreadPoolStatus status;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */

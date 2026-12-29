@@ -1,9 +1,8 @@
 package com.zifang.util.core.lang.primitive;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 /**
  * IntegerUtilTest类。
@@ -30,12 +29,14 @@ public class IntegerUtilTest {
         assertEquals(Integer.valueOf(Integer.MIN_VALUE), IntegerUtil.parseInteger(String.valueOf(Integer.MIN_VALUE)));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * parseInteger_withInvalidString方法。
      */
     public void parseInteger_withInvalidString() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         IntegerUtil.parseInteger("not a number");
+        });
     }
 
     @Test

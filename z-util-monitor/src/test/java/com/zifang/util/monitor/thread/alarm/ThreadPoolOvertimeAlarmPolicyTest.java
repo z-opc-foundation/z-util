@@ -2,11 +2,11 @@ package com.zifang.util.monitor.thread.alarm;
 
 import com.zifang.util.monitor.thread.StatusLevel;
 import com.zifang.util.monitor.thread.ThreadPoolStatus;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * ThreadPoolOvertimeAlarmPolicyTest类。
@@ -16,7 +16,7 @@ public class ThreadPoolOvertimeAlarmPolicyTest {
     private ThreadPoolOvertimeAlarmPolicy policy;
     private ThreadPoolStatus status;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */

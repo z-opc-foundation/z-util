@@ -2,12 +2,12 @@ package com.zifang.util.bc.bytecode.decompile.core;
 
 import com.zifang.util.bc.bytecode.model.ClassFile;
 import com.zifang.util.bc.bytecode.resolver.ByteCodeResolver;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * SrcCreator 反编译测试

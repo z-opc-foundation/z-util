@@ -1,8 +1,8 @@
 package com.zifang.util.core.io.file;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * FilePathUtilTest类。
@@ -51,12 +51,14 @@ public class FilePathUtilTest {
         assertEquals("user", FilePathUtil.getName("/home/user"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testGetNameWithNull方法。
      */
     public void testGetNameWithNull() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FilePathUtil.getName(null);
+        });
     }
 
     // ==================== getBaseName ====================
@@ -93,12 +95,14 @@ public class FilePathUtilTest {
         assertEquals("archive.tar", FilePathUtil.getBaseName("/home/user/archive.tar.gz"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testGetBaseNameWithNull方法。
      */
     public void testGetBaseNameWithNull() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FilePathUtil.getBaseName(null);
+        });
     }
 
     // ==================== getExtension ====================
@@ -143,12 +147,14 @@ public class FilePathUtilTest {
         assertEquals("", FilePathUtil.getExtension("/home/user/"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testGetExtensionWithNull方法。
      */
     public void testGetExtensionWithNull() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FilePathUtil.getExtension(null);
+        });
     }
 
     // ==================== getParent ====================

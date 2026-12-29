@@ -2,10 +2,10 @@ package com.zifang.util.pandas.interpolate;
 
 import com.zifang.util.pandas.DataFrame;
 import com.zifang.util.pandas.Series;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Interpolator 插值功能测试类

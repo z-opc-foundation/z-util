@@ -1,11 +1,11 @@
 package com.zifang.util.text.token;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * token 估算分档口径：CJK 1:1、其它非 ASCII 2:1、ASCII 4:1，各自取整后求和。

@@ -1,15 +1,15 @@
 package com.zifang.util.devops.git.operations;
 
 import com.zifang.util.devops.git.operations.core.*;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.FileWriter;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * GitClient 单元测试：覆盖 init / add / commit / log / branch / status / tag 等核心操作
@@ -54,20 +54,20 @@ public class GitClientTest {
         f.delete();
     }
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
     public void setUp() throws Exception {
         workDir = createTempDir("git-client-test");
         GitResult<GitRepository> r = GitClient.init(workDir);
-        assertTrue("init 失败: " + r.getMessage(), r.isSuccess());
+        assertTrue( r.isSuccess(), "init 失败: " + r.getMessage());
         repo = r.getData();
         assertNotNull(repo);
         assertEquals(workDir.getAbsolutePath(), repo.getPath());
     }
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */
@@ -104,17 +104,17 @@ public class GitClientTest {
         writeFile(f, "hello world\n");
         // add
         GitResult<Void> addR = GitClient.add(repo, "hello.txt");
-        assertTrue("add 失败: " + addR.getMessage(), addR.isSuccess());
+        assertTrue( addR.isSuccess(), "add 失败: " + addR.getMessage());
         // status 应显示有暂存
         GitResult<GitStatus> st = GitClient.status(repo);
         assertTrue(st.isSuccess());
-        assertFalse("暂存后工作区应不干净", st.getData().isClean());
+        assertFalse( st.getData().isClean(), "暂存后工作区应不干净");
         assertTrue(st.getData().getAdded().contains("hello.txt"));
 
         // commit
         GitAuthor me = new GitAuthor("tester", "tester@example.com");
         GitResult<String> cmt = GitClient.commit(repo, me, "initial commit");
-        assertTrue("commit 失败: " + cmt.getMessage() + " | " + cmt.getStderr(), cmt.isSuccess());
+        assertTrue( cmt.isSuccess(), "commit 失败: " + cmt.getMessage() + " | " + cmt.getStderr());
         assertNotNull(cmt.getData());
         assertTrue(cmt.getData().matches("[0-9a-f]{40}"));
 
@@ -246,7 +246,7 @@ public class GitClientTest {
 
         // soft reset 到 HEAD~1：b 变成已暂存
         GitResult<Void> r = GitClient.reset(repo, "HEAD~1", "soft");
-        assertTrue("reset 失败: " + r.getMessage(), r.isSuccess());
+        assertTrue( r.isSuccess(), "reset 失败: " + r.getMessage());
         assertEquals(1, GitClient.log(repo, 10).getData().size());
     }
 
@@ -334,7 +334,7 @@ public class GitClientTest {
         // 未跟踪文件
         writeFile(new File(workDir, "untracked.txt"), "junk");
         GitResult<String> r = GitClient.clean(repo, false, false);
-        assertTrue("clean dry-run 失败: " + r.getStderr(), r.isSuccess());
+        assertTrue( r.isSuccess(), "clean dry-run 失败: " + r.getStderr());
         // 仍然存在（dry-run 不会删）
         assertTrue(new File(workDir, "untracked.txt").exists());
     }
@@ -343,6 +343,6 @@ public class GitClientTest {
         writeFile(new File(workDir, name), content);
         GitClient.add(repo, name);
         GitResult<String> r = GitClient.commit(repo, new GitAuthor("tester", "tester@example.com"), message);
-        assertTrue("commit 失败: " + r.getMessage() + " | " + r.getStderr(), r.isSuccess());
+        assertTrue( r.isSuccess(), "commit 失败: " + r.getMessage() + " | " + r.getStderr());
     }
 }

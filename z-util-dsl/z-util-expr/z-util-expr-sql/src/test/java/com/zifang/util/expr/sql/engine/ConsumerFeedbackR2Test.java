@@ -2,8 +2,8 @@ package com.zifang.util.expr.sql.engine;
 
 import com.zifang.util.expr.sql.engine.VirtualTableEngine.ColumnDef;
 import com.zifang.util.expr.sql.engine.VirtualTableEngine.Stage;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 消费方（feature-team 低代码平台）反馈第二轮回归测试，对应 1.0.20 修复面：
@@ -27,7 +27,7 @@ public class ConsumerFeedbackR2Test {
 
     private VirtualTableEngine engine;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         engine = new VirtualTableEngine();
         List<Map<String, Object>> orders = new ArrayList<>();
@@ -45,7 +45,7 @@ public class ConsumerFeedbackR2Test {
         // AI 生成 KPI 比率常用写法；之前退化返回 N 行。
         List<Map<String, Object>> r = engine.query(
                 "SELECT SUM(amount) AS total, COUNT(*) AS cnt, SUM(amount)*1.0/COUNT(*) AS avg FROM orders");
-        assertEquals("包裹聚合返回单行而非逐行退化", 1, r.size());
+        assertEquals( 1,  r.size(), "包裹聚合返回单行而非逐行退化");
         Map<String, Object> only = r.get(0);
         assertEquals(1500L, ((Number) only.get("total")).longValue());
         assertEquals(4L, ((Number) only.get("cnt")).longValue());
@@ -90,10 +90,10 @@ public class ConsumerFeedbackR2Test {
     public void r2_p1_4_nowMsReturnsEpochMillis() {
         // 替代 FT 的 LcTimeExpr：管线 now 必须能在 SELECT/WHERE 里直接出 epoch ms。
         Object now = engine.query("SELECT NOW_MS() AS n FROM orders").get(0).get("n");
-        assertTrue("NOW_MS 应返回 Long epoch, 实际: " + (now == null ? "null" : now.getClass()),
-                now instanceof Long);
+        assertTrue(
+                now instanceof Long, "NOW_MS 应返回 Long epoch, 实际: " + (now == null ? "null" : now.getClass()));
         long delta = System.currentTimeMillis() - ((Long) now).longValue();
-        assertTrue("NOW_MS 与 System.currentTimeMillis 误差应小于 5s", Math.abs(delta) < 5_000L);
+        assertTrue( Math.abs(delta) < 5_000L, "NOW_MS 与 System.currentTimeMillis 误差应小于 5s");
     }
 
     @Test
@@ -101,9 +101,9 @@ public class ConsumerFeedbackR2Test {
         // DATE_SUB(d, 3, 'DAY') 与 DateAdd(d, -3, 'DAY') 同形；
         // 这里只验 LS 输出日期可比 CAST 转 STRING，便于管道继续。
         Object shifted = engine.query("SELECT DATE_SUB(CURDATE(), 3, 'DAY') AS d FROM orders").get(0).get("d");
-        assertNotNull("DATE_SUB 应返回非空", shifted);
-        assertTrue("DATE_SUB 应返回 LocalDate, 实际: " + shifted.getClass(),
-                shifted instanceof java.time.LocalDate);
+        assertNotNull( shifted, "DATE_SUB 应返回非空");
+        assertTrue(
+                shifted instanceof java.time.LocalDate, "DATE_SUB 应返回 LocalDate, 实际: " + shifted.getClass());
     }
 
     // ==================== R2-P2-7 BUCKET ====================

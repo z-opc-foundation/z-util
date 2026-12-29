@@ -1,6 +1,8 @@
 package com.zifang.util.core.lang.beans;
 
-import junit.framework.TestCase;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.beans.PropertyEditorSupport;
 import java.util.regex.Matcher;
@@ -9,15 +11,16 @@ import java.util.regex.Pattern;
 /**
  * TestPropertyEditorSupport类。
  */
-public class TestPropertyEditorSupport extends TestCase {
+public class TestPropertyEditorSupport {
 
-    /**
-     * testPropertyEditorSupport方法。
-     */
+    @Test
     public void testPropertyEditorSupport() {
         PropertyEditorSupport support = new UserPropertyEditorSupport();
         support.setAsText("User [age=18, name=yang]");
-        System.out.println(support.getValue());
+        Object value = support.getValue();
+        assertInstanceOf(User.class, value);
+        assertEquals("yang", ((User) value).getName());
+        assertEquals(18, ((User) value).getAge());
     }
 
     static class UserPropertyEditorSupport extends PropertyEditorSupport {

@@ -1,8 +1,8 @@
 package com.zifang.util.flow.engine.runtime;
 import java.util.List;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 
 import com.zifang.util.flow.bpmn.BpmnDiagram;
@@ -14,7 +14,7 @@ import com.zifang.util.flow.config.WorkflowConfiguration;
 
 
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * WorkflowRuntimeEngine 端到端集成测试。
@@ -29,7 +29,7 @@ public class WorkflowRuntimeEngineTest {
     private BpmnXmlParser parser;
     private BpmnModelConverter converter;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */

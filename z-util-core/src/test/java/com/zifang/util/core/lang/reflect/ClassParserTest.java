@@ -2,12 +2,13 @@ package com.zifang.util.core.lang.reflect;
 
 import com.zifang.util.core.lang.converter.ConvertContext;
 import com.zifang.util.core.lang.converter.Converter;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Disabled;
 
 import java.lang.reflect.Type;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 interface IA1 {
 }
@@ -57,7 +58,7 @@ public class ClassParserTest {
     }
 
     @Test
-    @org.junit.Ignore("Lambda泛型擦除作业测试")
+    @Disabled("Lambda泛型擦除作业测试")
     /**
      * test3方法。
      */

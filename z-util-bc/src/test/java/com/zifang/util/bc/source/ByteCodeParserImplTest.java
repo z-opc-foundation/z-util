@@ -1,7 +1,9 @@
 package com.zifang.util.bc.source;
 
 import com.zifang.util.bc.source.parser.ByteCodeParserImpl;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ByteCodeParserImpl 测试
@@ -12,48 +14,58 @@ import org.junit.Test;
  */
 public class ByteCodeParserImplTest {
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testParseNullBytecode方法。
      */
     public void testParseNullBytecode() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         ByteCodeParserImpl parser = new ByteCodeParserImpl();
         parser.parse((byte[]) null);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testParseEmptyBytecode方法。
      */
     public void testParseEmptyBytecode() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         ByteCodeParserImpl parser = new ByteCodeParserImpl();
         parser.parse(new byte[]{});
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testParseNullClass方法。
      */
     public void testParseNullClass() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         ByteCodeParserImpl parser = new ByteCodeParserImpl();
         parser.parse((Class<?>) null);
+        });
     }
 
-    @Test(expected = UnsupportedOperationException.class)
+    @Test
     /**
      * testParseBytecodeThrowsUnsupported方法。
      */
     public void testParseBytecodeThrowsUnsupported() {
+        UnsupportedOperationException ex = assertThrows(UnsupportedOperationException.class, () -> {
         ByteCodeParserImpl parser = new ByteCodeParserImpl();
         parser.parse(new byte[]{0x00});
+        });
     }
 
-    @Test(expected = UnsupportedOperationException.class)
+    @Test
     /**
      * testParseClassThrowsUnsupported方法。
      */
     public void testParseClassThrowsUnsupported() {
+        UnsupportedOperationException ex = assertThrows(UnsupportedOperationException.class, () -> {
         ByteCodeParserImpl parser = new ByteCodeParserImpl();
         parser.parse(String.class);
+        });
     }
 }

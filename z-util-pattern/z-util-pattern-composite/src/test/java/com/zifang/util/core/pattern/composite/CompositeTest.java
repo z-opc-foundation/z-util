@@ -1,13 +1,13 @@
 package com.zifang.util.core.pattern.composite;
 
 import com.zifang.util.core.pattern.composite.tree.*;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CompositeTest类。
@@ -289,12 +289,14 @@ public class CompositeTest {
         assertEquals(root, tree.getRoot());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testTreeCreationWithNullRoot方法。
      */
     public void testTreeCreationWithNullRoot() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         new Tree(null);
+        });
     }
 
     @Test

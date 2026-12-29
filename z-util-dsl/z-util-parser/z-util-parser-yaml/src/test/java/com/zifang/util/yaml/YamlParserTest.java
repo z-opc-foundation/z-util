@@ -5,12 +5,12 @@ import com.zifang.util.yaml.dsl.YamlPathParser;
 import com.zifang.util.yaml.exception.YamlParseException;
 import com.zifang.util.yaml.model.YamlArray;
 import com.zifang.util.yaml.model.YamlMap;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * YamlParserTest类。
@@ -208,7 +208,7 @@ public class YamlParserTest {
         assertEquals(2, items.size());
     }
 
-    @Test(expected = YamlParseException.class)
+    @Test
     /**
      * testParse_InvalidYaml方法。
      */
@@ -216,7 +216,9 @@ public class YamlParserTest {
      * testParse_InvalidYaml方法。
      */
     public void testParse_InvalidYaml() {
+        YamlParseException ex = assertThrows(YamlParseException.class, () -> {
         parser.parse("  invalid:\nyaml: [");
+        });
     }
 
     // --- toYaml(Object) tests ---
@@ -250,7 +252,7 @@ public class YamlParserTest {
         array.add("b");
         String yaml = parser.toYaml(array);
         assertNotNull(yaml);
-        assertTrue("YAML should contain list items: " + yaml, yaml.contains("a") && yaml.contains("b"));
+        assertTrue( yaml.contains("a") && yaml.contains("b"), "YAML should contain list items: " + yaml);
     }
 
     @Test

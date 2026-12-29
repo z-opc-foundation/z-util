@@ -1,9 +1,9 @@
 package com.zifang.util.expr.sql;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * SQL 解析器测试
@@ -12,7 +12,7 @@ public class SqlParserTest {
 
     private SqlParser parser;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         parser = new SqlParser();
     }

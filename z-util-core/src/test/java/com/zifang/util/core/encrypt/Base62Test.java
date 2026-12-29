@@ -1,16 +1,16 @@
 package com.zifang.util.core.encrypt;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.security.SecureRandom;
 import java.util.HashSet;
 import java.util.Random;
 import java.util.Set;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Base62工具类的单元测试。
@@ -26,7 +26,7 @@ public class Base62Test {
         for (int size = 1; size <= 48; size++) {
             byte[] data = new byte[size];
             random.nextBytes(data);
-            assertArrayEquals("size=" + size, data, Base62.decode(Base62.encode(data)));
+            assertArrayEquals( data,  Base62.decode(Base62.encode(data)), "size=" + size);
         }
     }
 
@@ -57,7 +57,7 @@ public class Base62Test {
         new Random(99L).nextBytes(data);
         String encoded = Base62.encode(data);
         for (int i = 0; i < encoded.length(); i++) {
-            assertTrue("unexpected char " + encoded.charAt(i), ALPHABET.indexOf(encoded.charAt(i)) >= 0);
+            assertTrue( ALPHABET.indexOf(encoded.charAt(i)) >= 0, "unexpected char " + encoded.charAt(i));
         }
     }
 

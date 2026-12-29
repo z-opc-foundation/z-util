@@ -7,12 +7,12 @@ import com.zifang.util.serialize.core.CodecConfig;
 import com.zifang.util.serialize.core.ZDeserializer;
 import com.zifang.util.serialize.core.ZSerializer;
 import com.zifang.util.serialize.core.crypto.AesGcmEncryptor;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import javax.crypto.SecretKey;
 import java.io.IOException;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 测试压缩 + 加密功能。
@@ -71,8 +71,8 @@ public class CompressEncryptTest {
         // 验证压缩有效
         ZSerializer noCompress = new ZSerializer();
         byte[] uncompressed = noCompress.toBytes(msg);
-        assertTrue("Compressed should be smaller than uncompressed",
-                compressed.length < uncompressed.length);
+        assertTrue(
+                compressed.length < uncompressed.length, "Compressed should be smaller than uncompressed");
         System.out.printf("Compression: %d -> %d bytes (%.1f%% reduction)%n",
                 uncompressed.length, compressed.length,
                 (1 - (double) compressed.length / uncompressed.length) * 100);
@@ -129,8 +129,9 @@ public class CompressEncryptTest {
         assertEquals(msg.count, loaded.count);
     }
 
-    @Test(expected = IOException.class)
+    @Test
     public void testWrongKeyFails() throws IOException {
+        IOException ex = assertThrows(IOException.class, () -> {
         BigMessage msg = new BigMessage();
         msg.id = 4L;
         msg.payload = "Encrypted";
@@ -150,5 +151,6 @@ public class CompressEncryptTest {
                 .encryptor(new AesGcmEncryptor(key2))
                 .build();
         new ZDeserializer().useConfig(decryptConfig).fromBytes(encrypted, BigMessage.class);
+        });
     }
 }

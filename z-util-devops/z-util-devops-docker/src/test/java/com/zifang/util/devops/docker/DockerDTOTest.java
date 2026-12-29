@@ -4,12 +4,12 @@ import com.zifang.util.devops.docker.dto.ContainerDTO;
 import com.zifang.util.devops.docker.dto.ImageDTO;
 import com.zifang.util.devops.docker.dto.NetworkDTO;
 import com.zifang.util.devops.docker.dto.VolumeDTO;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * DockerDTOTest类。

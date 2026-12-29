@@ -3,11 +3,8 @@ package com.zifang.util.codegen.it;
 import com.zifang.util.codegen.it.model.Account;
 import com.zifang.util.codegen.it.model.Product;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Lombok 性质特性集的集成测试：断言编译期注入出来的成员真的能用。

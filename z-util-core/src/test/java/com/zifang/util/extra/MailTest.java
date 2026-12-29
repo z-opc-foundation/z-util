@@ -2,9 +2,9 @@ package com.zifang.util.extra;
 
 import com.zifang.util.core.extra.mail.Mail;
 import com.zifang.util.core.extra.mail.MailConfig;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 邮件工具测试
@@ -96,26 +96,30 @@ public class MailTest {
         assertTrue(mail.getContent().contains("<h1>"));
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     /**
      * testMailValidateNoRecipient方法。
      */
     public void testMailValidateNoRecipient() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         Mail mail = Mail.create()
                 .subject("Test")
                 .content("Content");
         mail.validate();
+        });
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     /**
      * testMailValidateNoSubject方法。
      */
     public void testMailValidateNoSubject() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         Mail mail = Mail.create()
                 .to("recipient@example.com")
                 .content("Content");
         mail.validate();
+        });
     }
 
     @Test

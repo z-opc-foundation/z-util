@@ -29,10 +29,8 @@
         <!-- kryo 已删（2026-12-29）：仅供跑分工具 ZSerializeVsKryoBench（手搓 main()
              计时，非 JMH）使用，性能基准由自研 CodeGenVsReflectBench（codegen Codec
              vs 反射 Codec，@Test 可持续跑）承担，第三方参照物退场 -->
-        <!-- junit:junit 直条已换（2026-10-01）：直挂 JUnit4 会让 surefire 去解析 surefire-junit4
-             provider——本机没缓存、离线/证书受限环境直接卡死。改用全仓既定的 vintage-engine 路线
-             （platform provider 各模块已缓存）：@Test/@Before 用例零改动，junit:junit 4.13.2
-             经 vintage 传递仍在。 -->
+        <!-- JUnit4 直条/vintage 路线已退场（2026-12-29：全仓测试迁移到 Jupiter，
+             测试台由根 POM 继承的 junit-jupiter 直供） -->
     </dependencies>
 
     <build>

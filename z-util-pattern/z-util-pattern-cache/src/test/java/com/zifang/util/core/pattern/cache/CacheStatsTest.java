@@ -1,9 +1,9 @@
 package com.zifang.util.core.pattern.cache;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CacheStats 单元测试：各计数器、命中率、平均加载耗时、recordRemoval 按 cause 分类、toString。
@@ -12,7 +12,7 @@ public class CacheStatsTest {
 
     private CacheStats stats;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         stats = new CacheStats();
     }

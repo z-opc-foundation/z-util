@@ -1,15 +1,15 @@
 package com.zifang.util.text.token;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 分词口径的正反两侧：中英各自切对、停用词丢掉、单字汉字不再被整段丢弃。
@@ -24,7 +24,7 @@ public class MixedTokenizerTest {
         assertTrue(terms.contains("quick"));
         assertTrue(terms.contains("brown"));
         assertTrue(terms.contains("fox"));
-        assertFalse("停用词必须丢掉", terms.contains("the"));
+        assertFalse( terms.contains("the"), "停用词必须丢掉");
     }
 
     @Test
@@ -43,14 +43,14 @@ public class MixedTokenizerTest {
     public void singleCjkCharIsKept() {
         // 被收编的原实现对所有 token 一律「长度 ≤ 1 就丢」，单字汉字会被整段丢掉
         List<String> terms = tokenizer.tokenize("猫");
-        assertTrue("单个汉字必须产出 unigram", terms.contains("猫"));
+        assertTrue( terms.contains("猫"), "单个汉字必须产出 unigram");
     }
 
     @Test
     public void cjkStopWordUnigramDroppedButBigramKept() {
         List<String> terms = tokenizer.tokenize("我的书");
-        assertFalse("停用词单字必须丢", terms.contains("的"));
-        assertTrue("bigram 保留", terms.contains("我的") || terms.contains("的书"));
+        assertFalse( terms.contains("的"), "停用词单字必须丢");
+        assertTrue( terms.contains("我的") || terms.contains("的书"), "bigram 保留");
     }
 
     @Test
@@ -72,8 +72,8 @@ public class MixedTokenizerTest {
         MixedTokenizer custom = new MixedTokenizer(
                 new HashSet<>(Collections.singletonList("quick")), 4);
         List<String> terms = custom.tokenize("quick brown fox");
-        assertFalse("自定义停用词生效", terms.contains("quick"));
-        assertFalse("最小长度 4：brown 保留、fox 丢掉", terms.contains("fox"));
+        assertFalse( terms.contains("quick"), "自定义停用词生效");
+        assertFalse( terms.contains("fox"), "最小长度 4：brown 保留、fox 丢掉");
         assertTrue(terms.contains("brown"));
     }
 

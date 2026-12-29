@@ -1,12 +1,12 @@
 package com.zifang.util.http.client;
 
 import com.zifang.util.http.base.define.RestController;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * HttpRequestInvocationHandlerTest类。

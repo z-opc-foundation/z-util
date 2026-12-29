@@ -2,7 +2,7 @@ package com.zifang.util.json;
 
 import com.zifang.util.json.model.JsonArray;
 import com.zifang.util.json.model.JsonObject;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -10,10 +10,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * parse(String) 与 toPlainValue(Object) 的契约。
@@ -57,7 +57,7 @@ public class JsonUtilParseTest {
         // 这是迁移中踩到的坑：JsonObject.toString() 是缩进格式，直接 toJson 会出多行空白。
         Object node = JsonUtil.parse("{\"tags\":[\"a\",\"b\"],\"n\":{\"k\":1}}");
         String json = JsonUtil.toJson(JsonUtil.toPlainValue(node));
-        assertFalse("不该有换行", json.contains("\n"));
+        assertFalse( json.contains("\n"), "不该有换行");
         assertEquals("{\"tags\":[\"a\",\"b\"],\"n\":{\"k\":1}}", json);
     }
 

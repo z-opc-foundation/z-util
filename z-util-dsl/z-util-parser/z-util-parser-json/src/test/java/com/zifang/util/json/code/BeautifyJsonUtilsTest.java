@@ -4,10 +4,10 @@ import com.zifang.util.json.BeautifyJsonUtils;
 import com.zifang.util.json.JSONParser;
 import com.zifang.util.json.model.JsonArray;
 import com.zifang.util.json.model.JsonObject;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * BeautifyJsonUtils 美化输出测试

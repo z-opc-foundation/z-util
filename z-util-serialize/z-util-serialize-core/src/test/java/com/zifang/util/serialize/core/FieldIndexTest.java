@@ -1,11 +1,11 @@
 package com.zifang.util.serialize.core;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 测试字段索引的编码/解码和范围查询。

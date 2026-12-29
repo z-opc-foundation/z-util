@@ -3,8 +3,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 
 import com.zifang.util.flow.config.Connector;
@@ -19,7 +19,7 @@ import com.zifang.util.flow.conponents.WorkFlowApplicationContext;
 
 
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Task 类测试
@@ -144,7 +144,7 @@ public class TaskTest {
             task.exec();
             fail("Should throw NullPointerException when start is null");
         } catch (NullPointerException e) {
-            assertTrue("Expected NPE when start is null", true);
+            assertTrue( true, "Expected NPE when start is null");
         }
         assertNull(task.getStart());
     }
@@ -322,7 +322,7 @@ public class TaskTest {
         int hash1 = task.hashCode();
         int hash2 = task.hashCode();
 
-        assertEquals("hashCode should be consistent", hash1, hash2);
+        assertEquals( hash1,  hash2, "hashCode should be consistent");
     }
 
     @Test
@@ -348,7 +348,7 @@ public class TaskTest {
         task2.setExecutableWorkNodes(nodes);
         task2.setExecutableWorkNodeIdMap(nodeMap);
 
-        assertEquals("Equal objects should have equal hashCodes", task1.hashCode(), task2.hashCode());
+        assertEquals( task1.hashCode(),  task2.hashCode(), "Equal objects should have equal hashCodes");
     }
 
     @Test

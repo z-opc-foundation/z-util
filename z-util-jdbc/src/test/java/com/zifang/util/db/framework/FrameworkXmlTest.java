@@ -4,8 +4,8 @@ import com.zifang.util.db.mapping.Configuration;
 import com.zifang.util.db.session.SqlSession;
 import com.zifang.util.db.session.SqlSessionFactory;
 import com.zifang.util.db.session.SqlSessionFactoryBuilder;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.util.Arrays;
@@ -13,16 +13,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class FrameworkXmlTest {
 
     private DataSource ds;
     private SqlSessionFactory factory;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         ds = FrameworkTestSupport.newDataSource("framework_xml");
         FrameworkTestSupport.exec(ds,
@@ -49,7 +49,7 @@ public class FrameworkXmlTest {
             XmlUserMapper mapper = session.getMapper(XmlUserMapper.class);
             User u = new User("selectKey", 20, "sk@example.com");
             assertEquals(1, mapper.insertSelectKey(u));
-            assertNotNull("selectKey AFTER 应回填主键", u.getId());
+            assertNotNull( u.getId(), "selectKey AFTER 应回填主键");
             User found = mapper.findById(u.getId());
             assertNotNull(found);
             assertEquals("selectKey", found.getName());

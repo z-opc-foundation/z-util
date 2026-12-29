@@ -1,8 +1,8 @@
 package com.zifang.util.flow.bpmn;
 import java.util.List;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 
 import com.zifang.util.flow.config.WorkflowConfiguration;
@@ -12,7 +12,7 @@ import com.zifang.util.flow.config.WorkflowNode;
 
 
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * BpmnModelConverter 完整转换管道测试。
@@ -27,7 +27,7 @@ public class BpmnModelConverterTest {
     private BpmnXmlParser parser;
     private BpmnModelConverter converter;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -193,8 +193,8 @@ public class BpmnModelConverterTest {
         List<WorkflowNode> nodes = config.getWorkflowNodeList();
         // 应该有5个节点: Start, GW_Split, Task_A, Task_B, GW_Join, End = 6个
         // 但因为并行网关会单独计算，所以这里可能是 6
-        assertTrue("Expected 5 or 6 nodes but got " + nodes.size(),
-                nodes.size() == 5 || nodes.size() == 6);
+        assertTrue(
+                nodes.size() == 5 || nodes.size() == 6, "Expected 5 or 6 nodes but got " + nodes.size());
 
         // 验证并行分支网关
         WorkflowNode splitGateway = findNode(nodes, "GW_Split");

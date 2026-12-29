@@ -2,10 +2,10 @@ package com.zifang.util.devops.git.github;
 
 import com.zifang.util.devops.git.github.config.GithubConfig;
 import com.zifang.util.devops.git.github.holder.GithubApiHolder;
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * GithubApiHolder 单例持有者测试
@@ -16,7 +16,7 @@ import static org.junit.Assert.*;
  */
 public class GithubApiHolderTest {
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */

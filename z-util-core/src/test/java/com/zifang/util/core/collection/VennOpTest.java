@@ -1,7 +1,7 @@
 package com.zifang.util.core.collection;
 
 import com.zifang.util.core.lang.collection.Venn;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;

@@ -1,9 +1,8 @@
 package com.zifang.util.monitor.thread.utility;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 
 /**
  * TimeUtilTest类。
@@ -52,12 +51,14 @@ public class TimeUtilTest {
         assertEquals(1000000L, millis);
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testGetMillisTimestampNegative方法。
      */
     public void testGetMillisTimestampNegative() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         TimeUtil.getMillisTimestamp(-1);
+        });
     }
 
     @Test
@@ -80,20 +81,24 @@ public class TimeUtilTest {
         assertEquals(86400000L, TimeUtil.getHourMillisTimestamp(24));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testGetHourMillisTimestampNegative方法。
      */
     public void testGetHourMillisTimestampNegative() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         TimeUtil.getHourMillisTimestamp(-1);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testGetHourMillisTimestampOutOfRange方法。
      */
     public void testGetHourMillisTimestampOutOfRange() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         TimeUtil.getHourMillisTimestamp(25);
+        });
     }
 
     @Test

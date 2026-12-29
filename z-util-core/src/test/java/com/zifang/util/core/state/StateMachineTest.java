@@ -1,6 +1,6 @@
 package com.zifang.util.core.state;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * StateMachine 单元测试。
@@ -42,16 +42,18 @@ public class StateMachineTest {
         assertEquals(S.D, sm.getCurrentState());
     }
 
-    @Test(expected = StateMachineException.class)
+    @Test
     /**
      * testFlat_noTransition_throws方法。
      */
     public void testFlat_noTransition_throws() {
+        StateMachineException ex = assertThrows(StateMachineException.class, () -> {
         StateMachine<S, E, Object> sm = StateMachine.<S, E, Object>builder()
                 .initial(S.A)
                 .from(S.A).on(E.GO_B).to(S.B)
                 .build();
         sm.fire(E.GO_C, null); // A 没有 GO_C 的转移
+        });
     }
 
     @Test
@@ -82,16 +84,18 @@ public class StateMachineTest {
         assertEquals(S.A, sm.getCurrentState());
     }
 
-    @Test(expected = StateMachineException.class)
+    @Test
     /**
      * testGuard_rejected_throws方法。
      */
     public void testGuard_rejected_throws() {
+        StateMachineException ex = assertThrows(StateMachineException.class, () -> {
         StateMachine<S, E, Object> sm = StateMachine.<S, E, Object>builder()
                 .initial(S.A)
                 .from(S.A).on(E.GO_B).guard(ctx -> false).to(S.B)
                 .build();
         sm.fire(E.GO_B, null);
+        });
     }
 
     @Test
@@ -668,11 +672,12 @@ public class StateMachineTest {
         assertEquals(OrderState.SHIPPED, sm.getCurrentState());
     }
 
-    @Test(expected = StateMachineException.class)
+    @Test
     /**
      * testChoice_endWithoutOtherwiseThrows方法。
      */
     public void testChoice_endWithoutOtherwiseThrows() {
+        StateMachineException ex = assertThrows(StateMachineException.class, () -> {
         StateMachine.<OrderState, OrderEvent, Integer>builder()
                 .initial(OrderState.CREATED)
                 .from(OrderState.CREATED).on(OrderEvent.PAY).choice()
@@ -680,6 +685,7 @@ public class StateMachineTest {
                 // 故意漏掉 otherwise
                 .end()
                 .build();
+        });
     }
 
     // ==================== StateMachineFactory ====================

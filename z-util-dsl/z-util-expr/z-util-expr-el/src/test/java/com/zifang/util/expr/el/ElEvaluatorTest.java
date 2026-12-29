@@ -1,15 +1,15 @@
 package com.zifang.util.expr.el;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Unit tests for ElEvaluator.
@@ -18,12 +18,12 @@ public class ElEvaluatorTest {
 
     private ElEvaluator evaluator;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         evaluator = new ElEvaluator();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         evaluator = null;
     }
@@ -74,8 +74,8 @@ public class ElEvaluatorTest {
     @Test
     public void r2_p0_2_integerDivisionPromotesToDouble() {
         Object result = evaluator.eval("7 / 2");
-        assertTrue("整数相除应得小数, 实际: " + result.getClass() + "=" + result,
-                result instanceof Double);
+        assertTrue(
+                result instanceof Double, "整数相除应得小数, 实际: " + result.getClass() + "=" + result);
         assertEquals(3.5d, (Double) result, 1e-9);
 
         Object sumOverCount = evaluator.eval("100 / 4");
@@ -317,15 +317,19 @@ public class ElEvaluatorTest {
 
     // ==================== Exception Tests ====================
 
-    @Test(expected = ElException.class)
+    @Test
     public void testEvalInvalidExpression() {
+        ElException ex = assertThrows(ElException.class, () -> {
         evaluator.eval("1 +");
+        });
     }
 
-    @Test(expected = ElException.class)
+    @Test
     public void testEvalUndefinedProperty() {
+        ElException ex = assertThrows(ElException.class, () -> {
         TestBean bean = new TestBean();
         evaluator.eval("undefinedProperty", bean);
+        });
     }
 
     @Test

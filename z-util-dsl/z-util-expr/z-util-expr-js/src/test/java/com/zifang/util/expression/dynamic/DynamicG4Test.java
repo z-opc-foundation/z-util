@@ -3,7 +3,7 @@ package com.zifang.util.expression.dynamic;
 import com.zifang.util.dsl.core.ASTNode;
 import com.zifang.util.dsl.g4.DynamicLexer;
 import com.zifang.util.dsl.token.Token;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;

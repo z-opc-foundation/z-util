@@ -1,13 +1,13 @@
 package com.zifang.util.text.chunk;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 切块的正反两侧：标题路径要对、块不得超长、重叠要生效、空输入不产块。
@@ -44,7 +44,7 @@ public class MarkdownChunkerTest {
         List<TextChunk> chunks = new MarkdownChunker(100, 0).chunk(md.toString());
         assertTrue(chunks.size() > 1);
         for (TextChunk chunk : chunks) {
-            assertTrue("块长 " + chunk.text().length() + " 超过上限 100", chunk.text().length() <= 100);
+            assertTrue( chunk.text().length() <= 100, "块长 " + chunk.text().length() + " 超过上限 100");
         }
     }
 
@@ -80,7 +80,7 @@ public class MarkdownChunkerTest {
                 foundSharedTail = true;
             }
         }
-        assertTrue("重叠块应以「上一块尾部」开头", foundSharedTail);
+        assertTrue( foundSharedTail, "重叠块应以「上一块尾部」开头");
     }
 
     @Test

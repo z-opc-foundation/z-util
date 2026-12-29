@@ -1,8 +1,8 @@
 package com.zifang.util.media.graph.qrcode.encoder;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * BitMatrixTest类。
@@ -19,20 +19,24 @@ public class BitMatrixTest {
         assertEquals(15, matrix.getHeight());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testConstructorWithZeroWidth方法。
      */
     public void testConstructorWithZeroWidth() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         new BitMatrix(0, 10);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testConstructorWithZeroHeight方法。
      */
     public void testConstructorWithZeroHeight() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         new BitMatrix(10, 0);
+        });
     }
 
     @Test

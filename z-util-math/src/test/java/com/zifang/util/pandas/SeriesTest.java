@@ -1,11 +1,11 @@
 package com.zifang.util.pandas;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Series 类测试
@@ -136,13 +136,15 @@ public class SeriesTest {
         assertEquals(3.0, series.get("c"), 1e-10);
     }
 
-    @Test(expected = NoSuchElementException.class)
+    @Test
     /**
      * testGetByInvalidLabel方法。
      */
     public void testGetByInvalidLabel() {
+        NoSuchElementException ex = assertThrows(NoSuchElementException.class, () -> {
         Series series = Series.of(new double[]{1.0, 2.0, 3.0});
         series.get("invalid");
+        });
     }
 
     @Test

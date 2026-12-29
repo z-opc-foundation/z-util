@@ -1,17 +1,16 @@
 package com.zifang.util.core.io.file;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
 
 /**
  * FileContentUtilTest类。
@@ -22,7 +21,7 @@ public class FileContentUtilTest {
     private File tempFileGBK;
     private File tempDir;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -39,7 +38,7 @@ public class FileContentUtilTest {
         tempDir.deleteOnExit();
     }
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */
@@ -87,36 +86,44 @@ public class FileContentUtilTest {
         assertEquals("你好世界", result);
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testReadStringNullFile方法。
      */
     public void testReadStringNullFile() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.readString((File) null);
+        });
     }
 
-    @Test(expected = FileNotFoundException.class)
+    @Test
     /**
      * testReadStringNonExistent方法。
      */
     public void testReadStringNonExistent() throws Exception {
+        FileNotFoundException ex = assertThrows(FileNotFoundException.class, () -> {
         FileContentUtil.readString(new File("/non/existent/file.txt"));
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testReadStringNullCharset方法。
      */
     public void testReadStringNullCharset() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.readString(tempFile, null);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testReadStringNotAFile方法。
      */
     public void testReadStringNotAFile() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.readString(tempDir);
+        });
     }
 
     // ==================== readLines ====================
@@ -160,20 +167,24 @@ public class FileContentUtilTest {
         tmp.delete();
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testReadLinesNullFile方法。
      */
     public void testReadLinesNullFile() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.readLines(null);
+        });
     }
 
-    @Test(expected = FileNotFoundException.class)
+    @Test
     /**
      * testReadLinesNonExistent方法。
      */
     public void testReadLinesNonExistent() throws Exception {
+        FileNotFoundException ex = assertThrows(FileNotFoundException.class, () -> {
         FileContentUtil.readLines(new File("/non/existent/file.txt"));
+        });
     }
 
     // ==================== readBytes ====================
@@ -193,12 +204,14 @@ public class FileContentUtilTest {
         tmp.delete();
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testReadBytesNullFile方法。
      */
     public void testReadBytesNullFile() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.readBytes(null);
+        });
     }
 
     // ==================== writeString ====================
@@ -242,20 +255,24 @@ public class FileContentUtilTest {
         tmp.delete();
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testWriteStringNullFile方法。
      */
     public void testWriteStringNullFile() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.writeString(null, "content");
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testWriteStringNullContent方法。
      */
     public void testWriteStringNullContent() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.writeString(tempFile, null);
+        });
     }
 
     // ==================== writeLines ====================
@@ -289,12 +306,14 @@ public class FileContentUtilTest {
         tmp.delete();
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testWriteLinesNullFile方法。
      */
     public void testWriteLinesNullFile() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.writeLines(null, java.util.Collections.emptyList());
+        });
     }
 
     // ==================== appendString ====================
@@ -323,12 +342,14 @@ public class FileContentUtilTest {
         tmp.delete();
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testAppendStringNullFile方法。
      */
     public void testAppendStringNullFile() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.appendString(null, "content");
+        });
     }
 
     // ==================== appendLine ====================
@@ -346,12 +367,14 @@ public class FileContentUtilTest {
         tmp.delete();
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testAppendLineNullFile方法。
      */
     public void testAppendLineNullFile() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.appendLine(null, "line");
+        });
     }
 
     // ==================== countLines ====================
@@ -387,12 +410,14 @@ public class FileContentUtilTest {
         tmp.delete();
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testCountLinesNullFile方法。
      */
     public void testCountLinesNullFile() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.countLines(null);
+        });
     }
 
     // ==================== readFully ====================
@@ -412,11 +437,13 @@ public class FileContentUtilTest {
         tmp.delete();
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testReadFullyNullFile方法。
      */
     public void testReadFullyNullFile() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         FileContentUtil.readBytes(null);
+        });
     }
 }

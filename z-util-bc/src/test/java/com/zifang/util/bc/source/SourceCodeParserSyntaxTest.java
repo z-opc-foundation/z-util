@@ -5,15 +5,15 @@ import com.zifang.util.bc.source.generator.info.ClassInfo;
 import com.zifang.util.bc.source.generator.info.FieldInfo;
 import com.zifang.util.bc.source.generator.info.MethodInfo;
 import com.zifang.util.bc.source.parser.SourceCodeParser;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 自研声明级解析器测试

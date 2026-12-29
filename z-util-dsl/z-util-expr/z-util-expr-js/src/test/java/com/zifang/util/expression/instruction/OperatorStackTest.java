@@ -1,8 +1,8 @@
 package com.zifang.util.expression.instruction;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
 
 /**
  * OperatorStack 操作数栈完整测试
@@ -18,10 +18,12 @@ public class OperatorStackTest {
         assertEquals(Integer.valueOf(10), stack.pop());
     }
 
-    @Test(expected = java.util.NoSuchElementException.class)
+    @Test
     public void testPopEmpty() {
+        java.util.NoSuchElementException ex = assertThrows(java.util.NoSuchElementException.class, () -> {
         OperatorStack stack = new OperatorStack();
         stack.pop();
+        });
     }
 
     @Test
@@ -54,11 +56,13 @@ public class OperatorStackTest {
         assertEquals(100, stack.pop());
     }
 
-    @Test(expected = java.util.NoSuchElementException.class)
+    @Test
     public void testEmptyAfterPopAll() {
+        java.util.NoSuchElementException ex = assertThrows(java.util.NoSuchElementException.class, () -> {
         OperatorStack stack = new OperatorStack();
         stack.push(1);
         stack.pop();
         stack.pop(); // 第二次pop空栈，抛异常
+        });
     }
 }

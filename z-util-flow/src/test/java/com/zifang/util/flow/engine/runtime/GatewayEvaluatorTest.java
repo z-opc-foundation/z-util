@@ -1,11 +1,10 @@
 package com.zifang.util.flow.engine.runtime;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 import java.util.HashMap;
 import java.util.Map;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
 
 
@@ -34,7 +33,7 @@ public class GatewayEvaluatorTest {
 
     private GatewayEvaluator evaluator;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -455,16 +454,18 @@ public class GatewayEvaluatorTest {
 
     // ===== 错误处理测试 =====
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testEvaluate_InvalidExpression_ThrowsException方法。
      */
     public void testEvaluate_InvalidExpression_ThrowsException() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         String expression = "${amount >>> 1000}";  // 无效操作符
         Map<String, Object> variables = new HashMap<>();
         variables.put("amount", 100);
 
         evaluator.evaluate(expression, variables);
+        });
     }
 
     @Test
@@ -499,8 +500,8 @@ public class GatewayEvaluatorTest {
         long endTime = System.currentTimeMillis();
 
         // 10000 次评估应该在合理时间内完成（< 2秒）
-        assertTrue("Evaluation took too long: " + (endTime - startTime) + "ms",
-                (endTime - startTime) < 2000);
+        assertTrue(
+                (endTime - startTime) < 2000, "Evaluation took too long: " + (endTime - startTime) + "ms");
     }
 
     // ===== 业务场景测试 =====

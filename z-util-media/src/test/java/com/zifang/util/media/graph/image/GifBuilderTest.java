@@ -1,12 +1,12 @@
 package com.zifang.util.media.graph.image;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * GifBuilderTest类。
@@ -85,14 +85,16 @@ public class GifBuilderTest {
         assertSame(builder, result);
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     /**
      * testBuildWithoutFrames方法。
      */
     public void testBuildWithoutFrames() throws IOException {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         GifBuilder builder = new GifBuilder();
         builder.size(100, 100);
         builder.build(); // Should throw exception
+        });
     }
 
     @Test

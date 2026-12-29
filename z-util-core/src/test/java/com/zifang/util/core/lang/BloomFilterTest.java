@@ -1,12 +1,11 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.Set;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 public class BloomFilterTest {
 
@@ -17,7 +16,7 @@ public class BloomFilterTest {
             bf.add("user_" + i);
         }
         for (int i = 0; i < 1000; i++) {
-            assertTrue("should contain user_" + i, bf.mightContain("user_" + i));
+            assertTrue( bf.mightContain("user_" + i), "should contain user_" + i);
         }
     }
 
@@ -51,13 +50,15 @@ public class BloomFilterTest {
             }
         }
         // 允许 5% 误判（宽松断言，因为理论值是 1%）
-        assertTrue("False positive rate too high: " + (fp * 100.0 / total) + "%",
-                fp * 100.0 / total < 5.0);
+        assertTrue(
+                fp * 100.0 / total < 5.0, "False positive rate too high: " + (fp * 100.0 / total) + "%");
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testInvalidArgs() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         new BloomFilter(0, 0.01);
+        });
     }
 
     @Test

@@ -4,12 +4,8 @@ import com.zifang.util.aop.aspects.Aspect;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * ClassProxyFactoryTest：自研子类代理（SourceProxyFactory 内存编译链路）的行为面，

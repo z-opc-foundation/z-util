@@ -1,8 +1,8 @@
 package com.zifang.util.core.pattern.cache;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * MemoryCache 进阶边界用例测试：null 处理、loader 异常、过期监听器、nullValueProtection 等。
@@ -22,7 +22,7 @@ public class MemoryCacheAdvancedTest {
 
     private Cache<String, String> cache;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         cache = CacheBuilder.<String, String>newBuilder()
                 .name("mem-adv")
@@ -30,7 +30,7 @@ public class MemoryCacheAdvancedTest {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         cache.shutdown();
     }
@@ -49,9 +49,11 @@ public class MemoryCacheAdvancedTest {
         assertFalse(cache.contains(null));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testPut_nullKey_throws() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         cache.put(null, "v");
+        });
     }
 
     @Test
@@ -73,14 +75,18 @@ public class MemoryCacheAdvancedTest {
         assertEquals(0L, cache.size());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testGetWithNullLoader_throws() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         cache.get("k", null);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testPutWithNullLoader_throws() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         cache.put("k", (java.util.function.Function<String, String>) null);
+        });
     }
 
     // ==================== get(key, loader) 行为 ====================
@@ -111,7 +117,7 @@ public class MemoryCacheAdvancedTest {
         } catch (IllegalStateException expected) {
             assertEquals("boom", expected.getMessage());
         }
-        assertTrue("loadFailure recorded", cache.stats().loadFailureCount() >= 1);
+        assertTrue( cache.stats().loadFailureCount() >= 1, "loadFailure recorded");
     }
 
     @Test
@@ -203,7 +209,7 @@ public class MemoryCacheAdvancedTest {
             c.put("b", "2");
             Thread.sleep(250);
             Map<String, String> got = c.getAllPresent(Arrays.asList("a", "b"));
-            assertTrue("expired entries should be skipped, got " + got, got.isEmpty());
+            assertTrue( got.isEmpty(), "expired entries should be skipped, got " + got);
         } finally {
             c.shutdown();
         }
@@ -289,7 +295,7 @@ public class MemoryCacheAdvancedTest {
             c.put("a", "1");
             Thread.sleep(250);
             Map<String, String> view = c.asMap();
-            assertTrue("expired entry should be excluded, got " + view, view.isEmpty());
+            assertTrue( view.isEmpty(), "expired entry should be excluded, got " + view);
         } finally {
             c.shutdown();
         }

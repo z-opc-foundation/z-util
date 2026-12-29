@@ -3,7 +3,7 @@ package com.zifang.util.serialize.formats.json;
 import com.zifang.util.serialize.annotation.FieldType;
 import com.zifang.util.serialize.annotation.ZField;
 import com.zifang.util.serialize.annotation.ZMessage;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.FileWriter;
 import java.io.IOException;
@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 public class JsonTranscoderTest {
 
@@ -42,10 +42,10 @@ public class JsonTranscoderTest {
             fw.write(json);
         }
 
-        assertTrue("_id not found", json.contains("_id"));
-        assertTrue("_type not found", json.contains("_type"));
-        assertTrue("field 1 not found", json.contains("\"1\""));
-        assertTrue("field 2 not found", json.contains("\"2\""));
+        assertTrue( json.contains("_id"), "_id not found");
+        assertTrue( json.contains("_type"), "_type not found");
+        assertTrue( json.contains("\"1\""), "field 1 not found");
+        assertTrue( json.contains("\"2\""), "field 2 not found");
 
         // Round trip
         Product p2 = JsonTranscoder.fromJson(json, Product.class);

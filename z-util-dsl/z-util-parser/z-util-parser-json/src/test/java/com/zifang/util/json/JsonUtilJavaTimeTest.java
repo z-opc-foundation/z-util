@@ -1,7 +1,7 @@
 package com.zifang.util.json;
 
 import com.zifang.util.json.define.TypeReference;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -17,10 +17,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link JsonUtil} 对 {@code java.time}（JSR-310）类型的序列化/反序列化。
@@ -82,7 +82,7 @@ public class JsonUtilJavaTimeTest {
     public void testToJsonZonedDateTimeDoesNotLeakZoneDatabase() {
         String json = JsonUtil.toJson(ZonedDateTime.of(2026, 10, 4, 12, 30, 5, 0, ZoneId.of("Asia/Shanghai")));
         assertEquals("\"2026-10-04T12:30:05+08:00[Asia/Shanghai]\"", json);
-        assertTrue("时区转换表泄漏进 JSON，实际长度=" + json.length(), json.length() < 60);
+        assertTrue( json.length() < 60, "时区转换表泄漏进 JSON，实际长度=" + json.length());
     }
 
     /** POJO 字段嵌套这条真实路径（z-config 的 ZConfigDTO 就是这个形状）。 */
@@ -139,6 +139,6 @@ public class JsonUtilJavaTimeTest {
         Event back = JsonUtil.fromJson("{\"createdAt\":\"not-a-time\",\"day\":\"2026-10-04\"}", Event.class);
         assertNotNull(back);
         assertNull(back.getCreatedAt());
-        assertEquals("同一次反序列化里合法字段应照常填充", LocalDate.of(2026, 10, 4), back.getDay());
+        assertEquals( LocalDate.of(2026, 10, 4),  back.getDay(), "同一次反序列化里合法字段应照常填充");
     }
 }

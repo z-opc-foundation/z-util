@@ -1,12 +1,12 @@
 package com.zifang.util.pandas.str;
 
 import com.zifang.util.pandas.Series;
-import org.junit.Before;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * StringAccessor 字符串操作测试类
@@ -21,7 +21,7 @@ public class StringAccessorTest {
     private Series stringSeries;
     private Series numericSeries;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */

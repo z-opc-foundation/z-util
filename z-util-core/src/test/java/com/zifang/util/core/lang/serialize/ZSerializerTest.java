@@ -1,6 +1,6 @@
 package com.zifang.util.core.lang.serialize;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.*;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ZSerializer 全面单元测试 - 覆盖所有支持类型 + 边界场景。
@@ -414,15 +414,18 @@ public class ZSerializerTest {
         assertEquals(original, result);
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     public void testCustomSerializerConflictThrows() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         ZSerializer custom = new ZSerializer();
         custom.register(new PointSerializer());
         custom.register(new AnotherPointSerializer());
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testRegisterBuiltinTypeIdRejected() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         ZSerializer custom = new ZSerializer();
         Serializer<Byte> bad = new Serializer<Byte>() {
             public byte typeId() { return TypeId.INT; }
@@ -431,6 +434,7 @@ public class ZSerializerTest {
             public Byte read(ByteReader in) { return null; }
         };
         custom.register(bad);
+        });
     }
 
     @Test

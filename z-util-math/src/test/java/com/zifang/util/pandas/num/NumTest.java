@@ -1,12 +1,12 @@
 package com.zifang.util.pandas.num;
 
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Num 类测试
@@ -168,12 +168,14 @@ public class NumTest {
         assertEquals(3, new Num(floatArray).size());
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * testCreationWithNonArray方法。
      */
     public void testCreationWithNonArray() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         new Num("not an array");
+        });
     }
 
     @Test

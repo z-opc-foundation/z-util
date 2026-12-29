@@ -5,19 +5,19 @@ import com.zifang.util.core.lang.exception.BusinessException;
 import com.zifang.util.db.dialect.H2Dialect;
 import com.zifang.util.db.dialect.MySqlDialect;
 import com.zifang.util.db.meta.DataSourceDTO;
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotSame;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 数据源注册表：注册、探活、重复、热替换与销毁。
@@ -26,7 +26,7 @@ public class DataSourceRegistryTest {
 
     private final DataSourceRegistry registry = new DataSourceRegistry();
 
-    @After
+    @AfterEach
     public void tearDown() {
         registry.close();
     }
@@ -88,7 +88,7 @@ public class DataSourceRegistryTest {
         }
         DataSource second = registry.rebind(h2("report", "reg_rebind"));
         assertNotSame(first, second);
-        assertTrue("旧池应已关闭", first.isClosed());
+        assertTrue( first.isClosed(), "旧池应已关闭");
         try (java.sql.Connection conn = second.getConnection();
              java.sql.Statement st = conn.createStatement();
              java.sql.ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM kept")) {
@@ -104,7 +104,7 @@ public class DataSourceRegistryTest {
     public void unregisterClosesAndIsIdempotent() {
         DruidDataSource pool = (DruidDataSource) registry.register(h2("report", "reg_unreg"));
         assertTrue(registry.unregister("report"));
-        assertTrue("注销应关闭连接池", pool.isClosed());
+        assertTrue( pool.isClosed(), "注销应关闭连接池");
         assertFalse(registry.unregister("report"));
         assertEquals(0, registry.size());
     }

@@ -3,13 +3,13 @@ package com.zifang.util.bc.bytecode.model.attribute;
 import com.zifang.util.bc.bytecode.model.ClassFile;
 import com.zifang.util.bc.bytecode.model.method.MethodInfo;
 import com.zifang.util.bc.bytecode.resolver.ByteCodeResolver;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 第二轮属性 round-trip：SourceFile / Deprecated / EnclosingMethod /
@@ -20,7 +20,7 @@ public class ModernAttributesRound2Test {
     private static ClassFile parse() throws Exception {
         try (InputStream is = ModernAttributesRound2Test.class
                 .getResourceAsStream("/testclass/ModernClassFixture.class")) {
-            assertNotNull("ModernClassFixture.class 资源未找到", is);
+            assertNotNull( is, "ModernClassFixture.class 资源未找到");
             return ByteCodeResolver.parseFromStream(is);
         }
     }
@@ -49,8 +49,8 @@ public class ModernAttributesRound2Test {
         ClassFile cf = parse();
         for (AbstractAttribute a : cf.getAttributes()) {
             if (a instanceof SourceFileAttribute) {
-                assertEquals("类名应与源文件同名",
-                        "ModernClassFixture.java", ((SourceFileAttribute) a).getSourceFileName());
+                assertEquals(
+                        "ModernClassFixture.java",  ((SourceFileAttribute) a).getSourceFileName(), "类名应与源文件同名");
                 return;
             }
         }
@@ -61,7 +61,7 @@ public class ModernAttributesRound2Test {
     public void deprecatedAttributeOnClassAndMethod() throws Exception {
         ClassFile cf = parse();
         boolean sawClassDeprecated = findAttribute(cf, DeprecatedAttribute.class);
-        assertTrue("@Deprecated 应挂 Deprecated 属性（类或方法级）", sawClassDeprecated);
+        assertTrue( sawClassDeprecated, "@Deprecated 应挂 Deprecated 属性（类或方法级）");
     }
 
     @Test
@@ -73,7 +73,7 @@ public class ModernAttributesRound2Test {
                     for (AbstractAttribute sub : ((Code) a).getAttributes()) {
                         if (sub instanceof LocalVariableTypeTableAttribute) {
                             LocalVariableTypeTableAttribute lvtt = (LocalVariableTypeTableAttribute) sub;
-                            assertTrue("LVTT 至少一条", lvtt.getEntries().size() >= 1);
+                            assertTrue( lvtt.getEntries().size() >= 1, "LVTT 至少一条");
                             return;
                         }
                     }
@@ -100,8 +100,8 @@ public class ModernAttributesRound2Test {
         for (AbstractAttribute a : cf.getAttributes()) {
             if (a instanceof RuntimeVisibleAnnotationsAttribute) {
                 RuntimeVisibleAnnotationsAttribute ra = (RuntimeVisibleAnnotationsAttribute) a;
-                assertNotNull("rawBody 应被消费", ra.getRawBody());
-                assertTrue("raw body 长度应 > 0", ra.getRawBody().length > 0);
+                assertNotNull( ra.getRawBody(), "rawBody 应被消费");
+                assertTrue( ra.getRawBody().length > 0, "raw body 长度应 > 0");
                 return;
             }
         }

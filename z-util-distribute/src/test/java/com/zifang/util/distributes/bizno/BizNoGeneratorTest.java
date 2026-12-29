@@ -1,15 +1,15 @@
 package com.zifang.util.distributes.bizno;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 单号的正反两侧：同日内递增、跨日归零、序号超宽不截断、非法参数必须拒。
@@ -51,7 +51,7 @@ public class BizNoGeneratorTest {
         DateSegmentBizNoGenerator gen = new DateSegmentBizNoGenerator(
                 "C", "yyyyMMdd", 4, provider, clockAt("2026-12-05T02:00:00Z"), ZONE);
 
-        assertEquals("补零宽度只保证下限，不得截断", "C2026120512345", gen.next());
+        assertEquals( "C2026120512345",  gen.next(), "补零宽度只保证下限，不得截断");
     }
 
     @Test
@@ -97,8 +97,8 @@ public class BizNoGeneratorTest {
 
         assertTrue(first.startsWith("ORD"));
         assertNotEquals(first, second);
-        assertTrue("Base62 只含 0-9A-Za-z，实际 " + first,
-                first.substring(3).matches("[0-9A-Za-z]+"));
+        assertTrue(
+                first.substring(3).matches("[0-9A-Za-z]+"), "Base62 只含 0-9A-Za-z，实际 " + first);
     }
 
     @Test
@@ -108,7 +108,7 @@ public class BizNoGeneratorTest {
         provider.raiseFloor("s", 10);
         assertEquals(11L, provider.next("s"));
         provider.raiseFloor("s", 5);
-        assertEquals("水位不得回退", 12L, provider.next("s"));
+        assertEquals( 12L,  provider.next("s"), "水位不得回退");
         assertEquals(12L, provider.current("s"));
         assertEquals(0L, provider.current("未取过"));
     }

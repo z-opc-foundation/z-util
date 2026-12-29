@@ -3,12 +3,12 @@ package com.zifang.util.bc.source;
 import com.zifang.util.bc.source.generator.info.ClassInfo;
 import com.zifang.util.bc.source.generator.info.FieldInfo;
 import com.zifang.util.bc.source.generator.info.MethodInfo;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * ClassInfo 模型测试
@@ -136,29 +136,33 @@ public class ClassInfoTest {
         assertEquals("Comparable", classInfo.getInterfaces().get(0).getSimpleClassName());
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * testAppendFieldNullCheck方法。
      */
     public void testAppendFieldNullCheck() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         ClassInfo classInfo = new ClassInfo();
         classInfo.setSimpleClassName("Test");
         classInfo.setFields(null);
 
         classInfo.appendField(new FieldInfo("String", "name"));
+        });
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * testAppendMethodNullCheck方法。
      */
     public void testAppendMethodNullCheck() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         ClassInfo classInfo = new ClassInfo();
         classInfo.setSimpleClassName("Test");
         classInfo.setMethods(null);
 
         MethodInfo method = new MethodInfo();
         classInfo.appendMethod(method);
+        });
     }
 
     @Test

@@ -1,9 +1,9 @@
 package com.zifang.util.flow.config;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 
 
@@ -12,7 +12,7 @@ import org.junit.Test;
 
 
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Connector 连接类测试
@@ -25,7 +25,7 @@ public class ConnectorTest {
 
     private Connector connector;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */

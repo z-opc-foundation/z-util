@@ -1,7 +1,7 @@
 package com.zifang.util.core.lang;
 
 import com.zifang.util.core.time.DateUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.text.ParseException;
 import java.time.LocalDateTime;
@@ -9,7 +9,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Date;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * DateUtil 单元测试类（基于实际 API 编写）。
@@ -55,12 +55,14 @@ public class DateUtilTest {
         assertNotNull(date);
     }
 
-    @Test(expected = ParseException.class)
+    @Test
     /**
      * testParse_WithInvalidString方法。
      */
     public void testParse_WithInvalidString() throws ParseException {
+        ParseException ex = assertThrows(ParseException.class, () -> {
         DateUtil.parse("invalid-date", DateUtil.PATTERN_DEFAULT);
+        });
     }
 
     // --- getDayStart / getDayEnd (offset 形式) ---

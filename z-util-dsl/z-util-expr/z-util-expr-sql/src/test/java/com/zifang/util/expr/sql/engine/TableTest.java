@@ -1,11 +1,11 @@
 package com.zifang.util.expr.sql.engine;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.*;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Table 类测试。
@@ -14,7 +14,7 @@ public class TableTest {
 
     private Table users;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         List<Map<String, Object>> data = new ArrayList<>();
         data.add(row("id", 1, "name", "Alice", "age", 30, "dept", "eng"));

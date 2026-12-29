@@ -1,6 +1,6 @@
 package com.zifang.util.expr.obj;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
@@ -14,11 +14,11 @@ import static com.zifang.util.expr.obj.Fixture.program;
 import static com.zifang.util.expr.obj.Fixture.row;
 import static com.zifang.util.expr.obj.Fixture.rows;
 import static com.zifang.util.expr.obj.Fixture.run;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * 整形算子：二维表 → 嵌套对象 / 键值映射 / 树 / 矩阵。
@@ -65,7 +65,7 @@ public class ObjShapeTest {
         List<Object> lines = (List<Object>) east.get("lines");
         assertEquals(2, lines.size());
         assertEquals("杭州", asMap(lines.get(0)).get("city"));
-        assertFalse("模板没写的列不该出现在产出里", east.containsKey("amount"));
+        assertFalse( east.containsKey("amount"), "模板没写的列不该出现在产出里");
     }
 
     @Test
@@ -140,7 +140,7 @@ public class ObjShapeTest {
             run(map("op", "keyBy", "key", "region"), sales);
             fail("key 重复时不能静默覆盖");
         } catch (ObjException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("keyBy 的 key 重复"));
+            assertTrue(e.getMessage().contains("keyBy 的 key 重复"), e.getMessage());
         }
     }
 
@@ -175,7 +175,7 @@ public class ObjShapeTest {
             run(map("op", "tree", "id", "region", "parent", "city"), sales);
             fail("id 重复无法建树");
         } catch (ObjException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("id 重复"));
+            assertTrue(e.getMessage().contains("id 重复"), e.getMessage());
         }
     }
 
@@ -211,8 +211,8 @@ public class ObjShapeTest {
             run(map("op", "map", "of", "line", "into", map("city", "${city}")), map("region", "华东", "lines", sales));
             fail("of 字段名写错必须报错");
         } catch (ObjException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("取不到数组"));
-            assertTrue(e.getMessage(), e.getMessage().contains("lines"));
+            assertTrue(e.getMessage().contains("取不到数组"), e.getMessage());
+            assertTrue(e.getMessage().contains("lines"), e.getMessage());
         }
     }
 
@@ -233,7 +233,7 @@ public class ObjShapeTest {
                 map("op", "set", "path", "metrics.avg", "expr", "100 / metrics.n")), null);
         assertEquals(50d, ((Number) asMap(asMap(asRows(out).get(0)).get("metrics")).get("avg")).doubleValue(), 0.001d);
         // 原行数据被复用给多条管道时, 就地写会串味
-        assertFalse(nested.toString(), asMap(nested.get("metrics")).containsKey("avg"));
+        assertFalse(asMap(nested.get("metrics")).containsKey("avg"), nested.toString());
     }
 
     @Test
@@ -250,7 +250,7 @@ public class ObjShapeTest {
             run(map("op", "fold", "agg", map("total", "amount")), sales);
             fail("聚合槽位写成裸列名时必须报错");
         } catch (ObjException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("SUM(amount)"));
+            assertTrue(e.getMessage().contains("SUM(amount)"), e.getMessage());
         }
     }
 }

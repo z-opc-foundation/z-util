@@ -1,10 +1,10 @@
 package com.zifang.util.core.ratelimit;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 自研令牌桶 / 滑动窗口限流器测试。
@@ -21,8 +21,8 @@ public class RateLimiterTest {
         // 第 6 个必须等 → deny
         RateLimitDecision d = rl.tryAcquire();
         assertFalse(d.isAllowed());
-        assertTrue("retry-after should be > 0, got " + d.getRetryAfterNanos(),
-                d.getRetryAfterNanos() > 0);
+        assertTrue(
+                d.getRetryAfterNanos() > 0, "retry-after should be > 0, got " + d.getRetryAfterNanos());
     }
 
     @Test
@@ -72,8 +72,8 @@ public class RateLimiterTest {
         assertTrue(rl.tryAcquire().isAllowed());
         RateLimitDecision d = rl.tryAcquire();
         assertFalse(d.isAllowed());
-        assertTrue("retry-after should be near window, got " + d.getRetryAfterNanos(),
-                d.getRetryAfterNanos() > 0 && d.getRetryAfterNanos() <= TimeUnit.SECONDS.toNanos(1));
+        assertTrue(
+                d.getRetryAfterNanos() > 0 && d.getRetryAfterNanos() <= TimeUnit.SECONDS.toNanos(1), "retry-after should be near window, got " + d.getRetryAfterNanos());
     }
 
     @Test
@@ -105,6 +105,6 @@ public class RateLimiterTest {
         for (Thread t : threads) t.start();
         for (Thread t : threads) t.join();
         // 20 线程 × 50 次 = 1000 请求；初始 100 个 + 后续补充不会太多；至少允许 ≥ 100
-        assertTrue("expected at least burst allowed, got " + allowed.get(), allowed.get() >= 100);
+        assertTrue( allowed.get() >= 100, "expected at least burst allowed, got " + allowed.get());
     }
 }

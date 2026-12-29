@@ -1,8 +1,8 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CharUtilTest类。
@@ -437,12 +437,14 @@ public class CharUtilTest {
         assertEquals('⑳', CharUtil.toCloseByNumber(20));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testToCloseByNumber_WithNumberOver20方法。
      */
     public void testToCloseByNumber_WithNumberOver20() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CharUtil.toCloseByNumber(21);
+        });
     }
 
     @Test

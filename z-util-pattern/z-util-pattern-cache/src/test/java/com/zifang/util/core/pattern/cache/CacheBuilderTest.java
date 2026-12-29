@@ -1,10 +1,10 @@
 package com.zifang.util.core.pattern.cache;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CacheBuilder 单元测试：构造参数校验 + 默认值 + build(loader) 行为。
@@ -13,14 +13,18 @@ public class CacheBuilderTest {
 
     // ==================== name 校验 ====================
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testName_nullThrows() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CacheBuilder.<String, String>newBuilder().name(null);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testName_emptyThrows() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CacheBuilder.<String, String>newBuilder().name("");
+        });
     }
 
     @Test
@@ -41,14 +45,18 @@ public class CacheBuilderTest {
 
     // ==================== initialCapacity 校验 ====================
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testInitialCapacity_zeroThrows() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CacheBuilder.<String, String>newBuilder().initialCapacity(0);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testInitialCapacity_negativeThrows() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CacheBuilder.<String, String>newBuilder().initialCapacity(-5);
+        });
     }
 
     // ==================== maximumSize 校验 ====================
@@ -63,9 +71,11 @@ public class CacheBuilderTest {
         c.shutdown();
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testMaximumSize_negativeOtherThanMinusOneThrows() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         CacheBuilder.<String, String>newBuilder().maximumSize(-2);
+        });
     }
 
     @Test
@@ -116,9 +126,11 @@ public class CacheBuilderTest {
 
     // ==================== build(loader) 校验 ====================
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBuildWithNullLoader_throws() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         CacheBuilder.<String, String>newBuilder().build((CacheLoader<String, String>) null);
+        });
     }
 
     @Test

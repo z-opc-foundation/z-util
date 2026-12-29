@@ -7,9 +7,9 @@ import com.zifang.util.flow.engine.runtime.WorkflowExecutionStateMachine.NodeEve
 import com.zifang.util.flow.engine.runtime.WorkflowExecutionStateMachine.NodeState;
 import com.zifang.util.flow.engine.runtime.WorkflowExecutionStateMachine.ProcessEvent;
 import com.zifang.util.flow.engine.runtime.WorkflowExecutionStateMachine.ProcessState;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
 
 public class WorkflowExecutionStateMachineTest {
 
@@ -35,12 +35,14 @@ public class WorkflowExecutionStateMachineTest {
         assertEquals(ProcessState.FAILED, machine.getCurrentState());
     }
 
-    @Test(expected = StateMachineException.class)
+    @Test
     public void processStateMachineRejectsInvalidTransition() {
+        StateMachineException ex = assertThrows(StateMachineException.class, () -> {
         StateMachine<ProcessState, ProcessEvent, Object> machine =
                 WorkflowExecutionStateMachine.newProcessMachine();
         machine.fire(ProcessEvent.SUSPEND, null);
         machine.fire(ProcessEvent.SUSPEND, null);
+        });
     }
 
     @Test

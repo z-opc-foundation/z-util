@@ -3,10 +3,9 @@ package com.zifang.util.json.code;
 import com.zifang.util.json.JSONParser;
 import com.zifang.util.json.model.JsonArray;
 import com.zifang.util.json.model.JsonObject;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 /**
  * JSONParser (tokenizer + recursive descent parser) 核心功能测试
@@ -286,40 +285,48 @@ public class JSONParserTest {
 
     // ===== getJsonObject / getJsonArray 异常 =====
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testGetJsonObjectMissingKey方法。
      */
     public void testGetJsonObjectMissingKey() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         JsonObject obj = (JsonObject) jsonParser.fromJSON("{\"a\": 1}");
         obj.getJsonObject("notexist");
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testGetJsonArrayMissingKey方法。
      */
     public void testGetJsonArrayMissingKey() throws Exception {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         JsonObject obj = (JsonObject) jsonParser.fromJSON("{\"a\": 1}");
         obj.getJsonArray("notexist");
+        });
     }
 
-    @Test(expected = com.zifang.util.json.exception.JsonTypeException.class)
+    @Test
     /**
      * testGetJsonObjectWrongType方法。
      */
     public void testGetJsonObjectWrongType() throws Exception {
+        com.zifang.util.json.exception.JsonTypeException ex = assertThrows(com.zifang.util.json.exception.JsonTypeException.class, () -> {
         JsonObject obj = (JsonObject) jsonParser.fromJSON("{\"a\": 1}");
         obj.getJsonObject("a");
+        });
     }
 
-    @Test(expected = com.zifang.util.json.exception.JsonTypeException.class)
+    @Test
     /**
      * testGetJsonArrayWrongType方法。
      */
     public void testGetJsonArrayWrongType() throws Exception {
+        com.zifang.util.json.exception.JsonTypeException ex = assertThrows(com.zifang.util.json.exception.JsonTypeException.class, () -> {
         JsonObject obj = (JsonObject) jsonParser.fromJSON("{\"a\": \"str\"}");
         obj.getJsonArray("a");
+        });
     }
 
     // ===== 长字符串（StringLiteral unrolled loop，防正则递归爆栈） =====

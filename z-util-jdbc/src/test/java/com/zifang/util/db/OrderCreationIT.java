@@ -5,10 +5,10 @@ import com.zifang.util.distributes.sequence.NanoId;
 import com.zifang.util.distributes.sequence.SegmentIdGenerator;
 import com.zifang.util.distributes.sequence.UuidV7;
 import org.h2.jdbcx.JdbcDataSource;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -18,7 +18,7 @@ import java.sql.Statement;
 import java.util.HashSet;
 import java.util.Set;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 端到端场景 4：z-opc 订单创建全流程。
@@ -36,7 +36,7 @@ public class OrderCreationIT {
 
     private static JdbcDataSource DS;
 
-    @BeforeClass
+    @BeforeAll
     public static void setup() throws Exception {
         DS = new JdbcDataSource();
         DS.setURL("jdbc:h2:mem:ordertest;DB_CLOSE_DELAY=-1");
@@ -53,7 +53,7 @@ public class OrderCreationIT {
         }
     }
 
-    @AfterClass
+    @AfterAll
     public static void teardown() throws Exception {
         if (DS != null) {
             try (Connection c = DS.getConnection(); Statement s = c.createStatement()) {
@@ -62,14 +62,14 @@ public class OrderCreationIT {
         }
     }
 
-    @After
+    @AfterEach
     public void clearLock() throws Exception {
         // 每个 test 结束清掉锁表和 t_order，避免测试间干扰
         try (Connection c = DS.getConnection(); Statement s = c.createStatement()) {
             s.execute("DELETE FROM distributed_lock WHERE 1=1");
             s.execute("DELETE FROM t_order WHERE 1=1");
         } catch (Exception ignored) {
-            // 表可能未建（@BeforeClass 失败时），忽略
+            // 表可能未建（@BeforeAll 失败时），忽略
         }
     }
 
@@ -78,7 +78,7 @@ public class OrderCreationIT {
         OrderService svc = new OrderService(DS);
         String orderNo = svc.createOrder("alice", "PROD-001", 2);
         assertNotNull(orderNo);
-        assertTrue("orderNo should start with O, got " + orderNo, orderNo.startsWith("O"));
+        assertTrue( orderNo.startsWith("O"), "orderNo should start with O, got " + orderNo);
 
         try (Connection c = DS.getConnection();
              Statement s = c.createStatement();

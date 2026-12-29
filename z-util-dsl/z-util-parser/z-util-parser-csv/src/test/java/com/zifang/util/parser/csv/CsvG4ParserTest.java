@@ -1,10 +1,10 @@
 package com.zifang.util.parser.csv;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * CsvG4Parser 烟雾测试：验证 G4 DSL 路径能正确产出 List<String[]>。

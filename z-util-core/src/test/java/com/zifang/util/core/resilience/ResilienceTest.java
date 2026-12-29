@@ -1,11 +1,11 @@
 package com.zifang.util.core.resilience;
 
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 自研 resilience 能力测试。
@@ -14,7 +14,7 @@ public class ResilienceTest {
 
     private TimeLimiter tl;
 
-    @After
+    @AfterEach
     public void teardown() {
         if (tl != null) tl.shutdown();
     }

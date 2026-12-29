@@ -1,9 +1,9 @@
 package com.zifang.util.parser.properties;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * PropertiesG4Parser 烟雾测试：验证 G4 DSL 路径能正确产出 PropertiesModel。

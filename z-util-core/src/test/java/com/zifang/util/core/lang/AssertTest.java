@@ -1,12 +1,12 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
 
 public class AssertTest {
 
@@ -15,9 +15,11 @@ public class AssertTest {
         assertEquals("x", Assert.notNull("x", "x"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testNotNullFails() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.notNull(null, "param");
+        });
     }
 
     @Test
@@ -25,29 +27,39 @@ public class AssertTest {
         assertEquals("ok", Assert.notBlank("ok", "name"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testNotBlankFailsOnNull() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.notBlank(null, "name");
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testNotBlankFailsOnEmpty() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.notBlank("", "name");
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testNotBlankFailsOnSpaces() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.notBlank("   ", "name");
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testNotEmptyCollection() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.notEmpty(Collections.emptyList(), "ids");
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testNotEmptyMap() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.notEmpty(new HashMap<>(), "map");
+        });
     }
 
     @Test
@@ -56,9 +68,11 @@ public class AssertTest {
         assertEquals(100L, Assert.positive(100L, "v"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testPositiveFails() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.positive(0, "v");
+        });
     }
 
     @Test
@@ -66,9 +80,11 @@ public class AssertTest {
         assertEquals(0.5, Assert.inRange(0.5, 0.0, 1.0, "ratio"), 0.001);
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testInRangeFails() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.inRange(2.0, 0.0, 1.0, "ratio");
+        });
     }
 
     @Test
@@ -76,14 +92,18 @@ public class AssertTest {
         Assert.isTrue(true, "ok");
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testIsTrueFails() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.isTrue(false, "should be true");
+        });
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     public void testStateFails() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         Assert.state(false, "bad state");
+        });
     }
 
     @Test
@@ -91,9 +111,11 @@ public class AssertTest {
         Assert.notNull("ok", () -> "expensive: " + "computed");
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testLazyMessageFails() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.notNull(null, () -> "lazy fail");
+        });
     }
 
     @Test
@@ -101,9 +123,11 @@ public class AssertTest {
         Assert.notEmpty(new String[]{"a"}, "arr");
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testNotEmptyArrayFails() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         Assert.notEmpty(new String[0], "arr");
+        });
     }
 
     @Test

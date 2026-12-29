@@ -2,13 +2,13 @@ package com.zifang.util.expr.sql.engine;
 
 import com.zifang.util.expr.sql.SqlException;
 import com.zifang.util.expr.sql.expression.ExpressionEvaluator;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.*;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 消费方（feature-team 低代码平台）反馈的回归测试，对应 1.0.18 修复面：
@@ -20,7 +20,7 @@ public class ConsumerFeedbackRegressionTest {
 
     private VirtualTableEngine engine;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         engine = new VirtualTableEngine();
 
@@ -75,7 +75,7 @@ public class ConsumerFeedbackRegressionTest {
         assertEquals(2, r.size());
 
         Map<String, Object> day1 = findRowByDt(r);
-        assertNotNull("别名 dt 列必须存在", day1);
+        assertNotNull( day1, "别名 dt 列必须存在");
         assertEquals(2L, ((Number) day1.get("cnt")).longValue());
         for (Map<String, Object> row : r) {
             assertEquals(2L, ((Number) row.get("cnt")).longValue());
@@ -238,7 +238,7 @@ public class ConsumerFeedbackRegressionTest {
         assertTrue(avg instanceof BigDecimal);
         BigDecimal bd = (BigDecimal) avg;
         assertEquals(0, new BigDecimal("100").compareTo(bd));
-        assertTrue("AVG(100) 不应序列化成 1E+2，实际: " + bd, bd.scale() >= 0);
+        assertTrue( bd.scale() >= 0, "AVG(100) 不应序列化成 1E+2，实际: " + bd);
         assertEquals("100", bd.toString());
     }
 
@@ -248,7 +248,7 @@ public class ConsumerFeedbackRegressionTest {
     public void p2_sumAllIntegralReturnsLong() {
         List<Map<String, Object>> r = engine.query("SELECT SUM(cnt) AS s FROM daily");
         Object sum = r.get(0).get("s");
-        assertTrue("全整型列 SUM 应为 Long，实际: " + sum.getClass(), sum instanceof Long);
+        assertTrue( sum instanceof Long, "全整型列 SUM 应为 Long，实际: " + sum.getClass());
         assertEquals(6L, sum);
     }
 
@@ -260,7 +260,7 @@ public class ConsumerFeedbackRegressionTest {
         engine.register("mix", mixed);
 
         Object sum = engine.query("SELECT SUM(v) AS s FROM mix").get(0).get("s");
-        assertTrue("掺浮点 SUM 应为 Double，实际: " + sum.getClass(), sum instanceof Double);
+        assertTrue( sum instanceof Double, "掺浮点 SUM 应为 Double，实际: " + sum.getClass());
         assertEquals(3.5, (Double) sum, 1e-9);
     }
 

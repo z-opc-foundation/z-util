@@ -1,12 +1,12 @@
 package com.zifang.util.pandas.num;
 
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Nums 工具类测试
@@ -97,13 +97,15 @@ public class NumsTest {
         assertTrue(str.contains("3"));
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * testArrayWithNonArray方法。
      */
     public void testArrayWithNonArray() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         // 测试传入非数组时抛出异常
         Nums.array("not an array");
+        });
     }
 
     @Test
@@ -304,7 +306,7 @@ public class NumsTest {
         } catch (IllegalArgumentException e) {
             // 消息全文是「hStack 至少需要一个数组」——
             // 「至少一个」不是它的连续子串（中间隔着「需要」），所以查「至少需要」。
-            assertTrue("实际消息: [" + e.getMessage() + "]", e.getMessage().contains("至少需要"));
+            assertTrue( e.getMessage().contains("至少需要"), "实际消息: [" + e.getMessage() + "]");
         }
     }
 }

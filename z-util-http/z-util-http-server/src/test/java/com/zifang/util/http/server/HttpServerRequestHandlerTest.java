@@ -6,33 +6,37 @@ import com.zifang.util.http.base.define.RequestMethod;
 import com.zifang.util.http.base.define.RestController;
 import com.zifang.util.http.base.pojo.HttpRequestDefinition;
 import com.zifang.util.http.base.pojo.HttpRequestLine;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * HttpServerRequestHandlerTest类。
  */
 public class HttpServerRequestHandlerTest {
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testHandleRequestWithNullDefinition方法。
      */
     public void testHandleRequestWithNullDefinition() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         HttpServerRequestHandler handler = new HttpServerRequestHandler(new TestController());
         handler.handleRequest(null);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testHandleRequestWithNullRequestLine方法。
      */
     public void testHandleRequestWithNullRequestLine() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         HttpServerRequestHandler handler = new HttpServerRequestHandler(new TestController());
         HttpRequestDefinition definition = new HttpRequestDefinition();
         handler.handleRequest(definition);
+        });
     }
 
     @Test

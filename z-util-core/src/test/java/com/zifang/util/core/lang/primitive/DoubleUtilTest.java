@@ -1,9 +1,8 @@
 package com.zifang.util.core.lang.primitive;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 
 /**
  * DoubleUtilTest类。
@@ -30,12 +29,14 @@ public class DoubleUtilTest {
         assertEquals(Double.valueOf(Double.MIN_VALUE), DoubleUtil.parseDouble(String.valueOf(Double.MIN_VALUE)));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * parseDouble_withInvalidString方法。
      */
     public void parseDouble_withInvalidString() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         DoubleUtil.parseDouble("not a number");
+        });
     }
 
     @Test
@@ -73,11 +74,13 @@ public class DoubleUtilTest {
         assertEquals(Double.valueOf("3.14"), DoubleUtil.parseDoubleOrDefault("3.14", Double.valueOf("99.9")));
     }
 
-    @Test(expected = NumberFormatException.class)
+    @Test
     /**
      * parseDoubleOrDefault_withInvalidValue方法。
      */
     public void parseDoubleOrDefault_withInvalidValue() {
+        NumberFormatException ex = assertThrows(NumberFormatException.class, () -> {
         DoubleUtil.parseDoubleOrDefault("notanumber", Double.valueOf("0"));
+        });
     }
 }

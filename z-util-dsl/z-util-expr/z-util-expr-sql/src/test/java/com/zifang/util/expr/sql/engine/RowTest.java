@@ -1,11 +1,11 @@
 package com.zifang.util.expr.sql.engine;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Row 类测试。
@@ -83,10 +83,12 @@ public class RowTest {
         assertEquals(-1, row.getInt("missing", -1));
     }
 
-    @Test(expected = java.util.NoSuchElementException.class)
+    @Test
     public void testGetIntThrowsOnMissing() {
+        java.util.NoSuchElementException ex = assertThrows(java.util.NoSuchElementException.class, () -> {
         Row row = Row.empty();
         row.getInt("missing");
+        });
     }
 
     @Test

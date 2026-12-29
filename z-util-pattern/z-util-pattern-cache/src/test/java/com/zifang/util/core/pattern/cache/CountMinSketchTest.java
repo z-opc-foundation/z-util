@@ -1,8 +1,8 @@
 package com.zifang.util.core.pattern.cache;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 自研 4-bit Count-Min Sketch 频次估计算法正确性测试。
@@ -25,9 +25,9 @@ public class CountMinSketchTest {
         int hot = cms.estimate("hot");
         int warm = cms.estimate("warm");
         int cold = cms.estimate("cold");
-        assertTrue("hot=" + hot + " should > warm=" + warm, hot > warm);
-        assertTrue("warm=" + warm + " should > cold=" + cold, warm > cold);
-        assertTrue("estimate must saturate at 15, got " + hot, hot <= 15);
+        assertTrue( hot > warm, "hot=" + hot + " should > warm=" + warm);
+        assertTrue( warm > cold, "warm=" + warm + " should > cold=" + cold);
+        assertTrue( hot <= 15, "estimate must saturate at 15, got " + hot);
     }
 
     @Test
@@ -47,9 +47,9 @@ public class CountMinSketchTest {
         // 第 10 次：会触发 reset，estimate 变 5
         cms.increment("k");
         int after = cms.estimate("k");
-        assertTrue("reset should halve: before=" + before + " after=" + after, after < before);
-        assertTrue("after should be around before/2, got before=" + before + " after=" + after,
-                Math.abs(after - before / 2) <= 1);
+        assertTrue( after < before, "reset should halve: before=" + before + " after=" + after);
+        assertTrue(
+                Math.abs(after - before / 2) <= 1, "after should be around before/2, got before=" + before + " after=" + after);
         assertTrue(after >= 1);
     }
 

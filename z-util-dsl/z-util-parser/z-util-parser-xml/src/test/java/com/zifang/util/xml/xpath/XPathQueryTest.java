@@ -3,11 +3,11 @@ package com.zifang.util.xml.xpath;
 import com.zifang.util.xml.XmlUtil;
 import com.zifang.util.xml.model.XDocument;
 import com.zifang.util.xml.model.XElement;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * XPath 查询功能测试。

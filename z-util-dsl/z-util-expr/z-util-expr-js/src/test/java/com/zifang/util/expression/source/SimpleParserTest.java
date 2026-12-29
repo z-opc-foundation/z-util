@@ -2,10 +2,9 @@ package com.zifang.util.expression.source;
 
 import com.zifang.util.expression.source.ast.ASTNode;
 import com.zifang.util.expression.source.ast.ASTNodeType;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
 
 /**
  * SimpleParser 语法解析器完整测试
@@ -238,34 +237,44 @@ public class SimpleParserTest {
 
     // ==================== 异常解析测试 ====================
 
-    @Test(expected = Exception.class)
+    @Test
     public void testParseInvalidSyntaxMissingSemicolon() throws Exception {
+        Exception ex = assertThrows(Exception.class, () -> {
         SimpleParser parser = new SimpleParser();
         parser.parse("2+3+;");
+        });
     }
 
-    @Test(expected = Exception.class)
+    @Test
     public void testParseInvalidSyntaxIncompleteExpression() throws Exception {
+        Exception ex = assertThrows(Exception.class, () -> {
         SimpleParser parser = new SimpleParser();
         parser.parse("2+3*;");
+        });
     }
 
-    @Test(expected = Exception.class)
+    @Test
     public void testParseInvalidSyntaxMissingVariableName() throws Exception {
+        Exception ex = assertThrows(Exception.class, () -> {
         SimpleParser parser = new SimpleParser();
         parser.parse("int ;");
+        });
     }
 
-    @Test(expected = Exception.class)
+    @Test
     public void testParseInvalidSyntaxMissingSemicolonAfterDeclaration() throws Exception {
+        Exception ex = assertThrows(Exception.class, () -> {
         SimpleParser parser = new SimpleParser();
         parser.parse("int a = 10");
+        });
     }
 
-    @Test(expected = Exception.class)
+    @Test
     public void testParseUnknownStatement() throws Exception {
+        Exception ex = assertThrows(Exception.class, () -> {
         SimpleParser parser = new SimpleParser();
         parser.parse("unknown statement");
+        });
     }
 
     // ==================== 边界测试 ====================

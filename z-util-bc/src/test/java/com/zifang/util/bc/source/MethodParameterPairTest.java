@@ -1,9 +1,9 @@
 package com.zifang.util.bc.source;
 
 import com.zifang.util.bc.source.generator.info.MethodParameterPair;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * MethodParameterPair 模型测试

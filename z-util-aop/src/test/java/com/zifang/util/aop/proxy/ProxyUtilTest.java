@@ -1,7 +1,7 @@
 package com.zifang.util.aop.proxy;
 
 import com.zifang.util.aop.aspects.Aspect;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 

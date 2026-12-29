@@ -1,11 +1,11 @@
 package com.zifang.util.media.graph.qrcode.decoder;
 
 import com.zifang.util.media.graph.qrcode.encoder.BitMatrix;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * BinarizerTest类。
@@ -75,7 +75,7 @@ public class BinarizerTest {
         // All should be white (true)
         for (int y = 0; y < 5; y++) {
             for (int x = 0; x < 5; x++) {
-                assertTrue("Expected white at (" + x + "," + y + ")", matrix.get(x, y));
+                assertTrue( matrix.get(x, y), "Expected white at (" + x + "," + y + ")");
             }
         }
     }
@@ -98,7 +98,7 @@ public class BinarizerTest {
         // All should be black (false)
         for (int y = 0; y < 5; y++) {
             for (int x = 0; x < 5; x++) {
-                assertFalse("Expected black at (" + x + "," + y + ")", matrix.get(x, y));
+                assertFalse( matrix.get(x, y), "Expected black at (" + x + "," + y + ")");
             }
         }
     }

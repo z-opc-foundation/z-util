@@ -1,12 +1,12 @@
 package com.zifang.util.expression.source.lexer;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * SimpleLexer 词法分析器完整测试
@@ -27,10 +27,10 @@ public class SimpleLexerTest {
     }
 
     private void assertToken(List<Token> tokens, int index, TokenType expectedType, String expectedText) {
-        assertTrue("Token index " + index + " out of bounds (got " + tokens.size() + " tokens)", index < tokens.size());
+        assertTrue( index < tokens.size(), "Token index " + index + " out of bounds (got " + tokens.size() + " tokens)");
         Token token = tokens.get(index);
-        assertEquals("Token " + index + " type", expectedType, token.getType());
-        assertEquals("Token " + index + " text", expectedText, token.getText());
+        assertEquals( expectedType,  token.getType(), "Token " + index + " type");
+        assertEquals( expectedText,  token.getText(), "Token " + index + " text");
     }
 
     private int countTokens(List<Token> tokens) {

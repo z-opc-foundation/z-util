@@ -3,9 +3,9 @@ package com.zifang.util.bc.source;
 import com.zifang.util.bc.source.generator.JavaSourceGenerator;
 import com.zifang.util.bc.source.generator.info.ClassInfo;
 import com.zifang.util.bc.source.parser.SourceCodeParser;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 源码解析与生成测试

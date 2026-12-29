@@ -1,11 +1,11 @@
 package com.zifang.util.devops.docker;
 
 import com.zifang.util.json.model.JsonObject;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * DockerClient 内部工具方法测试
@@ -20,7 +20,7 @@ public class DockerClientUtilTest {
 
     private DockerClient client;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */

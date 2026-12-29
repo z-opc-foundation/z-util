@@ -2,14 +2,11 @@ package com.zifang.util.core.lang;
 
 import com.zifang.util.core.time.LocalDateUtil;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 
 /**
  * IdCardUtil工具类的单元测试
@@ -91,17 +88,21 @@ public class IdCardUtilTest {
     /**
      * testGetCheckCodeWithIllegalInput方法：长度非法或前 17 位含非数字时抛出异常。
      */
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testGetCheckCodeWithIllegalLength() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         IdCardUtil.getCheckCode("110105199001010");
+        });
     }
 
     /**
      * testGetCheckCodeWithIllegalChar方法：前 17 位含非数字字符时抛出异常。
      */
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testGetCheckCodeWithIllegalChar() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         IdCardUtil.getCheckCode("11010519900101x0010");
+        });
     }
 
     /**

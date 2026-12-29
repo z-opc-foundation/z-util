@@ -1,6 +1,6 @@
 package com.zifang.util.core.pattern.pool;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.NoSuchElementException;
 import java.util.concurrent.CountDownLatch;
@@ -8,11 +8,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * ConcurrentObjectPool：线程本地快路径、最大容量与超时、等待者直接交接、清理与关闭。
@@ -80,7 +80,7 @@ public class ConcurrentObjectPoolTest {
             assertEquals(1, pool.getNumIdle());
 
             PooledObject<Object> second = pool.borrowEntry();
-            assertSame("归还后的条目应被复用", first, second);
+            assertSame(first, second, "归还后的条目应被复用");
             assertEquals(2L, second.getBorrowCount());
             assertEquals(1L, second.getUseCount());
             pool.returnEntry(second);
@@ -103,7 +103,7 @@ public class ConcurrentObjectPoolTest {
                 fail("达到 maxTotal 且无空闲条目应超时");
             } catch (NoSuchElementException expected) {
                 long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-                assertTrue("应在等待超时后抛出，实际 " + elapsedMs + "ms", elapsedMs >= 50L);
+                assertTrue( elapsedMs >= 50L, "应在等待超时后抛出，实际 " + elapsedMs + "ms");
             }
             assertEquals(1, pool.getNumTotal());
             pool.returnEntry(held);
@@ -141,7 +141,7 @@ public class ConcurrentObjectPoolTest {
             while (pool.getNumWaiters() == 0 && System.currentTimeMillis() < deadline) {
                 Thread.sleep(5L);
             }
-            assertTrue("工作线程应已进入等待", pool.getNumWaiters() >= 1);
+            assertTrue( pool.getNumWaiters() >= 1, "工作线程应已进入等待");
             pool.returnEntry(held);
             assertTrue(acquired.await(2, TimeUnit.SECONDS));
             worker.join(2000L);

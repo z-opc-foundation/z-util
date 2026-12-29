@@ -1,6 +1,6 @@
 package com.zifang.util.core.lang.concurrency;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -9,10 +9,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 /**
  * ParallelTaskGroup测试：任务登记、依赖链、外部Future纳入与统一等待。
@@ -139,14 +137,18 @@ public class ParallelTaskGroupTest {
         assertTrue(mapped.isCompletedExceptionally());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testNullExecutorRejected() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         ParallelTaskGroup.on(null);
+        });
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testNullSupplierRejected() {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         ParallelTaskGroup group = ParallelTaskGroup.on(DIRECT);
         group.submit(null);
+        });
     }
 }

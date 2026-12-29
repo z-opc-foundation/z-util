@@ -1,8 +1,8 @@
 package com.zifang.util.core.lang.serialize;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
 
 /**
  * Varint 单元测试。
@@ -73,13 +73,15 @@ public class VarintTest {
         assertEquals(1000, read);
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     public void testOverlongVarintThrows() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         // 构造一个 > 5 字节的 varint
         byte[] buf = new byte[10];
         for (int i = 0; i < 6; i++) {
             buf[i] = (byte) 0xFF;  // 所有字节都是 continuation
         }
         Varint.readSignedInt(buf, 0);
+        });
     }
 }

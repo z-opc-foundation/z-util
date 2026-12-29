@@ -1,6 +1,6 @@
 package com.zifang.util.core.lang.concurrency;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -8,11 +8,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 /**
  * KeyAffinityExecutor的单元测试。
@@ -73,7 +70,7 @@ public class KeyAffinityExecutorTest {
                 used++;
             }
         }
-        assertTrue("连号 key 应铺开多条 stripe, 实际只用了 " + used, used > 8);
+        assertTrue( used > 8, "连号 key 应铺开多条 stripe, 实际只用了 " + used);
         executor.shutdown();
     }
 
@@ -112,13 +109,17 @@ public class KeyAffinityExecutorTest {
         assertTrue(executor.isShutdown());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testRejectsNonPositiveStripeCount() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         new KeyAffinityExecutor(0);
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testRejectsNonPositiveQueueCapacity() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         new KeyAffinityExecutor(2, "ka", 0);
+        });
     }
 }

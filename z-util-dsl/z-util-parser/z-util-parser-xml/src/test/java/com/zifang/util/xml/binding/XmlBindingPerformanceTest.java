@@ -7,12 +7,12 @@ import com.zifang.util.xml.binding.annotation.XmlElement;
 import com.zifang.util.xml.binding.annotation.XmlElementWrapper;
 import com.zifang.util.xml.binding.annotation.XmlRootElement;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * XmlBinding 性能基准测试。
@@ -176,9 +176,9 @@ public class XmlBindingPerformanceTest {
         printResult("嵌套列表 ItemList (50项)", selfSimple);
 
         // 功能性验证
-        assertTrue("输出应包含根元素", selfSmallXml.contains("<SMSDELIVERREQ>"));
-        assertTrue("输出应包含头部", selfSmallXml.contains("<REQHEADER>"));
-        assertTrue("输出应包含短信列表", selfSmallXml.contains("<SMSBODYS>"));
+        assertTrue( selfSmallXml.contains("<SMSDELIVERREQ>"), "输出应包含根元素");
+        assertTrue( selfSmallXml.contains("<REQHEADER>"), "输出应包含头部");
+        assertTrue( selfSmallXml.contains("<SMSBODYS>"), "输出应包含短信列表");
     }
 
     /**

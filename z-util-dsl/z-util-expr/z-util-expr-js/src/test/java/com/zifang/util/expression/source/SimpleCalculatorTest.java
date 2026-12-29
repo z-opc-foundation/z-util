@@ -2,12 +2,12 @@ package com.zifang.util.expression.source;
 
 import com.zifang.util.expression.source.ast.ASTNode;
 import com.zifang.util.expression.source.ast.ASTNodeType;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * SimpleCalculator 计算器完整测试
@@ -206,17 +206,21 @@ public class SimpleCalculatorTest {
 
     // ==================== 异常情况测试 ====================
 
-    @Test(expected = Exception.class)
+    @Test
     public void testParseIncompleteExpressionThrows() throws Exception {
+        Exception ex = assertThrows(Exception.class, () -> {
         // "2+" - additive检测到+但右操作数不完整，抛异常
         SimpleCalculator calculator = new SimpleCalculator();
         calculator.parse("2+");
+        });
     }
 
-    @Test(expected = Exception.class)
+    @Test
     public void testParseUnclosedParenthesisThrows() throws Exception {
+        Exception ex = assertThrows(Exception.class, () -> {
         SimpleCalculator calculator = new SimpleCalculator();
         calculator.parse("(2+3");
+        });
     }
 
     // 注: SimpleCalculator 对以下情况不抛异常，而是返回不完整的树

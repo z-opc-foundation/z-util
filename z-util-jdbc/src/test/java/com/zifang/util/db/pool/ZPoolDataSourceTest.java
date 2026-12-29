@@ -1,6 +1,6 @@
 package com.zifang.util.db.pool;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -17,13 +17,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNotSame;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 public class ZPoolDataSourceTest {
 
@@ -58,7 +58,7 @@ public class ZPoolDataSourceTest {
             }
             Thread.sleep(20L);
         }
-        assertTrue(message, condition.getAsBoolean());
+        assertTrue(condition.getAsBoolean(), message);
     }
 
     private static void createTable(ZPoolDataSource ds) throws SQLException {
@@ -90,7 +90,7 @@ public class ZPoolDataSourceTest {
 
             Connection c2 = ds.getConnection();
             Object physical2 = c2.unwrap(org.h2.jdbc.JdbcConnection.class);
-            assertSame("归还后的物理连接应被复用", physical1, physical2);
+            assertSame(physical1, physical2, "归还后的物理连接应被复用");
             assertEquals(1L, queryLong(c2, "SELECT COUNT(*) FROM t_item"));
             c2.close();
             waitUntil(() -> ds.getMetrics().getTotalConnections() >= 2, 2000, "minimumIdle 应补齐连接");
@@ -120,9 +120,9 @@ public class ZPoolDataSourceTest {
             c1.close();
 
             Connection c2 = ds.getConnection();
-            assertTrue("归还时应回滚未提交事务", c2.getAutoCommit());
-            assertEquals("归还后应恢复默认隔离级别",
-                    Connection.TRANSACTION_SERIALIZABLE, c2.getTransactionIsolation());
+            assertTrue( c2.getAutoCommit(), "归还时应回滚未提交事务");
+            assertEquals(
+                    Connection.TRANSACTION_SERIALIZABLE,  c2.getTransactionIsolation(), "归还后应恢复默认隔离级别");
             assertEquals(0L, queryLong(c2, "SELECT COUNT(*) FROM t_reset"));
             // schema/catalog 状态会被跟踪并恢复
             String originalSchema = c2.getSchema();
@@ -224,7 +224,7 @@ public class ZPoolDataSourceTest {
                 Thread.sleep(450L);
                 Connection second = lifeDs.getConnection();
                 Object secondPhysical = second.unwrap(org.h2.jdbc.JdbcConnection.class);
-                assertNotSame("超过 maxLifetime 的连接应被淘汰重连", firstPhysical, secondPhysical);
+                assertNotSame(firstPhysical, secondPhysical, "超过 maxLifetime 的连接应被淘汰重连");
                 second.close();
             } finally {
                 lifeDs.close();
@@ -322,8 +322,8 @@ public class ZPoolDataSourceTest {
             ZPoolMetrics metrics = ds.getMetrics();
             assertEquals(0, metrics.getActiveConnections());
             assertEquals(metrics.getAcquiredCount(), metrics.getReleasedCount());
-            assertTrue("连接数不得超过 maximumPoolSize，实际创建=" + metrics.getConnectionsCreated(),
-                    metrics.getConnectionsCreated() <= 5);
+            assertTrue(
+                    metrics.getConnectionsCreated() <= 5, "连接数不得超过 maximumPoolSize，实际创建=" + metrics.getConnectionsCreated());
             assertTrue(metrics.getWaitingThreads() == 0);
         } finally {
             pool.shutdownNow();
@@ -357,7 +357,7 @@ public class ZPoolDataSourceTest {
             try {
                 Future<Connection> future = executor.submit(() -> ds.getConnection());
                 Thread.sleep(100L);
-                assertFalse("挂起期间应阻塞", future.isDone());
+                assertFalse( future.isDone(), "挂起期间应阻塞");
                 ds.resume();
                 try (Connection resumed = future.get(3, TimeUnit.SECONDS)) {
                     execute(resumed, "SELECT 1");

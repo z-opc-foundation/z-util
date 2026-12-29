@@ -1,12 +1,12 @@
 package com.zifang.util.distributes.sequence;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 新增 ID 生成器测试。
@@ -49,7 +49,7 @@ public class NewIdGeneratorTest {
         for (Thread t : ts) t.start();
         for (Thread t : ts) t.join();
         // 期望至少 4 * 50 = 200 个不同 ID
-        assertTrue("expected >= 200 unique, got " + all.size(), all.size() >= n);
+        assertTrue( all.size() >= n, "expected >= 200 unique, got " + all.size());
     }
 
     // ===== UuidV7 =====
@@ -60,11 +60,11 @@ public class NewIdGeneratorTest {
         assertEquals(36, id.length());
         // 验证 version 字段 = 7
         char ver = id.charAt(14);
-        assertEquals("version digit should be 7", '7', ver);
+        assertEquals( '7',  ver, "version digit should be 7");
         // 验证 variant 字段：第 19 字符（8-4-4-4-12 第 4 段首字符）的高位 = 8/9/a/b
         char var = id.charAt(19);
-        assertTrue("variant nibble should be 8/9/a/b, got " + var,
-                var == '8' || var == '9' || var == 'a' || var == 'b');
+        assertTrue(
+                var == '8' || var == '9' || var == 'a' || var == 'b', "variant nibble should be 8/9/a/b, got " + var);
     }
 
     @Test
@@ -73,7 +73,7 @@ public class NewIdGeneratorTest {
         Thread.sleep(10);
         String b = UuidV7.next();
         // 字符串字典序应反映时间序
-        assertTrue("a should < b (time sortable): " + a + " vs " + b, a.compareTo(b) < 0);
+        assertTrue( a.compareTo(b) < 0, "a should < b (time sortable): " + a + " vs " + b);
     }
 
     @Test
@@ -108,9 +108,9 @@ public class NewIdGeneratorTest {
         String id = n.next();
         for (int i = 0; i < id.length(); i++) {
             char c = id.charAt(i);
-            assertTrue("unexpected char " + c, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-".indexOf(c) >= 0);
+            assertTrue( "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-".indexOf(c) >= 0, "unexpected char " + c);
             // 不能含易混字符
-            assertFalse("confusing char " + c, "iIlL1oO0".indexOf(c) >= 0);
+            assertFalse( "iIlL1oO0".indexOf(c) >= 0, "confusing char " + c);
         }
     }
 
@@ -127,7 +127,7 @@ public class NewIdGeneratorTest {
         NanoId n = new NanoId(21);
         String nano = n.next();
         UUID uuid = UUID.randomUUID();
-        assertTrue("NanoId(" + nano.length() + ") should be shorter than UUID(" + uuid.toString().length() + ")",
-                nano.length() < uuid.toString().length());
+        assertTrue(
+                nano.length() < uuid.toString().length(), "NanoId(" + nano.length() + ") should be shorter than UUID(" + uuid.toString().length() + ")");
     }
 }

@@ -1,13 +1,13 @@
 package com.zifang.util.core.lang.collection;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * SetsTest类。
@@ -87,7 +87,7 @@ public class SetsTest {
     public void testNewHashSetSorted_True() {
         HashSet<String> result = Sets.<String>newHashSet(true, "c", "a", "b");
         assertEquals(3, result.size());
-        assertTrue("Should be LinkedHashSet when sorted", result instanceof LinkedHashSet);
+        assertTrue( result instanceof LinkedHashSet, "Should be LinkedHashSet when sorted");
     }
 
     @Test

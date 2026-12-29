@@ -2,13 +2,13 @@ package com.zifang.util.json;
 
 import com.zifang.util.json.model.JsonArray;
 import com.zifang.util.json.model.JsonObject;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link JsonObject} / {@link JsonArray} 的 {@code toString()} 必须产出**可解析的** JSON。
@@ -110,9 +110,9 @@ public class JsonObjectToStringEscapingTest {
         assertParses("JsonObject 路径", viaObject);
 
         // 两者都必须是"换行被转义成两个字符"的形式
-        assertTrue("Map 路径不应含裸换行", !viaMap.matches("(?s).*\"content\"\\s*:\\s*\".*\\n.*\".*"));
-        assertTrue("JsonObject 路径不应含裸换行",
-                !viaObject.matches("(?s).*\"content\"\\s*:\\s*\".*\\n.*\".*"));
+        assertTrue( !viaMap.matches("(?s).*\"content\"\\s*:\\s*\".*\\n.*\".*"), "Map 路径不应含裸换行");
+        assertTrue(
+                !viaObject.matches("(?s).*\"content\"\\s*:\\s*\".*\\n.*\".*"), "JsonObject 路径不应含裸换行");
     }
 
     /** 转义后取值必须还原成原字符串——不能只做到"能解析"。 */

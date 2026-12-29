@@ -2,12 +2,12 @@ package com.zifang.util.core.pattern.pool;
 
 import com.zifang.util.core.pattern.pool.monitor.PoolListener;
 import com.zifang.util.core.pattern.pool.monitor.PoolStats;
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 对象池监控测试
@@ -20,7 +20,7 @@ public class PoolMonitorTest {
 
     private MonitoredObjectPool<StringBuffer> pool;
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */

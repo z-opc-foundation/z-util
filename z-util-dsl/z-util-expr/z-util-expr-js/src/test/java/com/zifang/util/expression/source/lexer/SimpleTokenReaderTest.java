@@ -1,11 +1,11 @@
 package com.zifang.util.expression.source.lexer;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * SimpleTokenReader Token流读取器完整测试

@@ -1,11 +1,11 @@
 package com.zifang.util.core.lang;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.Set;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * RandomUtilTest类。
@@ -32,13 +32,15 @@ public class RandomUtilTest {
         assertEquals(5, result);
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     /**
      * testInteger_WithNegativeRange方法。
      */
     public void testInteger_WithNegativeRange() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
         // RandomUtil.integer does nextInt(scoeMax) which throws if scoeMax <= 0
         RandomUtil.integer(-5, -1);
+        });
     }
 
     // --- number ---
@@ -167,12 +169,14 @@ public class RandomUtilTest {
         assertEquals("123456", result);
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * testToFixdLengthString_Long_WithOverflow方法。
      */
     public void testToFixdLengthString_Long_WithOverflow() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         RandomUtil.toFixdLengthString(1234567L, 6);
+        });
     }
 
     // --- toFixdLengthString with int ---
@@ -195,12 +199,14 @@ public class RandomUtilTest {
         assertEquals("123456", result);
     }
 
-    @Test(expected = RuntimeException.class)
+    @Test
     /**
      * testToFixdLengthString_Int_WithOverflow方法。
      */
     public void testToFixdLengthString_Int_WithOverflow() {
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> {
         RandomUtil.toFixdLengthString(1234567, 6);
+        });
     }
 
     // --- getNotSimple ---

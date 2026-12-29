@@ -1,11 +1,11 @@
 package com.zifang.util.parser.toml;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * TOML 解析器测试
@@ -18,7 +18,7 @@ public class TomlParserTest {
 
     private TomlParser parser;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -578,22 +578,26 @@ public class TomlParserTest {
         assertTrue(doc.getTables().get("").get("text").toString().contains("Line 1"));
     }
 
-    @Test(expected = TomlException.class)
+    @Test
     /**
      * testInvalidTableSyntax方法。
      */
     public void testInvalidTableSyntax() {
+        TomlException ex = assertThrows(TomlException.class, () -> {
         String toml = "[invalid\n";
         parser.parse(toml);
+        });
     }
 
-    @Test(expected = TomlException.class)
+    @Test
     /**
      * testUnclosedString方法。
      */
     public void testUnclosedString() {
+        TomlException ex = assertThrows(TomlException.class, () -> {
         String toml = "str = \"unclosed\n";
         parser.parse(toml);
+        });
     }
 
     @Test

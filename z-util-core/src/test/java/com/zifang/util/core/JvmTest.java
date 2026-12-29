@@ -1,6 +1,7 @@
 package com.zifang.util.core;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Disabled;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,7 +12,7 @@ import java.util.List;
 public class JvmTest {
 
     @Test
-    @org.junit.Ignore("JVM作业测试，故意触发OOM")
+    @Disabled("JVM作业测试，故意触发OOM")
     /**
      * test0方法。
      */
@@ -23,7 +24,7 @@ public class JvmTest {
     }
 
     @Test
-    @org.junit.Ignore("JVM作业测试，故意触发StackOverflow")
+    @Disabled("JVM作业测试，故意触发StackOverflow")
     /**
      * test1方法。
      */

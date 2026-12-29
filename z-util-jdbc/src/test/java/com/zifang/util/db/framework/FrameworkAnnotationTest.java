@@ -4,26 +4,26 @@ import com.zifang.util.db.mapping.Configuration;
 import com.zifang.util.db.session.SqlSession;
 import com.zifang.util.db.session.SqlSessionFactory;
 import com.zifang.util.db.session.SqlSessionFactoryBuilder;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class FrameworkAnnotationTest {
 
     private DataSource ds;
     private SqlSessionFactory factory;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         ds = FrameworkTestSupport.newDataSource("framework_annotation");
         FrameworkTestSupport.exec(ds, "DELETE FROM t_user", "ALTER TABLE t_user ALTER COLUMN id RESTART WITH 1");
@@ -39,7 +39,7 @@ public class FrameworkAnnotationTest {
             UserMapper mapper = session.getMapper(UserMapper.class);
             User user = new User("alice", 28, "alice@example.com");
             assertEquals(1, mapper.insert(user));
-            assertNotNull("自增主键应回填到实体", user.getId());
+            assertNotNull( user.getId(), "自增主键应回填到实体");
             assertEquals(1L, mapper.insertWithParams("bob", 30, "bob@example.com"));
             assertEquals(2L, mapper.count());
         }

@@ -1,15 +1,15 @@
 package com.zifang.util.core.lang.tree;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 树容器的正反两侧：正常结构挂对、脏数据（自环 / 互指 / 父不存在）不成环不死循环。
@@ -66,7 +66,7 @@ public class TreesTest {
         Trees.build(nodes);
         List<TreeNode<String>> rootsAgain = Trees.build(nodes);
         assertEquals(1, rootsAgain.size());
-        assertEquals("重复构建不得把子节点挂两遍", 2, rootsAgain.get(0).getChildren().size());
+        assertEquals( 2,  rootsAgain.get(0).getChildren().size(), "重复构建不得把子节点挂两遍");
     }
 
     @Test
@@ -95,7 +95,7 @@ public class TreesTest {
         Trees.limitDepth(roots, 1);
         TreeNode<String> root = roots.get(0);
         assertEquals(2, root.getChildren().size());
-        assertTrue("第二层以下被裁掉", root.getChildren().get(0).isLeaf());
+        assertTrue( root.getChildren().get(0).isLeaf(), "第二层以下被裁掉");
 
         List<TreeNode<String>> roots0 = Trees.build(flat());
         Trees.limitDepth(roots0, 0);

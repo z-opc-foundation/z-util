@@ -1,15 +1,15 @@
 package com.zifang.util.monitor.thread;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import static org.junit.jupiter.api.Assertions.*;
 
-import static org.junit.Assert.assertNotNull;
 
 /**
  * MonitorManagerTest类。
@@ -18,7 +18,7 @@ public class MonitorManagerTest {
 
     private MonitorManager monitorManager;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -26,7 +26,7 @@ public class MonitorManagerTest {
         monitorManager = new MonitorManager();
     }
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */
@@ -57,17 +57,19 @@ public class MonitorManagerTest {
         // Should not throw exception
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     /**
      * testAddAllMonitorTwice方法。
      */
     public void testAddAllMonitorTwice() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> {
         List<Monitorable> monitorables = new ArrayList<>();
         Map<Long, List<Monitorable>> aggregation = new HashMap<>();
         aggregation.put(1000L, monitorables);
 
         monitorManager.addAllMonitor(aggregation);
         monitorManager.addAllMonitor(aggregation); // Should throw exception
+        });
     }
 
     @Test

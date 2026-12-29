@@ -1,9 +1,9 @@
 package com.zifang.util.parser.ini;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * INI 解析器测试
@@ -16,7 +16,7 @@ public class IniParserTest {
 
     private IniParser parser;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -175,12 +175,14 @@ public class IniParserTest {
         assertEquals("value1", parsedAgain.getSection("section1").get("key1"));
     }
 
-    @Test(expected = IniException.class)
+    @Test
     /**
      * testInvalidLineThrowsException方法。
      */
     public void testInvalidLineThrowsException() {
+        IniException ex = assertThrows(IniException.class, () -> {
         String ini = "[section1]\ninvalid line without equals sign\n";
         parser.parse(ini);
+        });
     }
 }

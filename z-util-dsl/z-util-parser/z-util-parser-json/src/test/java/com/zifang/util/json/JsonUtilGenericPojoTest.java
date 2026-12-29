@@ -1,12 +1,12 @@
 package com.zifang.util.json;
 
 import com.zifang.util.json.define.TypeReference;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * {@link JsonUtil} 反序列化泛型 POJO（非 List/Map 的包装类型）。
@@ -70,7 +70,7 @@ public class JsonUtilGenericPojoTest {
     public void testGenericPojoElementIsRealClassNotMap() {
         Wrapper<Row> w = JsonUtil.fromJson(JSON, new TypeReference<Wrapper<Row>>() {});
         Object first = w.getRecords().get(0);
-        assertEquals("元素应被还原为 Row，而不是裸 Map", Row.class, first.getClass());
+        assertEquals( Row.class,  first.getClass(), "元素应被还原为 Row，而不是裸 Map");
         assertEquals(Long.valueOf(1L), ((Row) first).getId());
         assertEquals("a.yaml", ((Row) first).getDataId());
     }

@@ -1,9 +1,9 @@
 package com.zifang.util.core.lang;
 
 import com.zifang.util.core.lang.primitive.Bits;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * BitsTest类。

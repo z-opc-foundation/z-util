@@ -1,8 +1,8 @@
 package com.zifang.util.core.io.file;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -11,7 +11,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * FileCopyUtilTest类。
@@ -20,7 +20,7 @@ public class FileCopyUtilTest {
 
     private File tempBaseDir;
 
-    @Before
+    @BeforeEach
     /**
      * setUp方法。
      */
@@ -29,7 +29,7 @@ public class FileCopyUtilTest {
         tempBaseDir.deleteOnExit();
     }
 
-    @After
+    @AfterEach
     /**
      * tearDown方法。
      */
@@ -83,23 +83,27 @@ public class FileCopyUtilTest {
         assertEquals("new content", new String(Files.readAllBytes(dest.toPath()), StandardCharsets.UTF_8));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testCopyFileWithNullSrc方法。
      */
     public void testCopyFileWithNullSrc() throws Exception {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         File dest = new File(tempBaseDir, "dest-null.txt");
         FileCopyUtil.copyFile(null, dest);
+        });
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testCopyFileWithNullDest方法。
      */
     public void testCopyFileWithNullDest() throws Exception {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         File src = new File(tempBaseDir, "src-null.txt");
         src.createNewFile();
         FileCopyUtil.copyFile(src, null);
+        });
     }
 
     @Test
@@ -146,11 +150,12 @@ public class FileCopyUtilTest {
         assertEquals("dest", new String(Files.readAllBytes(dest.toPath()), StandardCharsets.UTF_8));
     }
 
-    @Test(expected = java.nio.file.FileAlreadyExistsException.class)
+    @Test
     /**
      * testCopyFileNoOverwriteThrows方法。
      */
     public void testCopyFileNoOverwriteThrows() throws Exception {
+        java.nio.file.FileAlreadyExistsException ex = assertThrows(java.nio.file.FileAlreadyExistsException.class, () -> {
         File src = new File(tempBaseDir, "src4.txt");
         Files.write(src.toPath(), "source".getBytes(StandardCharsets.UTF_8));
 
@@ -158,6 +163,7 @@ public class FileCopyUtilTest {
         Files.write(dest.toPath(), "dest".getBytes(StandardCharsets.UTF_8));
 
         FileCopyUtil.copyFile(src, dest, false);
+        });
     }
 
     // ==================== copyFileToDir ====================
@@ -222,23 +228,27 @@ public class FileCopyUtilTest {
         assertEquals("nested content", new String(Files.readAllBytes(new File(destDir, "subdir/nested.txt").toPath()), StandardCharsets.UTF_8));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testCopyDirWithNullSrc方法。
      */
     public void testCopyDirWithNullSrc() throws Exception {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         File destDir = new File(tempBaseDir, "dest-null-dir");
         FileCopyUtil.copyDir((File) null, (String) null);
+        });
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testCopyDirWithNullDest方法。
      */
     public void testCopyDirWithNullDest() throws Exception {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         File srcDir = new File(tempBaseDir, "src-null-dir");
         srcDir.mkdirs();
         FileCopyUtil.copyDir(srcDir, null);
+        });
     }
 
     // ==================== moveFile ====================
@@ -259,14 +269,16 @@ public class FileCopyUtilTest {
         assertEquals("to be moved", new String(Files.readAllBytes(dest.toPath()), StandardCharsets.UTF_8));
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testMoveFileSrcNotExists方法。
      */
     public void testMoveFileSrcNotExists() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         File src = new File(tempBaseDir, "non-existent-move.txt");
         File dest = new File(tempBaseDir, "move-dest2.txt");
         FileCopyUtil.moveFile(src, dest);
+        });
     }
 
     // ==================== moveDir ====================
@@ -289,14 +301,16 @@ public class FileCopyUtilTest {
         assertTrue(new File(destDir, "file.txt").exists());
     }
 
-    @Test(expected = IOException.class)
+    @Test
     /**
      * testMoveDirSrcNotExists方法。
      */
     public void testMoveDirSrcNotExists() throws Exception {
+        IOException ex = assertThrows(IOException.class, () -> {
         File srcDir = new File(tempBaseDir, "non-existent-move-dir");
         File destDir = new File(tempBaseDir, "move-dest-dir2");
         FileCopyUtil.moveDir(srcDir, destDir);
+        });
     }
 
     // ==================== copyStream ====================
@@ -345,21 +359,25 @@ public class FileCopyUtilTest {
         assertArrayEquals(large, out.toByteArray());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testCopyStreamWithNullInput方法。
      */
     public void testCopyStreamWithNullInput() throws Exception {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         FileCopyUtil.copyStream(null, out);
+        });
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     /**
      * testCopyStreamWithNullOutput方法。
      */
     public void testCopyStreamWithNullOutput() throws Exception {
+        NullPointerException ex = assertThrows(NullPointerException.class, () -> {
         InputStream in = new ByteArrayInputStream("test".getBytes(StandardCharsets.UTF_8));
         FileCopyUtil.copyStream(in, null);
+        });
     }
 }
