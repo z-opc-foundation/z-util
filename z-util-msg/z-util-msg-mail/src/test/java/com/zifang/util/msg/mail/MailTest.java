@@ -1,7 +1,7 @@
-package com.zifang.util.extra;
+package com.zifang.util.msg.mail;
 
-import com.zifang.util.core.extra.mail.Mail;
-import com.zifang.util.core.extra.mail.MailConfig;
+import com.zifang.util.msg.mail.Mail;
+import com.zifang.util.msg.mail.MailConfig;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

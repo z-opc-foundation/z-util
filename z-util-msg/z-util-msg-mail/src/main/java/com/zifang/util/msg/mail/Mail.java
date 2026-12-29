@@ -1,4 +1,4 @@
-package com.zifang.util.core.extra.mail;
+package com.zifang.util.msg.mail;
 
 import java.io.File;
 import java.util.ArrayList;

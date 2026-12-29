@@ -61,10 +61,7 @@
              前者已退场、后者移交 z-util-parser-xml 的自研 XmlBinding。
              这三个 EOL 依赖原先会被推进 223 个引用本模块的 pom 的 classpath。 -->
 
-        <dependency>
-            <groupId>com.sun.mail</groupId>
-            <artifactId>jakarta.mail</artifactId>
-        </dependency>
+        <!-- jakarta.mail 已删（2026-12-30：extra/mail 迁往 z-util-msg-mail） -->
 
         <!--
             z-util-bc 依赖已删（2026-10-02）：src 对 com.zifang.util.bc 零 import，

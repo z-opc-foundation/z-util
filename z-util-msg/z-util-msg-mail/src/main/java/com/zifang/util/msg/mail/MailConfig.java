@@ -1,4 +1,4 @@
-package com.zifang.util.core.extra.mail;
+package com.zifang.util.msg.mail;
 
 import jakarta.mail.Authenticator;
 import jakarta.mail.PasswordAuthentication;

@@ -5,7 +5,7 @@
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.yuku123/z-util-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.yuku123/z-util-core)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![JDK](https://img.shields.io/badge/compile%20target-JDK%208-orange.svg)](https://adoptium.net/)
-[![Modules](https://img.shields.io/badge/modules-32-purple.svg)](#-模块清单)
+[![Modules](https://img.shields.io/badge/modules-33-purple.svg)](#-模块清单)
 
 `z-util` 是 z-opc-foundation 的**基础库**：组织内其余仓（z-boot starter 家族、z-opc、z-ctc、z-mq、z-gw…）
 要用到的字符串/集合/IO/加密/JWT、JSON 与多格式解析、表达式与对象整形 DSL、数据源与动态查询、缓存、
@@ -27,7 +27,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | **当前版本** | `1.2.22`（根 POM `<properties><revision>`，CI-friendly versions + flatten-maven-plugin `resolveCiFriendliesOnly`；2026-10-19 按 pom 现读订正，此前 README 写的 1.0.16 已过期） |
 | **父项目** | **无**（2026-10-03 起本仓是一棵独立的 POM 树：根 POM 不写 `<parent>`，也不 import 任何外部 BOM，发布的根 pom 在 repo1 可被独立解析） |
 | **Maven Central** | 已发布：实测 `1.0.14` 下 **46 个构件的 `.pom` 全部 HTTP 200**（根 `z-util` + 45 个 reactor 模块）。 |
-| **模块数** | 根 POM `<modules>` **32** 个条目；展开后共 **97 个模块 POM = 88 个 jar + 9 个 pom**（9 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr` / `-parser`）/ `z-util-pattern` / `z-util-serialize` / `z-util-codegen` / `z-util-doc`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个；2026-12-22 收编 `z-kv` 为 `z-util-kv` 后 30 条 / 94 个；2026-12-25 增 `z-util-strategy-center` / `z-util-strategy-admin`（总决策中心，011 ②）后 32 条 / 96 个；2026-12-29 expr 家族增自研语言 `z-util-expr-zlang`（第 7 子件，根条目不变）后 32 条 / 97 个） |
+| **模块数** | 根 POM `<modules>` **33** 个条目；展开后共 **102 个模块 POM = 92 个 jar + 10 个 pom**（9 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr` / `-parser`）/ `z-util-pattern` / `z-util-serialize` / `z-util-codegen` / `z-util-doc`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个；2026-12-22 收编 `z-kv` 为 `z-util-kv` 后 30 条 / 94 个；2026-12-25 增 `z-util-strategy-center` / `z-util-strategy-admin`（总决策中心，011 ②）后 32 条 / 96 个；2026-12-29 expr 家族增自研语言 `z-util-expr-zlang`（第 7 子件，根条目不变）后 32 条 / 97 个；2026-12-30 增 `z-util-msg`（消息通道家族，core/mail/webhook/sms 4 子件，mail 自 z-util-core 迁入）后 33 条 / 102 个） |
 | **运行口径** | Java 17（`compile.version=17`，根 POM `maven-compiler-plugin` 钉 `source/target=${compile.version}`；与 `z-boot-parent` 1.2.2 火车口径对齐） |
 | **测试运行 JDK** | 全量 `mvn test` 需 JDK 9+，组织口径用 **JDK 17**（原因见「🧪 测试」） |
 | **默认端口** | 无（这是库，不监听端口）。`z-util-http` 的 `AllPathHttpServer` 基于 JDK `com.sun.net.httpserver`，端口由调用方传入 |
@@ -56,6 +56,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | `z-util-math` | jar | NumPy/Pandas 风格数据结构 | `numpy.Numpy`（`zeros` 等）/`NdArray`/`Linalg`/`random`；`pandas.Pandas`（`DataFrame(...)`/`Series(...)` 工厂）/`DataFrame`/`Series`/`matrix.Linalg`/`io.CSVReader`/`CSVWriter`/`interpolate`/`discretize` |
 | `z-util-ml` | jar | 机器学习（教学/练手性质，98 个主源文件） | `nn.Sequential`/`Dense`/`Conv2d`/`LSTM`/`TransformerEncoder`；`loss.CrossEntropyLoss`、`nnet.MSELoss`；`optim.SGD`/`Adam`/`Adagrad`；`tree.DecisionTree`/`RandomForest`/`XGBoost`；`clustering.KMeans`/`DBSCAN`/`GMM`；`decomposition.PCA`/`tSNE`/`UMAP`；`rl.QLearning`；`ga`/`ensemble`/`association`/`anomaly` |
 | `z-util-monitor` | jar | JVM / 线程池 / OS / 网络监控 + 时序采样 + 指标导出 | `JvmMonitor`/`OsMonitor`/`NetMonitor`/`DiskMonitor`/`ThreadMonitor`、`platform.Platform`/`HostProbe`/`NetStatsProbe`（Linux `/proc` + macOS `sysctl`/`netstat` 双实现，接口隔离）、`sampling.Monitor`/`Sample`/`MetricDefinition`/`MetricsSampler`、`sampling.store.InMemorySampleStore`（FIFO/TTL/容量三重淘汰）/`FileSampleStore`（JSONL 落盘轮转）、`chart.TimeSeriesChart`/`ChartSeries`/`Sparkline`、`ExecutorManager`/`FixedMonitorableExecutor`、`MetricsRegistry`/`MetricsCollector`/`MetricsSnapshot`、`HtmlExporter`/`JsonExporter`/`ChartsHtmlExporter`、`AlarmService`/`LogAlarmService`/`ThreadPoolOvertimeAlarmPolicy` |
+| `z-util-msg` | **pom 聚合** | **消息与外联通道（channel）家族**（2026-12-30 新增，mail 自 z-util-core 迁入）：跨通道统一模型/SPI + mail/webhook/sms 子件，打通 agent 时代各类消息渠道（邮件/群机器人/短信/自建网关） | `msg-core`（零依赖）：`Msg`（subject/content/receivers/params）、`MsgChannel` SPI、`MsgResult`（失败不抛异常）、`MsgRegistry`（按名注册/投递）；`msg-mail`：`Mail`/`MailConfig`（163/QQ/Gmail 快捷）、`SendMailUtil`（SMTP/附件/HTML/TLS）、`MailChannel` 适配；`msg-webhook`：`WebhookChannel` 基类（POST JSON + 超时归一）+ `DingTalkChannel`（HMAC-SHA256 加签）/`WecomChannel`（key 鉴权）/`FeishuChannel`（timestamp+sign 进 body）/`GenericWebhookChannel`（任意 URL，自建网关/n8n/z-ops 回调）；`msg-sms`：`HttpSmsChannel`（通用 HTTP 网关：mobile/templateCode/params + 鉴权头，覆盖自建/聚合网关），带签名厂商 API 经 SPI 扩展；webhook/sms 签名用 JDK HMAC、JSON 走自研 parser-json，零新增第三方依赖 |
 | `z-util-devops` | **pom 聚合** | DevOps 三件：Git (JGit/Shell) + GitHub API、Docker 客户端、Nexus REST | 见下表 |
 | `z-util-distribute` | jar | 分布式 ID：Snowflake / Segment / NanoId / UUID v7 | `sequence.SnowflakeIdWorker`（`(workerId, datacenterId)` → `nextId()`）、`Sequence`、`SegmentIdGenerator`、`NanoId`（`new NanoId(size, alphabet).next()`）、`UuidV7.next()`/`fromMillis`/`toUuid`、`SystemClock` |
 | `z-util-text` | jar | 文本能力：中英混合分词 / Okapi BM25 / token 估算 / 本地哈希向量 + 余弦 / Markdown 切块（2026-12-05 收编 z-kb / z-vector / z-memory / z-llm-gateway 四处重复实现） | `token.MixedTokenizer`（CJK unigram+bigram + 停用词）、`token.TokenEstimator`（CJK 1:1 / 宽字符 2:1 / ASCII 4:1）、`bm25.Bm25Index`（k1/b 可注入）、`vector.HashingEmbedding`（FNV-1a 特征哈希 + L2 归一化）/`vector.Cosine`、`chunk.MarkdownChunker`/`chunk.TextChunk` |
@@ -191,7 +192,7 @@ POI/PDFBox 路线的 `z-util-office` 已从仓库删除（模块目录、根 pom
 ```
 z-util/
 ├── pom.xml                # 根聚合 POM：无 parent，<revision> 统一版本，DM 自供全部第三方+自家构件版本
-├── z-util-core/           # 基础库（44 个包：lang/io/jwt/encrypt/ratelimit/resilience/meta/...）
+├── z-util-core/           # 基础库（43 个包：lang/io/jwt/encrypt/ratelimit/resilience/meta/...）
 ├── z-util-{aop,ioc,proxy,cache,validation,bc}/          # 容器、切面、代理、缓存、校验、字节码+源码工具
 ├── z-util-parser/         # 聚合 POM → 8 个格式子模块
 ├── z-util-expr/           # 聚合 POM → 6 个表达式子模块（含 -sql / -obj）
@@ -235,7 +236,7 @@ z-util/
 | 字节码 | 全自研（`z-util-bc`：class 模型/解析器/写入器/帧计算/CodeShift 重排/编织；2026-12-28 org.ow2.asm 9.7 依赖退场，cglib/javassist/javaparser 早已无消费方，孤儿 DM 已删）、jol-core 0.17（`test` scope） |
 | 运维 | JGit 5.13.5.202508271544-r（`z-util-devops-git` 内字面钉）、Docker CLI/HTTP、Nexus REST、GitHub 自研 REST 封装（github-api 孤儿 DM 已删 2026-12-29） |
 | 模块内字面版本钉（现状） | 实测仍有 8 处非 `${revision}` 的第三方字面 `<version>`（2026-12-29 起 groovy/luaj 降参考域、JUnit4/vintage 退场后**全部位于 test 域或可选域**）：luaj-jse 3.0.1 ×2（expr-lua、expr-zlang，test 参考对拍）、groovy 3.0.19（expr-zlang，test 参考对拍；expr-groovy 走 `${groovy.version}` 属性）、mysql-connector-j 26.7.0（jdbc，optional）、jakarta.persistence-api 3.0.0（jdbc，compile）、h2 2.2.224（jdbc，test）、HikariCP 6.3.3（jdbc，test）、org.eclipse.jgit 5.13.5.202508271544-r（devops-git）；kryo / junit:junit 4.13.2 / hamcrest-core / vintage-engine 已删（2026-12-29，JUnit4→Jupiter 全量迁移后测试台仅剩 junit-jupiter）；**运行时（compile）字面钉仅 jakarta.persistence-api 与 mysql-connector-j 两处** |
-| Java EE 口径 | `javax.inject 1`（JSR-330 未迁，仍是 javax 命名空间）、`jakarta.annotation-api 2.1.1`、`jakarta.servlet-api 6.0.0`、`jakarta.validation-api 3.0.2`、`jakarta.mail 2.0.1`、`jakarta.persistence-api 3.0.0`（2026-10-30 SB3 火车整体从 javax 迁 jakarta；JAXB 已于 2026-10-13 全域退场，XML Bean 绑定走自研 `z-util-parser-xml`） |
+| Java EE 口径 | `javax.inject 1`（JSR-330 未迁，仍是 javax 命名空间）、`jakarta.annotation-api 2.1.1`、`jakarta.servlet-api 6.0.0`、`jakarta.validation-api 3.0.2`、`jakarta.mail 2.0.1`（z-util-msg-mail，2026-12-30 起自 core 迁出）、`jakarta.persistence-api 3.0.0`（2026-10-30 SB3 火车整体从 javax 迁 jakarta；JAXB 已于 2026-10-13 全域退场，XML Bean 绑定走自研 `z-util-parser-xml`） |
 | 构建 | Maven + flatten-maven-plugin（CI-friendly `${revision}`）；`.env` / `.gnupg` 已被 `.gitignore` 排除 |
 
 ---
@@ -285,7 +286,7 @@ codegen-core / codegen-bean / codegen-mapper / codegen-service / codegen-meta / 
 doc-define / doc-txt / doc-docx / doc-doc / doc-epub / doc-pdf / doc-xlsx / doc-pptx /
 doc-ole / doc-xls / doc-rtf / kv / strategy-center / strategy-admin）。
 `z-util-cache`（已降 `z-util-pattern-cache`）、`z-util-ioc`、`z-util-aop`、`z-util-validation`（已降 `z-util-pattern-validation`）与各 `serialize-*`、`codegen-it`、其余 `parser-*` /
-`expr-*` 子模块**不在** `z-util-all` 里 —— 引这些要么显式写版本，要么直接用根 `z-util` POM 的 DM（那里覆盖 **84** 个自家构件，其中 jar 件 **81** 个、聚合 pom 件 3 个）。
+`expr-*` 子模块**不在** `z-util-all` 里 —— 引这些要么显式写版本，要么直接用根 `z-util` POM 的 DM（那里覆盖 **88** 个自家构件，其中 jar 件 **85** 个、聚合 pom 件 3 个）。
 
 ### 本地构建
 

@@ -197,6 +197,7 @@
         <module>z-util-math</module>
         <module>z-util-ml</module>
         <module>z-util-monitor</module>
+        <module>z-util-msg</module>
         <module>z-util-devops</module>
         <!-- z-util-source 已合并到 z-util-bc (2026-10-02)：源码工具迁入 com.zifang.util.bc.source.* -->
         <module>z-util-distribute</module>
@@ -250,6 +251,31 @@
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-monitor</artifactId>
                 <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-msg-core</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-msg-mail</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-msg-webhook</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-msg-sms</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.squareup.okhttp3</groupId>
+                <artifactId>mockwebserver</artifactId>
+                <version>${okhttp.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>

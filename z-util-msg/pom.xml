@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xmlns="http://maven.apache.org/POM/4.0.0"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>z-util</artifactId>
+        <groupId>io.github.yuku123</groupId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>z-util-msg</artifactId>
+    <packaging>pom</packaging>
+    <name>z-util :: msg</name>
+    <description>消息与外联通道（channel）家族：跨通道统一模型/SPI + mail/webhook/sms 子件，打通 agent 时代各类消息渠道</description>
+
+    <modules>
+        <module>z-util-msg-core</module>
+        <module>z-util-msg-mail</module>
+        <module>z-util-msg-webhook</module>
+        <module>z-util-msg-sms</module>
+    </modules>
+</project>
