@@ -3,9 +3,11 @@ package com.zifang.util.db.framework;
 import com.zifang.util.db.define.Delete;
 import com.zifang.util.db.define.Insert;
 import com.zifang.util.db.define.Many;
+import com.zifang.util.db.define.MapKey;
 import com.zifang.util.db.define.One;
 import com.zifang.util.db.define.Param;
 import com.zifang.util.db.define.Result;
+import com.zifang.util.db.define.ResultMap;
 import com.zifang.util.db.define.Results;
 import com.zifang.util.db.define.Select;
 import com.zifang.util.db.define.Update;
@@ -15,8 +17,6 @@ import com.zifang.util.db.session.RowBounds;
 import com.zifang.util.db.session.SqlSession;
 import com.zifang.util.db.session.SqlSessionFactory;
 import com.zifang.util.db.session.SqlSessionFactoryBuilder;
-import org.apache.ibatis.annotations.MapKey;
-import org.apache.ibatis.annotations.ResultMap;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -128,7 +128,7 @@ public class FrameworkAdvancedTest {
         Blog findBlogNested(long id);
     }
 
-    /** 验证 MyBatis @ResultMap 引用 XML 中 resultMap（且注册顺序在 XML 解析之前也能延迟匹配）。 */
+    /** 验证 @ResultMap 引用 XML 中 resultMap（且注册顺序在 XML 解析之前也能延迟匹配）。 */
     public interface ResultMapMapper {
         @Select("SELECT id AS uid, name AS uname, age, email FROM t_user WHERE id = #{id}")
         @ResultMap("UserMap")

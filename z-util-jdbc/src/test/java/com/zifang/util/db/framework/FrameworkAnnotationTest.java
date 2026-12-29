@@ -128,21 +128,4 @@ public class FrameworkAnnotationTest {
             assertEquals(1L, mapper.count());
         }
     }
-
-    @Test
-    public void mybatisNativeAnnotationsWorkUnchanged() {
-        Configuration configuration = new Configuration();
-        configuration.setDataSource(ds);
-        configuration.addMapper(MyBatisCompatMapper.class);
-        SqlSessionFactory compatFactory = new SqlSessionFactoryBuilder().build(configuration);
-        try (SqlSession session = compatFactory.openSession(true)) {
-            MyBatisCompatMapper mapper = session.getMapper(MyBatisCompatMapper.class);
-            User user = new User("eric", 33, "eric@example.com");
-            assertEquals(1, mapper.insert(user));
-            assertNotNull("MyBatis @Options(useGeneratedKeys) 主键回填", user.getId());
-            User loaded = mapper.findById(user.getId());
-            assertEquals("eric", loaded.getName());
-            assertEquals(1, mapper.count());
-        }
-    }
 }

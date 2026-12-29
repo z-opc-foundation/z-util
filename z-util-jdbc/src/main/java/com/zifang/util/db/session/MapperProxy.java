@@ -26,6 +26,7 @@ public class MapperProxy implements InvocationHandler {
 
     private static final String MYBATIS_PARAM = "org.apache.ibatis.annotations.Param";
     private static final String MYBATIS_MAP_KEY = "org.apache.ibatis.annotations.MapKey";
+    private static final String DEFINE_MAP_KEY = "com.zifang.util.db.define.MapKey";
 
     private final SqlSession sqlSession;
     private final Class<?> mapperInterface;
@@ -65,6 +66,9 @@ public class MapperProxy implements InvocationHandler {
 
         Object parameter = resolveParameter(method, parameters, paramAnnotations, indexMap, actualArgs);
         String mapKey = annotationString(method.getAnnotations(), MYBATIS_MAP_KEY);
+        if (mapKey == null) {
+            mapKey = annotationString(method.getAnnotations(), DEFINE_MAP_KEY);
+        }
         SqlCommandType commandType = ms.getCommandType();
         Class<?> returnType = method.getReturnType();
 
