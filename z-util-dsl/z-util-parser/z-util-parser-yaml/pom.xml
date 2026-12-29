@@ -25,13 +25,7 @@
             <artifactId>z-util-dsl-kernel</artifactId>
             <version>${revision}</version>
         </dependency>
-        <!-- SnakeYAML: 旧版 facade 后端（2026-10-01 复核：main 的 YamlParser/SnakeYamlBackend
-             真实 import org.yaml.snakeyaml，不能删——上次删除靠增量编译蒙混过编译期，
-             surefire 运行期 NoClassDefFoundError 当场暴露）。 -->
-        <dependency>
-            <groupId>org.yaml</groupId>
-            <artifactId>snakeyaml</artifactId>
-            <version>2.2</version>
-        </dependency>
+        <!-- SnakeYAML 已退场（2026-12-29）：YamlParser 改由自研 yaml.core 引擎
+             （YamlBlockParser/YamlScalar/YamlEmitter/YamlBinder）承担，零第三方依赖。 -->
     </dependencies>
 </project>

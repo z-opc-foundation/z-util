@@ -21,12 +21,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
-    <dependencies>
-        <dependency>
-            <groupId>com.belerweb</groupId>
-            <artifactId>pinyin4j</artifactId>
-            <version>2.5.1</version>
-        </dependency>
-    </dependencies>
+    <!-- pinyin4j 已退场（2026-12-29）：原 PinyinGeneratorUtil 的拼音转换随之移除，
+         模块零第三方依赖。 -->
 
 </project>
