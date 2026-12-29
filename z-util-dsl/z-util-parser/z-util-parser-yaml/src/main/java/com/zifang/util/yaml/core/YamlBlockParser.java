@@ -18,13 +18,13 @@ import java.util.List;
 public final class YamlBlockParser {
 
     private final String[] rawLines;
-    private final List<Line> lines;
+    private final List<YamlG4Lexer.YamlLineView> lines;
     private int idx;
     /** 序列项内嵌块时插回的虚拟行（如 "- - 1" 拆出内层首行） */
-    private Line pushback;
+    private YamlG4Lexer.YamlLineView pushback;
 
     /** 取当前行：优先虚拟行 */
-    private Line peek() {
+    private YamlG4Lexer.YamlLineView peek() {
         return pushback != null ? pushback : lines.get(idx);
     }
 
@@ -39,69 +39,42 @@ public final class YamlBlockParser {
     /** 消费当前真实行后插回一个虚拟行（缩进取 contentCol） */
     private void replaceCurrentWith(int newIndent, String newText, int number) {
         idx++;
-        pushback = new Line(newIndent, newText, number);
-    }
-
-    /** 处理后的行：indent 是缩进列数，text 是去缩进、去行尾注释后的内容；空行/注释行为 null */
-    private static final class Line {
-        final int indent;
-        final String text;
-        final int number;
-
-        Line(int indent, String text, int number) {
-            this.indent = indent;
-            this.text = text;
-            this.number = number;
-        }
+        pushback = new YamlG4Lexer.YamlLineView(newIndent, number, "", newText, null);
     }
 
     private YamlBlockParser(String text) {
-        this.rawLines = text.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
-        this.lines = new ArrayList<>(rawLines.length);
+        // 家族 G4 路线：DynamicLexer 加载 YamlLexer.g4 动态词法，缩进块语法手写
+        YamlG4Lexer.YamlTokenStream stream = YamlG4Lexer.lex(text);
+        this.rawLines = stream.rawLines;
+        this.lines = new ArrayList<>(stream.lines.size());
         boolean inDocument = false;
         boolean documentSeen = false;
-        for (int i = 0; i < rawLines.length; i++) {
-            String raw = rawLines[i];
-            int indent = 0;
-            while (indent < raw.length() && raw.charAt(indent) == ' ') {
-                indent++;
-            }
-            if (indent < raw.length() && raw.charAt(indent) == '\t') {
-                throw new YamlParseException("YAML 缩进不允许 TAB（第 " + (i + 1) + " 行）");
-            }
-            String trimmed = raw.substring(indent).trim();
+        for (YamlG4Lexer.YamlLineView view : stream.lines) {
+            String trimmed = view.text == null ? "" : view.text.trim();
             if (!inDocument) {
                 if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-                    lines.add(new Line(indent, null, i + 1));
                     continue;
                 }
                 if (trimmed.equals("---")) {
                     inDocument = true;
                     documentSeen = true;
-                    lines.add(new Line(indent, null, i + 1));
                     continue;
                 }
                 if (trimmed.startsWith("%")) {
-                    lines.add(new Line(indent, null, i + 1));
                     continue;
                 }
                 inDocument = true;
                 documentSeen = true;
             } else {
                 if (trimmed.equals("---") || trimmed.equals("...")) {
-                    // 只取第一个文档：其后所有行作废
-                    for (int j = i; j < rawLines.length; j++) {
-                        lines.add(new Line(0, null, j + 1));
-                    }
+                    // 只取第一个文档
                     break;
                 }
                 if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-                    lines.add(new Line(indent, null, i + 1));
                     continue;
                 }
             }
-            String stripped = stripComment(raw.substring(indent));
-            lines.add(new Line(indent, stripped.trim().isEmpty() ? null : stripped, i + 1));
+            this.lines.add(view);
         }
         if (!documentSeen) {
             idx = lines.size();
@@ -123,14 +96,14 @@ public final class YamlBlockParser {
         if (idx >= lines.size()) {
             return null;
         }
-        Line first = peek();
+        YamlG4Lexer.YamlLineView first = peek();
         if (first.indent > 0) {
             throw new YamlParseException("首行不应有缩进（第 " + first.number + " 行）");
         }
         if (isSeqItem(first.text)) {
             return parseSequence(0);
         }
-        if (splitKey(first.text) != null) {
+        if (splitKey(first) != null) {
             return parseMapping(0);
         }
         // 纯标量文档
@@ -144,14 +117,14 @@ public final class YamlBlockParser {
         if (idx >= lines.size()) {
             return null;
         }
-        Line line = peek();
+        YamlG4Lexer.YamlLineView line = peek();
         if (line.indent <= parentIndent) {
             return null;
         }
         if (isSeqItem(line.text)) {
             return parseSequence(line.indent);
         }
-        if (splitKey(line.text) != null) {
+        if (splitKey(line) != null) {
             return parseMapping(line.indent);
         }
         advance();
@@ -165,7 +138,7 @@ public final class YamlBlockParser {
             if (idx >= lines.size()) {
                 break;
             }
-            Line line = peek();
+            YamlG4Lexer.YamlLineView line = peek();
             if (line.indent < indent) {
                 break;
             }
@@ -173,7 +146,7 @@ public final class YamlBlockParser {
                 throw new YamlParseException("映射缩进不一致（第 " + line.number + " 行）：期望 "
                         + indent + " 列，实际 " + line.indent + " 列");
             }
-            String[] kv = splitKey(line.text);
+            String[] kv = splitKey(line);
             if (kv == null) {
                 throw new YamlParseException("映射行缺少 key（第 " + line.number + " 行）: " + line.text);
             }
@@ -197,7 +170,7 @@ public final class YamlBlockParser {
         if (idx >= lines.size()) {
             return null;
         }
-        Line next = peek();
+        YamlG4Lexer.YamlLineView next = peek();
         if (next.indent > indent) {
             return parseNode(indent);
         }
@@ -214,7 +187,7 @@ public final class YamlBlockParser {
             if (idx >= lines.size()) {
                 break;
             }
-            Line line = peek();
+            YamlG4Lexer.YamlLineView line = peek();
             if (line.indent < indent || !isSeqItem(line.text)) {
                 if (line.indent >= indent) {
                     throw new YamlParseException("序列缩进不一致（第 " + line.number + " 行）: " + line.text);
@@ -234,7 +207,7 @@ public final class YamlBlockParser {
                 array.add(parseSequence(contentCol));
                 continue;
             }
-            if (splitKey(rest) != null) {
+            if (hasKVSplit(rest)) {
                 replaceCurrentWith(contentCol, rest, line.number);
                 array.add(parseMapping(contentCol));
                 continue;
@@ -280,8 +253,8 @@ public final class YamlBlockParser {
         int blockIndent = explicitIndent != null ? parentIndent + explicitIndent : -1;
         if (blockIndent < 0) {
             for (int i = contentStart; i < lines.size(); i++) {
-                Line line = lines.get(i);
-                if (line.text == null) {
+                YamlG4Lexer.YamlLineView line = lines.get(i);
+                if (line.text == null || line.text.isEmpty()) {
                     continue;
                 }
                 if (line.indent <= parentIndent) {
@@ -295,8 +268,8 @@ public final class YamlBlockParser {
         int end = contentStart;
         if (blockIndent > parentIndent) {
             for (int i = contentStart; i < lines.size(); i++) {
-                Line line = lines.get(i);
-                if (line.text == null) {
+                YamlG4Lexer.YamlLineView line = lines.get(i);
+                if (line.text == null || line.text.isEmpty()) {
                     // 空行属于块内容（保留为空行）；但若其后不再有块内容行则无妨
                     body.add("");
                     end = i + 1;
@@ -517,18 +490,37 @@ public final class YamlBlockParser {
         }
     }
 
-    /** 行内容按「引号感知」拆 key 与 value；无 key 返回 null */
-    private static String[] splitKey(String text) {
-        int depth = 0;
+    /** 行内容按「首个 KV 分隔冒号 token」拆 key 与 value（冒号后须空白/行尾）；无 key 返回 null */
+    private static String[] splitKey(YamlG4Lexer.YamlLineView line) {
+        if (line.tokens == null || line.tokens.isEmpty()) {
+            // 虚拟行（序列项内嵌映射首行）无 token：字符级判定
+            return splitKeyText(line.text);
+        }
+        for (com.zifang.util.dsl.token.Token token : line.tokens) {
+            if (!"Colon".equals(token.getTokenName())) {
+                continue;
+            }
+            int at = token.getColumn() - 1 - line.indent;
+            if (at < 0 || at >= line.text.length() || line.text.charAt(at) != ':') {
+                continue;
+            }
+            boolean terminator = at == line.text.length() - 1
+                    || line.text.charAt(at + 1) == ' ' || line.text.charAt(at + 1) == '\t';
+            if (!terminator) {
+                continue;
+            }
+            return new String[]{line.text.substring(0, at).trim(), line.text.substring(at + 1).trim()};
+        }
+        return null;
+    }
+
+    /** 字符级 KV 拆分（引号感知），虚拟行兜底 */
+    private static String[] splitKeyText(String text) {
         char quote = 0;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (quote != 0) {
                 if (quote == '\'' && c == '\'') {
-                    if (i + 1 < text.length() && text.charAt(i + 1) == '\'') {
-                        i++;
-                        continue;
-                    }
                     quote = 0;
                 } else if (quote == '"' && c == '\\') {
                     i++;
@@ -539,34 +531,20 @@ public final class YamlBlockParser {
             }
             if (c == '\'' || c == '"') {
                 quote = c;
-            } else if (c == '{' || c == '[') {
-                depth++;
-            } else if (c == '}' || c == ']') {
-                depth--;
-            } else if (c == ':' && depth == 0
-                    && (i == text.length() - 1 || text.charAt(i + 1) == ' ')) {
+            } else if (c == ':' && (i == text.length() - 1 || text.charAt(i + 1) == ' ')) {
                 return new String[]{text.substring(0, i).trim(), text.substring(i + 1).trim()};
             }
         }
         return null;
     }
 
-    private static boolean isSeqItem(String text) {
-        return text != null && (text.equals("-") || text.startsWith("- "));
-    }
-
-    /** 引号感知地剥离行尾注释（# 前须有空白） */
-    private static String stripComment(String s) {
+    /** 虚拟行（无 token）的 KV 判定：存在「: 后空白/行尾」分隔 */
+    private static boolean hasKVSplit(String text) {
         char quote = 0;
-        int depth = 0;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
             if (quote != 0) {
                 if (quote == '\'' && c == '\'') {
-                    if (i + 1 < s.length() && s.charAt(i + 1) == '\'') {
-                        i++;
-                        continue;
-                    }
                     quote = 0;
                 } else if (quote == '"' && c == '\\') {
                     i++;
@@ -577,14 +555,15 @@ public final class YamlBlockParser {
             }
             if (c == '\'' || c == '"') {
                 quote = c;
-            } else if (c == '{' || c == '[') {
-                depth++;
-            } else if (c == '}' || c == ']') {
-                depth--;
-            } else if (c == '#' && i > 0 && (s.charAt(i - 1) == ' ' || s.charAt(i - 1) == '\t')) {
-                return s.substring(0, i).trim();
+            } else if (c == ':' && (i == text.length() - 1 || text.charAt(i + 1) == ' ')) {
+                return true;
             }
         }
-        return s.trim();
+        return false;
     }
+
+    private static boolean isSeqItem(String text) {
+        return text != null && (text.equals("-") || text.startsWith("- "));
+    }
+
 }

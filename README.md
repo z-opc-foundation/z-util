@@ -93,7 +93,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 
 | 子模块 | 入口 | 用途 |
 |--------|------|------|
-| `z-util-expr-zlang` | `ZLang` | **自研语言 ZScript**（2026-12-29 新增）：动态类型、if/while/for-in、具名与匿名函数（一等值+闭包）、list/map/range 字面量、字符串插值 `"hi {name}"`、Java 对象绑定互操作、40+ 内置白名单函数；手写 tokenizer + 递归下降 + 树遍历解释器，零第三方依赖 |
+| `z-util-expr-zlang` | `ZLang` | **自研语言 ZScript**（2026-12-29 新增）：动态类型、if/while/for-in、具名与匿名函数（一等值+闭包）、list/map/range 字面量、字符串插值 `"hi {name}"`、Java 对象绑定互操作、40+ 内置白名单函数；`ZlangLexer.g4` + DynamicLexer 动态词法 + 手写递归下降 + 树遍历解释器，零第三方依赖 |
 | `z-util-expr-el` | `ElEvaluator` | 自研 EL，`${a}` / 算术 / 比较 / 三元 |
 | `z-util-expr-js` | `ExpressionEngine` | 自研 JS 引擎雏形（lexer + instruction + PlayScript 参考） |
 | `z-util-expr-groovy` | `GroovyExecutor` | Groovy 脚本扩展点（保留为参考与兼容面） |
@@ -228,7 +228,7 @@ z-util/
 | 关键第三方版本 | `log4j 2.26.1`、`slf4j 2.0.16`（`log4j-slf4j2-impl` 只认 SLF4J 2.x 的绑定机制）、`junit 5.11.4`、`okhttp 4.12.0`（2026-12-29 全景复核：netty/protobuf-java/guava/antlr/jsoup/javaparser/pdfbox/poi/github-api/kotlin/objenesis/commons-* 等孤儿 DM 已删，仓内零消费） |
 | 测试 | JUnit Jupiter 5.11.4 + `junit-vintage-engine`（跑历史 JUnit4 用例）；surefire / failsafe 在根 POM `<pluginManagement>` 钉 `2.22.2`，jar `3.3.0`、resources `3.3.1` |
 | JSON | 自研 `z-util-parser-json`（`.g4` + 自研 DSL 解析器，非 Jackson）；**全仓零 Jackson**（2026-10-15 起 `jackson.version` 与 4 条 DM 已撤，JSON 能力全走自研件） |
-| 解析 | ANTLR `.g4` 语法定义 + 自研 `z-util-dsl-kernel` 动态词法/语法解析（DynamicLexer/DynamicParser 运行时构建，非 ANTLR 代码生成）；ANTLR runtime / jsoup / Guava 孤儿 DM 已删（2026-12-29） |
+| 解析 | ANTLR `.g4` 语法定义 + 自研 `z-util-dsl-kernel` 动态词法/语法解析（DynamicLexer/DynamicParser 运行时构建，非 ANTLR 代码生成）；ANTLR runtime / jsoup / Guava 孤儿 DM 已删（2026-12-29）。**家族路线统一（2026-12-29）**：全部格式/语言解析器词法层一律走 G4 动态词法（`DynamicLexer` + `.g4`）——parser 家族 8 格式（json/xml/yaml/ini/toml/csv/properties/proto）与 zlang 均已落地；缩进与编程语言类语法层保持手写递归下降 |
 | HTTP | OkHttp（client）、JDK `com.sun.net.httpserver`（server）；netty 孤儿 DM 已删（2026-12-29，全仓无一处 `io.netty` 代码） |
 | 数据 | `z-util-jdbc`：Druid 1.2.28 + mysql-connector-j 26.7.0 + `jakarta.persistence-api` 3.0.0（compile）；MyBatis 3.5.19 已降 `test` scope（2026-12-29：运行期对 MyBatis 注解的兼容靠注解类名匹配，零编译期依赖；桥接外部 MyBatis 的 MyBatisPageInterceptor 已删）+ H2 2.2.224（`test` scope） |
 | Office | 零 Apache 依赖（POI/PDFBox 路线已随 `z-util-office` 删除，孤儿 DM 已于 2026-12-29 清理；文档解析由 `z-util-doc` 家族纯 JDK 实现） |

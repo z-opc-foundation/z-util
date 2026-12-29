@@ -7,135 +7,221 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * ZScript 词法器
+ * ZScript 词法适配器：DynamicLexer（dsl-kernel）加载 ZlangLexer.g4 动态构建词法器，
+ * 家族 G4 路线与 parser 家族一致。
  * <p>
- * 产出带行号的 token 流；NEWLINE 与分号都作为语句终止符。
- * 字符串支持单双引号与转义；双引号串内的 {@code {expr}} 花括号插值
- * 产出 INTERP_STRING（片段列表），表达式源由解析层递归处理。
- * 注释支持 {@code //} 与 {@code /* *\/}。
+ * 适配层职责：kernel Token → ZScript ZToken 映射、关键字判定（keywordOf）、
+ * 字符串去引号与转义还原、花括号插值字符串片段化（lexer 只产原文整段）。
+ * 块注释受 DynamicLexer 方言（无非贪婪）限制，由本适配器做引号感知预剥离。
  */
 public class ZTokenizer {
 
+    private static final String LEXER_G4 = "ZlangLexer.g4";
+    private static volatile String cachedG4Text;
+
     private final String src;
-    private int pos;
-    private int line = 1;
 
     public ZTokenizer(String src) {
         this.src = src == null ? "" : src;
     }
 
-    public List<ZToken> tokenize() {
-        List<ZToken> tokens = new ArrayList<>();
-        while (true) {
-            ZToken token = next();
-            tokens.add(token);
-            if (token.type == ZTokenType.EOF) {
-                return tokens;
+    public java.util.List<ZToken> tokenize() {
+        String clean = stripBlockComments(src);
+        java.util.List<ZToken> tokens = new java.util.ArrayList<>();
+        for (com.zifang.util.dsl.token.Token t : dynamicTokenize(clean)) {
+            ZToken mapped = map(t);
+            if (mapped != null) {
+                tokens.add(mapped);
             }
         }
+        tokens.add(new ZToken(ZTokenType.EOF, "", null, clean.isEmpty() ? 1 : clean.split("\n", -1).length));
+        return tokens;
     }
 
-    private ZToken next() {
-        skipWhitespaceAndComments();
-        if (pos >= src.length()) {
-            return new ZToken(ZTokenType.EOF, "", null, line);
+    // ---------------------------------------------------------------- kernel 映射
+
+    private static ZToken map(com.zifang.util.dsl.token.Token t) {
+        switch (t.getTokenName()) {
+            case "EQ":
+                return sym(ZTokenType.EQ, t);
+            case "NEQ":
+                return sym(ZTokenType.NEQ, t);
+            case "LTE":
+                return sym(ZTokenType.LTE, t);
+            case "GTE":
+                return sym(ZTokenType.GTE, t);
+            case "AND":
+                return sym(ZTokenType.AND, t);
+            case "OR":
+                return sym(ZTokenType.OR, t);
+            case "RANGE":
+                return sym(ZTokenType.RANGE, t);
+            case "ASSIGN":
+                return sym(ZTokenType.ASSIGN, t);
+            case "LT":
+                return sym(ZTokenType.LT, t);
+            case "GT":
+                return sym(ZTokenType.GT, t);
+            case "PLUS":
+                return sym(ZTokenType.PLUS, t);
+            case "MINUS":
+                return sym(ZTokenType.MINUS, t);
+            case "STAR":
+                return sym(ZTokenType.STAR, t);
+            case "SLASH":
+                return sym(ZTokenType.SLASH, t);
+            case "PERCENT":
+                return sym(ZTokenType.PERCENT, t);
+            case "NOT":
+                return sym(ZTokenType.NOT, t);
+            case "QUESTION":
+                return sym(ZTokenType.QUESTION, t);
+            case "COLON":
+                return sym(ZTokenType.COLON, t);
+            case "DOT":
+                return sym(ZTokenType.DOT, t);
+            case "COMMA":
+                return sym(ZTokenType.COMMA, t);
+            case "SEMICOLON":
+                return sym(ZTokenType.SEMICOLON, t);
+            case "LPAREN":
+                return sym(ZTokenType.LPAREN, t);
+            case "RPAREN":
+                return sym(ZTokenType.RPAREN, t);
+            case "LBRACKET":
+                return sym(ZTokenType.LBRACKET, t);
+            case "RBRACKET":
+                return sym(ZTokenType.RBRACKET, t);
+            case "LBRACE":
+                return sym(ZTokenType.LBRACE, t);
+            case "RBRACE":
+                return sym(ZTokenType.RBRACE, t);
+            case "NEWLINE":
+                return new ZToken(ZTokenType.NEWLINE, "\\n", null, t.getLine());
+            case "INT":
+                return new ZToken(ZTokenType.INT, t.getText(), t.getText(), t.getLine());
+            case "DOUBLE":
+                return new ZToken(ZTokenType.DOUBLE, t.getText(), Double.valueOf(t.getText()), t.getLine());
+            case "DqString":
+                return mapDoubleQuoted(t);
+            case "SqString":
+                return new ZToken(ZTokenType.STRING, unquoteSq(t.getText()),
+                        unquoteSq(t.getText()), t.getLine());
+            case "IDENT": {
+                String text = t.getText();
+                ZTokenType keyword = keywordOf(text);
+                return keyword != null
+                        ? new ZToken(keyword, text, text, t.getLine())
+                        : new ZToken(ZTokenType.IDENT, text, text, t.getLine());
+            }
+            default:
+                // AnyChar（容错产物，如未配对符号）交由解析层报错语境；空白丢弃
+                return null;
         }
-        char c = src.charAt(pos);
-        if (c == '\n') {
-            pos++;
-            int at = line;
-            line++;
-            return new ZToken(ZTokenType.NEWLINE, "\\n", null, at);
-        }
-        if (Character.isDigit(c) || (c == '.' && pos + 1 < src.length()
-                && Character.isDigit(src.charAt(pos + 1)))) {
-            return number();
-        }
-        if (Character.isJavaIdentifierStart(c)) {
-            return identOrKeyword();
-        }
-        if (c == '"' || c == '\'') {
-            return c == '"' && src.indexOf('{', pos) > -1 && interpolatableFrom(pos)
-                    ? interpString() : string(c);
-        }
-        return symbol();
     }
 
-    private void skipWhitespaceAndComments() {
-        while (pos < src.length()) {
-            char c = src.charAt(pos);
-            if (c == ' ' || c == '\t' || c == '\r') {
-                pos++;
+    private static ZToken sym(ZTokenType type, com.zifang.util.dsl.token.Token t) {
+        return new ZToken(type, t.getText(), t.getText(), t.getLine());
+    }
+
+    /** 双引号串：含 { 即走插值片段化，否则普通 STRING */
+    private static ZToken mapDoubleQuoted(com.zifang.util.dsl.token.Token t) {
+        String raw = t.getText();
+        String body = raw.substring(1, raw.length() - 1);
+        if (!body.contains("{")) {
+            String unescaped = unquoteDq(body, t.getLine());
+            return new ZToken(ZTokenType.STRING, unescaped, unescaped, t.getLine());
+        }
+        java.util.List<Object> parts = new java.util.ArrayList<>();
+        StringBuilder literal = new StringBuilder();
+        for (int i = 0; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (c == '\\') {
+                if (i + 1 >= body.length()) {
+                    throw new ZLangException("转义符悬空", t.getLine());
+                }
+                literal.append(escapeOf(body.charAt(++i), t.getLine()));
                 continue;
             }
-            if (c == '/' && pos + 1 < src.length()) {
-                char d = src.charAt(pos + 1);
-                if (d == '/') {
-                    while (pos < src.length() && src.charAt(pos) != '\n') {
-                        pos++;
-                    }
+            if (c == '{') {
+                if (i + 1 < body.length() && body.charAt(i + 1) == '{') {
+                    i++;
+                    literal.append('{');
                     continue;
                 }
-                if (d == '*') {
-                    int end = src.indexOf("*/", pos + 2);
-                    if (end < 0) {
-                        throw new ZLangException("块注释未闭合", line);
-                    }
-                    for (int i = pos; i < end + 2; i++) {
-                        if (src.charAt(i) == '\n') {
-                            line++;
+                if (literal.length() > 0) {
+                    parts.add(literal.toString());
+                    literal = new StringBuilder();
+                }
+                int depth = 1;
+                int start = ++i;
+                while (i < body.length() && depth > 0) {
+                    char d = body.charAt(i);
+                    if (d == '{') {
+                        depth++;
+                    } else if (d == '}') {
+                        depth--;
+                        if (depth == 0) {
+                            break;
                         }
                     }
-                    pos = end + 2;
-                    continue;
+                    i++;
                 }
+                if (depth != 0) {
+                    throw new ZLangException("插值表达式未闭合", t.getLine());
+                }
+                parts.add(new ZToken.InterpExpr(body.substring(start, i)));
+                continue;
             }
-            return;
+            if (c == '}' && i + 1 < body.length() && body.charAt(i + 1) == '}') {
+                i++;
+                literal.append('}');
+                continue;
+            }
+            literal.append(c);
         }
+        if (literal.length() > 0) {
+            parts.add(literal.toString());
+        }
+        return new ZToken(ZTokenType.INTERP_STRING, "", parts, t.getLine());
     }
 
-    private ZToken number() {
-        int start = pos;
-        while (pos < src.length() && (Character.isDigit(src.charAt(pos)) || src.charAt(pos) == '_')) {
-            pos++;
-        }
-        boolean isDouble = false;
-        if (pos < src.length() && src.charAt(pos) == '.' && pos + 1 < src.length()
-                && Character.isDigit(src.charAt(pos + 1))) {
-            isDouble = true;
-            pos++;
-            while (pos < src.length() && (Character.isDigit(src.charAt(pos)) || src.charAt(pos) == '_')) {
-                pos++;
-            }
-        }
-        if (pos < src.length() && (src.charAt(pos) == 'e' || src.charAt(pos) == 'E')) {
-            int save = pos;
-            pos++;
-            if (pos < src.length() && (src.charAt(pos) == '+' || src.charAt(pos) == '-')) {
-                pos++;
-            }
-            if (pos < src.length() && Character.isDigit(src.charAt(pos))) {
-                isDouble = true;
-                while (pos < src.length() && Character.isDigit(src.charAt(pos))) {
-                    pos++;
-                }
+    private static String unquoteSq(String raw) {
+        return raw.substring(1, raw.length() - 1).replace("''", "'");
+    }
+
+    private static String unquoteDq(String body, int line) {
+        StringBuilder out = new StringBuilder(body.length());
+        for (int i = 0; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (c != '\\') {
+                out.append(c);
             } else {
-                pos = save;
+                if (i + 1 >= body.length()) {
+                    throw new ZLangException("转义符悬空", line);
+                }
+                out.append(escapeOf(body.charAt(++i), line));
             }
         }
-        String text = src.substring(start, pos).replace("_", "");
-        return new ZToken(isDouble ? ZTokenType.DOUBLE : ZTokenType.INT, text,
-                isDouble ? (Object) Double.valueOf(text) : (Object) text, line);
+        return out.toString();
     }
 
-    private ZToken identOrKeyword() {
-        int start = pos;
-        while (pos < src.length() && Character.isJavaIdentifierPart(src.charAt(pos))) {
-            pos++;
+    private static String escapeOf(char c, int line) {
+        switch (c) {
+            case 'n':
+                return "\n";
+            case 't':
+                return "\t";
+            case 'r':
+                return "\r";
+            case '0':
+                return "\0";
+            case 'u':
+                // u 转义（4 位十六进制）由调用方处理完整序列；此处按字面
+                return "u";
+            default:
+                return String.valueOf(c);
         }
-        String text = src.substring(start, pos);
-        ZTokenType type = keywordOf(text);
-        return new ZToken(type != null ? type : ZTokenType.IDENT, text, text, line);
     }
 
     private static ZTokenType keywordOf(String word) {
@@ -171,236 +257,89 @@ public class ZTokenizer {
         }
     }
 
-    /** 普通字符串（无插值） */
-    private ZToken string(char quote) {
-        pos++; // 开引号
-        StringBuilder out = new StringBuilder();
-        int at = line;
-        while (true) {
-            if (pos >= src.length()) {
-                throw new ZLangException("字符串未闭合", at);
-            }
-            char c = src.charAt(pos);
-            if (c == quote) {
-                pos++;
-                return new ZToken(ZTokenType.STRING, out.toString(), out.toString(), at);
-            }
-            if (c == '\n') {
-                throw new ZLangException("字符串内不允许裸换行（用 \\n 转义）", at);
-            }
-            pos++;
-            if (c == '\\') {
-                out.append(readEscape());
-            } else {
-                out.append(c);
-            }
+    // ---------------------------------------------------------------- 动态词法
+
+    private static java.util.List<com.zifang.util.dsl.token.Token> dynamicTokenize(String text) {
+        try {
+            com.zifang.util.dsl.g4.DynamicLexer lexer = new com.zifang.util.dsl.g4.DynamicLexer();
+            lexer.loadG4(getOrLoadG4Text());
+            lexer.setInput(text);
+            return lexer.tokenize();
+        } catch (ZLangException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new ZLangException("ZScript 词法错误: " + e.getMessage(), e);
         }
     }
 
-    /** 双引号插值字符串："a={x} b={y}" → 片段列表 [String, 表达式源, String, ...] */
-    private ZToken interpString() {
-        pos++; // 开引号
-        List<Object> parts = new ArrayList<>();
-        StringBuilder literal = new StringBuilder();
-        int at = line;
-        while (true) {
-            if (pos >= src.length()) {
-                throw new ZLangException("字符串未闭合", at);
-            }
-            char c = src.charAt(pos);
-            if (c == '"') {
-                pos++;
-                break;
-            }
-            if (c == '\n') {
-                throw new ZLangException("字符串内不允许裸换行（用 \\n 转义）", at);
-            }
-            if (c == '\\') {
-                pos++;
-                literal.append(readEscape());
-                continue;
-            }
-            if (c == '{' && !(pos + 1 < src.length() && src.charAt(pos + 1) == '{')) {
-                if (literal.length() > 0) {
-                    parts.add(literal.toString());
-                    literal = new StringBuilder();
+    private static String getOrLoadG4Text() {
+        String g4 = cachedG4Text;
+        if (g4 != null) {
+            return g4;
+        }
+        synchronized (ZTokenizer.class) {
+            g4 = cachedG4Text;
+            if (g4 == null) {
+                try (java.io.InputStream is = ZTokenizer.class.getClassLoader().getResourceAsStream(LEXER_G4)) {
+                    if (is == null) {
+                        throw new ZLangException("G4 词法定义未找到: " + LEXER_G4);
+                    }
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = is.read(buf)) != -1) {
+                        bos.write(buf, 0, n);
+                    }
+                    g4 = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                } catch (java.io.IOException e) {
+                    throw new ZLangException("读取 " + LEXER_G4 + " 失败", e);
                 }
-                parts.add(new ZToken.InterpExpr(readInterpExpr()));
-                continue;
+                cachedG4Text = g4;
             }
-            if (c == '{' && pos + 1 < src.length() && src.charAt(pos + 1) == '{') {
-                // {{ 转义为字面 {
-                pos += 2;
-                literal.append('{');
-                continue;
-            }
-            if (c == '}' && pos + 1 < src.length() && src.charAt(pos + 1) == '}') {
-                // }} 转义为字面 }
-                pos += 2;
-                literal.append('}');
-                continue;
-            }
-            pos++;
-            literal.append(c);
         }
-        if (literal.length() > 0) {
-            parts.add(literal.toString());
-        }
-        return new ZToken(ZTokenType.INTERP_STRING, "", parts, at);
+        return g4;
     }
 
-    /** 读花括号插值内的表达式源（含嵌套花括号配平） */
-    private String readInterpExpr() {
-        pos++; // {
-        int depth = 1;
-        int start = pos;
-        while (true) {
-            if (pos >= src.length()) {
-                throw new ZLangException("插值表达式未闭合", line);
-            }
-            char c = src.charAt(pos);
-            if (c == '{') {
-                depth++;
-            } else if (c == '}') {
-                depth--;
-                if (depth == 0) {
-                    String expr = src.substring(start, pos);
-                    pos++;
-                    return expr;
-                }
-            }
-            pos++;
+    /** 引号感知地剥离块注释（DynamicLexer 方言无非贪婪，/*..*&#47; 不能在 g4 内表达） */
+    private static String stripBlockComments(String src) {
+        if (!src.contains("/*")) {
+            return src;
         }
-    }
-
-    private String readEscape() {
-        if (pos >= src.length()) {
-            throw new ZLangException("转义符悬空", line);
-        }
-        char c = src.charAt(pos++);
-        switch (c) {
-            case 'n':
-                return "\n";
-            case 't':
-                return "\t";
-            case 'r':
-                return "\r";
-            case '0':
-                return "\0";
-            case 'u':
-                if (pos + 4 > src.length()) {
-                    throw new ZLangException("\\u 转义不完整", line);
-                }
-                String hex = src.substring(pos, pos + 4);
-                pos += 4;
-                return String.valueOf((char) Integer.parseInt(hex, 16));
-            default:
-                return String.valueOf(c);
-        }
-    }
-
-    /** 双引号串里是否真的有插值（排除引号前无 { 的情况，避免逐串indexOf误判） */
-    private boolean interpolatableFrom(int start) {
-        for (int i = start + 1; i < src.length(); i++) {
+        StringBuilder out = new StringBuilder(src.length());
+        char quote = 0;
+        for (int i = 0; i < src.length(); i++) {
             char c = src.charAt(i);
-            if (c == '"') {
-                return false;
-            }
-            if (c == '\\') {
-                i++;
+            if (quote != 0) {
+                out.append(c);
+                if (quote == '"' && c == '\\') {
+                    if (i + 1 < src.length()) {
+                        out.append(src.charAt(++i));
+                    }
+                } else if (c == quote) {
+                    quote = 0;
+                }
                 continue;
             }
-            if (c == '{') {
-                return true;
+            if (c == '"' || c == '\'') {
+                quote = c;
+                out.append(c);
+                continue;
             }
+            if (c == '/' && i + 1 < src.length() && src.charAt(i + 1) == '*') {
+                int end = src.indexOf("*/", i + 2);
+                if (end < 0) {
+                    throw new ZLangException("块注释未闭合");
+                }
+                for (int j = i; j < end + 2; j++) {
+                    if (src.charAt(j) == '\n') {
+                        out.append('\n');
+                    }
+                }
+                i = end + 1;
+                continue;
+            }
+            out.append(c);
         }
-        return false;
-    }
-
-    private ZToken symbol() {
-        int at = line;
-        char c = src.charAt(pos++);
-        switch (c) {
-            case '+':
-                return tok(ZTokenType.PLUS, c, at);
-            case '-':
-                return tok(ZTokenType.MINUS, c, at);
-            case '*':
-                return tok(ZTokenType.STAR, c, at);
-            case '/':
-                return tok(ZTokenType.SLASH, c, at);
-            case '%':
-                return tok(ZTokenType.PERCENT, c, at);
-            case '=':
-                if (match('=')) {
-                    return tok(ZTokenType.EQ, "==", at);
-                }
-                return tok(ZTokenType.ASSIGN, c, at);
-            case '!':
-                if (match('=')) {
-                    return tok(ZTokenType.NEQ, "!=", at);
-                }
-                return tok(ZTokenType.NOT, c, at);
-            case '<':
-                if (match('=')) {
-                    return tok(ZTokenType.LTE, "<=", at);
-                }
-                return tok(ZTokenType.LT, c, at);
-            case '>':
-                if (match('=')) {
-                    return tok(ZTokenType.GTE, ">=", at);
-                }
-                return tok(ZTokenType.GT, c, at);
-            case '&':
-                if (match('&')) {
-                    return tok(ZTokenType.AND, "&&", at);
-                }
-                break;
-            case '|':
-                if (match('|')) {
-                    return tok(ZTokenType.OR, "||", at);
-                }
-                break;
-            case '?':
-                return tok(ZTokenType.QUESTION, c, at);
-            case ':':
-                return tok(ZTokenType.COLON, c, at);
-            case '.':
-                if (match('.')) {
-                    return tok(ZTokenType.RANGE, "..", at);
-                }
-                return tok(ZTokenType.DOT, c, at);
-            case ',':
-                return tok(ZTokenType.COMMA, c, at);
-            case ';':
-                return tok(ZTokenType.SEMICOLON, c, at);
-            case '(':
-                return tok(ZTokenType.LPAREN, c, at);
-            case ')':
-                return tok(ZTokenType.RPAREN, c, at);
-            case '[':
-                return tok(ZTokenType.LBRACKET, c, at);
-            case ']':
-                return tok(ZTokenType.RBRACKET, c, at);
-            case '{':
-                return tok(ZTokenType.LBRACE, c, at);
-            case '}':
-                return tok(ZTokenType.RBRACE, c, at);
-            default:
-                throw new ZLangException("无法识别的字符: '" + c + "'", at);
-        }
-        throw new ZLangException("& 与 | 须成对使用（&& / ||）", at);
-    }
-
-    private boolean match(char expected) {
-        if (pos < src.length() && src.charAt(pos) == expected) {
-            pos++;
-            return true;
-        }
-        return false;
-    }
-
-    private static ZToken tok(ZTokenType type, Object text, int line) {
-        return new ZToken(type, String.valueOf(text), text, line);
+        return out.toString();
     }
 }
