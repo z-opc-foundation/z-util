@@ -131,7 +131,7 @@ Object doc = mem.shape(spec);          // spec 就是 JSON 树；new ObjEngine(s
 | `z-util-serialize-core` | 线格式与编解码：`ZSerializer`/`ZDeserializer`/`FieldIndex`/`Header`/`IndexBuilder`/`Codec`/`CodecConfig`/`CodecRegistry` |
 | `z-util-serialize-codegen` | 注解处理器 `ZSerializeProcessor`：生成零反射的 Serializer/Deserializer（模块自身编译禁用注解处理，见 commit `4921635d`） |
 | `z-util-serialize-formats` | 互通转码器 `JsonTranscoder`（Jackson） |
-| `z-util-serialize-it` | 跨模块集成测试（`GeneratedCodecTest`，靠注解处理器在 test 域跨 core/formats/codegen 生成 codec）；跑分工具 `ZSerializeVsKryoBench`（手搓 `main()` 计时，非 JMH）与它同住 test 域，kryo 已钉 `test` scope 不再外泄。**不对外发布**：1.2.7 把测试夹具挪进 `src/test` 后 `src/main` 整个不存在，jar 只剩 META-INF，1.2.8 起由 central profile 的 `excludeArtifacts` 退出发布包 |
+| `z-util-serialize-it` | 跨模块集成测试（`GeneratedCodecTest`，靠注解处理器在 test 域跨 core/formats/codegen 生成 codec）；性能基准 `CodeGenVsReflectBench`（codegen Codec vs 反射 Codec，@Test 可持续跑）。kryo 跑分工具已删（2026-12-29：kryo 参照物退场，仓内零 kryo）。**不对外发布**：1.2.7 把测试夹具挪进 `src/test` 后 `src/main` 整个不存在，jar 只剩 META-INF，1.2.8 起由 central profile 的 `excludeArtifacts` 退出发布包 |
 
 压缩实现目前只有 `GzipCompressor`（+ `AesGcmEncryptor`）；[`_doc/001_arch/06-wire-format.md`](_doc/001_arch/06-wire-format.md)
 里写的 zstd / lz4 仍是设计目标，代码里还没有对应类。
@@ -234,7 +234,7 @@ z-util/
 | Office | 零 Apache 依赖（POI/PDFBox 路线已随 `z-util-office` 删除，孤儿 DM 已于 2026-12-29 清理；文档解析由 `z-util-doc` 家族纯 JDK 实现） |
 | 字节码 | 全自研（`z-util-bc`：class 模型/解析器/写入器/帧计算/CodeShift 重排/编织；2026-12-28 org.ow2.asm 9.7 依赖退场，cglib/javassist/javaparser 早已无消费方，孤儿 DM 已删）、jol-core 0.17（`test` scope） |
 | 运维 | JGit 5.13.5.202508271544-r（`z-util-devops-git` 内字面钉）、Docker CLI/HTTP、Nexus REST、GitHub 自研 REST 封装（github-api 孤儿 DM 已删 2026-12-29） |
-| 模块内字面版本钉（现状） | 实测仍有 11 处非 `${revision}` 的第三方字面 `<version>`（2026-12-29 起 groovy/luaj 降参考域后**全部位于 test 域或可选域**）：luaj-jse 3.0.1 ×2（expr-lua、expr-zlang，test 参考对拍）、groovy 3.0.19（expr-zlang，test 参考对拍；expr-groovy 走 `${groovy.version}` 属性）、junit:junit 4.13.2 ×2（expr-groovy / expr-lua，test）、mysql-connector-j 26.7.0（jdbc，optional）、jakarta.persistence-api 3.0.0（jdbc，compile）、h2 2.2.224（jdbc，test）、HikariCP 6.3.3（jdbc，test）、org.eclipse.jgit 5.13.5.202508271544-r（devops-git）、kryo 5.7.0（serialize-it，test）；**运行时（compile）字面钉仅 jakarta.persistence-api 与 mysql-connector-j 两处** |
+| 模块内字面版本钉（现状） | 实测仍有 10 处非 `${revision}` 的第三方字面 `<version>`（2026-12-29 起 groovy/luaj 降参考域后**全部位于 test 域或可选域**）：luaj-jse 3.0.1 ×2（expr-lua、expr-zlang，test 参考对拍）、groovy 3.0.19（expr-zlang，test 参考对拍；expr-groovy 走 `${groovy.version}` 属性）、junit:junit 4.13.2 ×2（expr-groovy / expr-lua，test）、mysql-connector-j 26.7.0（jdbc，optional）、jakarta.persistence-api 3.0.0（jdbc，compile）、h2 2.2.224（jdbc，test）、HikariCP 6.3.3（jdbc，test）、org.eclipse.jgit 5.13.5.202508271544-r（devops-git）；kryo 已删（2026-12-29，参照物退场）；**运行时（compile）字面钉仅 jakarta.persistence-api 与 mysql-connector-j 两处** |
 | Java EE 口径 | `javax.inject 1`（JSR-330 未迁，仍是 javax 命名空间）、`jakarta.annotation-api 2.1.1`、`jakarta.servlet-api 6.0.0`、`jakarta.validation-api 3.0.2`、`jakarta.mail 2.0.1`、`jakarta.persistence-api 3.0.0`（2026-10-30 SB3 火车整体从 javax 迁 jakarta；JAXB 已于 2026-10-13 全域退场，XML Bean 绑定走自研 `z-util-parser-xml`） |
 | 构建 | Maven + flatten-maven-plugin（CI-friendly `${revision}`）；`.env` / `.gnupg` 已被 `.gitignore` 排除 |
 
