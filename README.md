@@ -27,7 +27,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | **当前版本** | `1.2.22`（根 POM `<properties><revision>`，CI-friendly versions + flatten-maven-plugin `resolveCiFriendliesOnly`；2026-10-19 按 pom 现读订正，此前 README 写的 1.0.16 已过期） |
 | **父项目** | **无**（2026-10-03 起本仓是一棵独立的 POM 树：根 POM 不写 `<parent>`，也不 import 任何外部 BOM，发布的根 pom 在 repo1 可被独立解析） |
 | **Maven Central** | 已发布：实测 `1.0.14` 下 **46 个构件的 `.pom` 全部 HTTP 200**（根 `z-util` + 45 个 reactor 模块）。 |
-| **模块数** | 根 POM `<modules>` **32** 个条目；展开后共 **96 个模块 POM = 87 个 jar + 9 个 pom**（9 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr` / `-parser`）/ `z-util-pattern` / `z-util-serialize` / `z-util-codegen` / `z-util-doc`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个；2026-12-22 收编 `z-kv` 为 `z-util-kv` 后 30 条 / 94 个；2026-12-25 增 `z-util-strategy-center` / `z-util-strategy-admin`（总决策中心，011 ②）后 32 条 / 96 个） |
+| **模块数** | 根 POM `<modules>` **32** 个条目；展开后共 **97 个模块 POM = 88 个 jar + 9 个 pom**（9 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr` / `-parser`）/ `z-util-pattern` / `z-util-serialize` / `z-util-codegen` / `z-util-doc`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个；2026-12-22 收编 `z-kv` 为 `z-util-kv` 后 30 条 / 94 个；2026-12-25 增 `z-util-strategy-center` / `z-util-strategy-admin`（总决策中心，011 ②）后 32 条 / 96 个；2026-12-29 expr 家族增自研语言 `z-util-expr-zlang`（第 7 子件，根条目不变）后 32 条 / 97 个） |
 | **运行口径** | Java 17（`compile.version=17`，根 POM `maven-compiler-plugin` 钉 `source/target=${compile.version}`；与 `z-boot-parent` 1.2.2 火车口径对齐） |
 | **测试运行 JDK** | 全量 `mvn test` 需 JDK 9+，组织口径用 **JDK 17**（原因见「🧪 测试」） |
 | **默认端口** | 无（这是库，不监听端口）。`z-util-http` 的 `AllPathHttpServer` 基于 JDK `com.sun.net.httpserver`，端口由调用方传入 |
@@ -45,7 +45,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 |------|------|------|------|
 | `z-util-core` | jar | 基础工具：集合/字符串/IO/并发/加密/JWT/限流/熔断/调度 | `StringUtil` `CollectionUtil` `BeanUtil` `ReflectUtil` `FileUtil` `ZipUtil` `JarUtil` `XmlUtil` `Assert` `StopWatch` `EventBus`；`jwt.Jwt`/`Claims`/`HmacSha256`；`encrypt.AesUtil`/`RsaUtil`/`MD5Utils`/`Base64Utils`/`HMAC`/`ApiSignUtil`/`Base62`；`ratelimit.SlidingWindowRateLimiter`/`TokenBucketRateLimiter`；`resilience.CircuitBreaker`/`Bulkhead`/`TimeLimiter`；`meta.page.PageResult`；`lang.concurrency.NameThreadFactory`；`lang` 下对标 Guava 的原生工具：`Preconditions`/`Strings`/`Joiner`/`Splitter`/`CaseFormat`/`Suppliers`/`MoreObjects`/`CharMatcher`/`ComparisonChain`/`IntMath`/`LongMath`，`lang.collection` 下 `Range`/`Multiset`/`Multimap`/`BiMap`/`Table`；`pattern.*`（chain/command/composite/factory/state/pool/event/spi） |
 | `z-util-media` | jar | 图像处理、验证码、GIF、二维码 | `CaptchaUtil`、`GifEncoder`/`GifBuilder`、`ColorUtil`、`graph/QRCode`（encoder + decoder） |
-| `z-util-dsl` | **pom 聚合** | 语言处理家族：`z-util-dsl-kernel`（自研词法/语法/AST + **运行时动态加载 `.g4`**）+ `z-util-expr`（6 引擎）+ `z-util-parser`（8 格式） | kernel：`g4.DynamicLexer`、`DynamicParser`、`G4FileParser`、`ASTFactory`、`ASTNode`、`token.Lexer` |
+| `z-util-dsl` | **pom 聚合** | 语言处理家族：`z-util-dsl-kernel`（自研词法/语法/AST + **运行时动态加载 `.g4`**）+ `z-util-expr`（7 引擎）+ `z-util-parser`（8 格式） | kernel：`g4.DynamicLexer`、`DynamicParser`、`G4FileParser`、`ASTFactory`、`ASTNode`、`token.Lexer` |
 | `z-util-flow` | jar | 纯内存工作流工具包：DAG 模型 + BPMN 解析 + 状态机 / token runtime + persistence + interfaces。`JavaEngine`/`PythonEngine` 两个占位实现与 `JavaHandle` 在 test 域（不发布、不挂 @Test） | `conponents.WorkFlowApplication` / `WorkFlowApplicationContext` / `Task`；`config.WorkflowNode` / `Connector` / `Engine`；`bpmn.Bpmn` / `BpmnDiagram` / `BpmnProcess` / `BpmnModelConverter` / `BpmnXmlParser`；`engine.runtime.WorkflowRuntimeEngine` / `WorkflowExecutionStateMachine` / `WorkflowToken` / `ExpressionLexer` / `GatewayEvaluator` / `ExecutionResult`；`engine.interfaces.EngineFactory`（自注册，无 reactor cycle）；`persistence.FileWorkflowPersistencePlugin`；`json.WorkflowConfigurationSerializer` |
 | `z-util-visualization` | jar | Swing 图表与算法可视化（包名历史拼写 `visuallization`） | `chart.*`、`swing.AlgoFrame`/`AlgoVisHelper`/`AlgoVisualizer`、`robot.*` |
 | `z-util-jdbc` | jar | 数据源注册 + 多方言动态查询 + 内存 SQL + 极简 ORM + 读写分离/分库分表路由 + 分布式事务编排 + ShardingSphere 风格分片（SQL 解析/路由/改写/归并/主键） | `context.DataSourceRegistry`/`DatasourceContextManager`/`PoolSpec`；`routing.ReadWriteDataSource`/`ShardingDataSource`/`ShardingTableRouter`/`RoutingContext`；`sharding.jdbc.ShardingJdbcDataSource`/`ShardingJdbcExecutor`、`sharding.route.ShardingRouter`、`sharding.rule.ShardingRule`、`sharding.config.ShardingRuleConfiguration`/`TableRuleConfiguration`、`sharding.merge.ResultMerger`、`sharding.algorithm.ModShardingAlgorithm`/`InlineShardingAlgorithm`/`HintManager`、`sharding.keygen.KeyGenerators`；`dtx.SagaCoordinator`/`TccCoordinator`/`AtCoordinator`；`dialect.Dialects`/`MySqlDialect`/`PostgresDialect`/`H2Dialect`；`query.Query`/`Criteria`/`QueryCompiler`/`SqlTemplate`/`DynamicQuery`；`memory.InMemoryTables`；`respository.CrudRepository`；`@Select`/`@Insert`/`@Update`/`@Delete` + `@Transactional`/`TransactionManager`；`plugin.MyBatisPageInterceptor`；`generater.JpaStratege`/`MybaitsStratige` |
@@ -89,14 +89,15 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | `z-util-parser-properties` | `PropertiesParser`/`PropertiesG4Parser`/`PropertiesModel` |
 | `z-util-parser-proto` | `ProtoParser`/`ProtoG4Parser` + `ProtoMessage`/`ProtoEnum`/`ProtoRpc`/`ProtoService` |
 
-### `z-util-expr` 的 6 个子模块（`z-util-dsl` 子件；每种语言一个入口，彼此不共用 SPI）
+### `z-util-expr` 的 7 个子模块（`z-util-dsl` 子件；每种语言一个入口，彼此不共用 SPI）
 
 | 子模块 | 入口 | 用途 |
 |--------|------|------|
+| `z-util-expr-zlang` | `ZLang` | **自研语言 ZScript**（2026-12-29 新增）：动态类型、if/while/for-in、具名与匿名函数（一等值+闭包）、list/map/range 字面量、字符串插值 `"hi {name}"`、Java 对象绑定互操作、40+ 内置白名单函数；手写 tokenizer + 递归下降 + 树遍历解释器，零第三方依赖 |
 | `z-util-expr-el` | `ElEvaluator` | 自研 EL，`${a}` / 算术 / 比较 / 三元 |
 | `z-util-expr-js` | `ExpressionEngine` | 自研 JS 引擎雏形（lexer + instruction + PlayScript 参考） |
-| `z-util-expr-groovy` | `GroovyExecutor` | Groovy 脚本扩展点 |
-| `z-util-expr-lua` | `LuaExecutor` | Lua 脚本扩展点 |
+| `z-util-expr-groovy` | `GroovyExecutor` | Groovy 脚本扩展点（保留为参考与兼容面） |
+| `z-util-expr-lua` | `LuaExecutor` | Lua 脚本扩展点（保留为参考与兼容面） |
 | `z-util-expr-sql` | `VirtualTableEngine` | 内存 SQL：把行数据当表查，join / group by / 聚合 |
 | `z-util-expr-obj` | `ObjEngine` | 对象整形：二维表 → 任意高维结构 |
 
