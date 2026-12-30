@@ -1,10 +1,10 @@
 # z-util
 
-> 一人公司基座的底层 Java 工具库 —— 94 个模块 POM · Java 8/17 口径 · 按需引用、按需升级。
+> 一人公司基座的底层 Java 工具库 —— 102 个模块 POM · Java 17 口径 · 按需引用、按需升级。
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.yuku123/z-util-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.yuku123/z-util-core)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![JDK](https://img.shields.io/badge/compile%20target-JDK%208-orange.svg)](https://adoptium.net/)
+[![JDK](https://img.shields.io/badge/compile%20target-JDK%2017-orange.svg)](https://adoptium.net/)
 [![Modules](https://img.shields.io/badge/modules-33-purple.svg)](#-模块清单)
 
 `z-util` 是 z-opc-foundation 的**基础库**：组织内其余仓（z-boot starter 家族、z-opc、z-ctc、z-mq、z-gw…）
@@ -24,20 +24,20 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 |------|-----|
 | **仓库** | `z-util`（org: z-opc-foundation 的基础库；远端为组织仓 `github.com:z-opc-foundation/z-util.git`） |
 | **Maven 坐标** | 根聚合 `io.github.yuku123:z-util:${revision}`（`packaging=pom`）；子件 `io.github.yuku123:z-util-<module>:${revision}`。groupId 保持 `io.github.yuku123`（已发布坐标，Central 上 1.0.2~1.2.8 全系列，2026-10-19 实测），与 GitHub 组织归属解耦 |
-| **当前版本** | `1.2.22`（根 POM `<properties><revision>`，CI-friendly versions + flatten-maven-plugin `resolveCiFriendliesOnly`；2026-10-19 按 pom 现读订正，此前 README 写的 1.0.16 已过期） |
+| **当前版本** | `1.2.23`（根 POM `<properties><revision>`，CI-friendly versions + flatten-maven-plugin `resolveCiFriendliesOnly`；2026-10-19 按 pom 现读订正，此前 README 写的 1.0.16 已过期） |
 | **父项目** | **无**（2026-10-03 起本仓是一棵独立的 POM 树：根 POM 不写 `<parent>`，也不 import 任何外部 BOM，发布的根 pom 在 repo1 可被独立解析） |
 | **Maven Central** | 已发布：实测 `1.0.14` 下 **46 个构件的 `.pom` 全部 HTTP 200**（根 `z-util` + 45 个 reactor 模块）。 |
-| **模块数** | 根 POM `<modules>` **33** 个条目；展开后共 **102 个模块 POM = 92 个 jar + 10 个 pom**（9 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr` / `-parser`）/ `z-util-pattern` / `z-util-serialize` / `z-util-codegen` / `z-util-doc`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个；2026-12-22 收编 `z-kv` 为 `z-util-kv` 后 30 条 / 94 个；2026-12-25 增 `z-util-strategy-center` / `z-util-strategy-admin`（总决策中心，011 ②）后 32 条 / 96 个；2026-12-29 expr 家族增自研语言 `z-util-expr-zlang`（第 7 子件，根条目不变）后 32 条 / 97 个；2026-12-30 增 `z-util-msg`（消息通道家族，core/mail/webhook/sms 4 子件，mail 自 z-util-core 迁入）后 33 条 / 102 个） |
+| **模块数** | 根 POM `<modules>` **33** 个条目；展开后共 **102 个模块 POM = 92 个 jar + 10 个 pom**（10 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr` / `-parser`）/ `z-util-pattern` / `z-util-serialize` / `z-util-codegen` / `z-util-doc` / `z-util-msg`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个；2026-12-22 收编 `z-kv` 为 `z-util-kv` 后 30 条 / 94 个；2026-12-25 增 `z-util-strategy-center` / `z-util-strategy-admin`（总决策中心，011 ②）后 32 条 / 96 个；2026-12-29 expr 家族增自研语言 `z-util-expr-zlang`（第 7 子件，根条目不变）后 32 条 / 97 个；2026-12-30 增 `z-util-msg`（消息通道家族，core/mail/webhook/sms 4 子件，mail 自 z-util-core 迁入）后 33 条 / 102 个） |
 | **运行口径** | Java 17（`compile.version=17`，根 POM `maven-compiler-plugin` 钉 `source/target=${compile.version}`；与 `z-boot-parent` 1.2.2 火车口径对齐） |
 | **测试运行 JDK** | 全量 `mvn test` 需 JDK 9+，组织口径用 **JDK 17**（原因见「🧪 测试」） |
 | **默认端口** | 无（这是库，不监听端口）。`z-util-http` 的 `AllPathHttpServer` 基于 JDK `com.sun.net.httpserver`，端口由调用方传入 |
-| **最近更新** | 2026-09-30 |
+| **最近更新** | 2026-12-30 |
 
 ---
 
 ## 🧩 模块清单
 
-下表**逐条对齐**根 `pom.xml` 的 `<modules>`（**32** 条 jar/聚合条目，按 POM 内声明顺序），职责取自各模块 POM 的 `<description>`
+下表**逐条对齐**根 `pom.xml` 的 `<modules>`（**33** 条 jar/聚合条目，按 POM 内声明顺序），职责取自各模块 POM 的 `<description>`
 （`<name>` 只留 `仓名 :: 模块` 短标识，不承载说明文字）。
 `z-util-dsl` / `z-util-serialize` / `z-util-devops` 是聚合 POM；`z-util-dsl` 家族收编了 `z-util-dsl-kernel`（原 `z-util-dsl` jar）+ `z-util-expr` + `z-util-parser`，子模块单列在下面子表。
 
@@ -234,7 +234,7 @@ z-util/
 | 数据 | `z-util-jdbc`：mysql-connector-j 26.7.0 + `jakarta.persistence-api` 3.0.0（compile）+ H2 2.2.224（`test` scope）。**连接池自研（2026-12-30）**：默认数据源为 `ZPoolDataSource`（`pattern-pool` 的 ObjectPool 之上，`ZPoolConfig` Hikari 风格配置面 + `ZPoolMetrics`），`DataSourceRegistry` 已切自研池；Druid 1.2.28 与 HikariCP 6.3.3 同降 `test` scope，仅作对照基准（`ZPoolVsDruidBenchmark` / `ZPoolVsHikariBenchmark`），运行期零连接池第三方依赖。MyBatis 已完全移除（2026-12-29）：注解集收敛为自研 `define.*`（`@ResultMap`/`@MapKey` 补齐 XML resultMap 复用与 Map 聚合键），运行期按类名反射兼容外部 MyBatis 注解的字符串匹配逻辑保留（零依赖） |
 | Office | 零 Apache 依赖（POI/PDFBox 路线已随 `z-util-office` 删除，孤儿 DM 已于 2026-12-29 清理；文档解析由 `z-util-doc` 家族纯 JDK 实现） |
 | 字节码 | 全自研（`z-util-bc`：class 模型/解析器/写入器/帧计算/CodeShift 重排/编织；2026-12-28 org.ow2.asm 9.7 依赖退场，cglib/javassist/javaparser 早已无消费方，孤儿 DM 已删）、jol-core 0.17（`test` scope） |
-| 运维 | JGit 5.13.5.202508271544-r（`z-util-devops-git` 内字面钉）、Docker CLI/HTTP、Nexus REST、GitHub 自研 REST 封装（github-api 孤儿 DM 已删 2026-12-29） |
+| 运维 | JGit 5.13.5.202508271544-r（根 DM 属性 `jgit.version`）、Docker CLI/HTTP、Nexus REST、GitHub 自研 REST 封装（github-api 孤儿 DM 已删 2026-12-29） |
 | 模块内字面版本钉（现状） | 0 处（2026-12-30 全部收编根 DM：groovy 3.0.19、luaj-jse 3.0.1、H2 2.2.224、HikariCP 6.3.3、mysql-connector-j 26.7.0、jakarta.persistence-api 3.0.0、org.eclipse.jgit 5.13.5.202508271544-r 共 7 个坐标进 DM 属性，解析版本逐一回读零漂移；同轮把 DM 里 jakarta.annotation/servlet/junit-platform/opentest4j 字面量改属性，删掉 javax.annotation/validation 两个死属性）；kryo / junit:junit 4.13.2 / hamcrest-core / vintage-engine 已删（2026-12-29，JUnit4→Jupiter 全量迁移后测试台仅剩 junit-jupiter） |
 | Java EE 口径 | `jakarta.inject-api 2.0.1`（2026-12-30 自 javax.inject 1 迁入，JSR-330 收口，全仓 javax 命名空间清零）、`jakarta.annotation-api 2.1.1`、`jakarta.servlet-api 6.0.0`、`jakarta.validation-api 3.0.2`、`jakarta.mail 2.0.1`（z-util-msg-mail，2026-12-30 起自 core 迁出）、`jakarta.persistence-api 3.0.0`（2026-10-30 SB3 火车整体从 javax 迁 jakarta；JAXB 已于 2026-10-13 全域退场，XML Bean 绑定走自研 `z-util-parser-xml`；bean 校验不引第三方 validation，走自研 `z-util-pattern-validation`） |
 | 构建 | Maven + flatten-maven-plugin（CI-friendly `${revision}`）；`.env` / `.gnupg` 已被 `.gitignore` 排除 |
@@ -286,7 +286,7 @@ codegen-core / codegen-bean / codegen-mapper / codegen-service / codegen-meta / 
 doc-define / doc-txt / doc-docx / doc-doc / doc-epub / doc-pdf / doc-xlsx / doc-pptx /
 doc-ole / doc-xls / doc-rtf / kv / strategy-center / strategy-admin）。
 `z-util-cache`（已降 `z-util-pattern-cache`）、`z-util-ioc`、`z-util-aop`、`z-util-validation`（已降 `z-util-pattern-validation`）与各 `serialize-*`、`codegen-it`、其余 `parser-*` /
-`expr-*` 子模块**不在** `z-util-all` 里 —— 引这些要么显式写版本，要么直接用根 `z-util` POM 的 DM（那里覆盖 **88** 个自家构件，其中 jar 件 **85** 个、聚合 pom 件 3 个）。
+`expr-*` 子模块**不在** `z-util-all` 里 —— 引这些要么显式写版本，要么直接用根 `z-util` POM 的 DM（那里覆盖 **93** 个自家构件，其中 jar 件 **90** 个、聚合 pom 件 3 个（2026-12-30 补齐 http-core/proxy/server、doc-html、expr-zlang 五件漏登））。
 
 ### 本地构建
 
@@ -330,11 +330,10 @@ mvn test -pl z-util-pattern/z-util-pattern-cache -am
 mvn test -Dtest=JsonUtilTest -pl z-util-parser/z-util-parser-json
 ```
 
-- 规模（2026-10-03 实测）：主源 **1531** 个 `.java`、测试 **791** 个 `.java`；
-  `z-util-core`(235)、`z-util-http`(129)、`z-util-ml`(76)、`z-util-bc`(68)、`z-util-dsl`(64) 占了大头。
-  `@Disabled` 数量为 0。
-- **surefire 的 `--add-opens` 已全部删除**（2026-10-02）：项目口径是 Java 8，无模块系统，
-  那些参数仅 JDK 9+ 需要。现在全量 `mvn test` 在 JDK 8 与 9+ 上都能起 forked 进程。
+- 规模（2026-12-30 实测）：主源 **1648** 个 `.java`、测试 **797** 个 `.java`；
+  `z-util-core`(232)、`z-util-dsl`(91)、`z-util-ml`(76)、`z-util-bc`(69)、`z-util-jdbc`(37) 占了大头（按测试文件数）。
+  `@Disabled` 共 5 处，全部是有理由的：需 MySQL 连接（`z-util-jdbc` 2 处）、故意触发 OOM / StackOverflow 的 JVM 作业（`z-util-core` 2 处）、Lambda 泛型擦除作业（`z-util-core` 1 处）。
+- surefire `argLine` 只留 `-Xss4m`（无 `--add-opens`）：项目口径是 Java 17（`compile.version=17`），全量 `mvn test` 需在 JDK 17 上跑。
 - 部分用例碰外部世界，离线或无凭据环境会红：`z-util-http`（真实出网）、`z-util-devops`（GitHub API / docker 命令）、
   `z-util-jdbc`（MySQL 连接串，另有一批走 H2）。这类失败不代表代码坏了，验证时可以先按模块跑：
   `mvn test -pl z-util-core,z-util-parser/z-util-parser-json,z-util-expr/z-util-expr-obj`。

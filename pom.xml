@@ -431,6 +431,24 @@
                 <artifactId>z-util-http</artifactId>
                 <version>${revision}</version>
             </dependency>
+            <!-- 2026-12-30：http 三拆子件（core/proxy/server）与 doc-html、expr-zlang 此前漏登根 DM，
+                 口径「DM 集合 = 已发布集合」不成立（这三格是已发布 jar）。补齐后 BOM 消费方
+                 无需逐件写版本，传递依赖也不会回落到别的版本。 -->
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-http-core</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-http-proxy</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-http-server</artifactId>
+                <version>${revision}</version>
+            </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-ml</artifactId>
@@ -548,6 +566,11 @@
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-doc-html</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-cli</artifactId>
                 <version>${revision}</version>
             </dependency>
@@ -581,6 +604,11 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-expr-lua</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-expr-zlang</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
