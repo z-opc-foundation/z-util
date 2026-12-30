@@ -15,14 +15,12 @@
     <description>Groovy 参考宿主（test 域）：GroovyExecutor 与对拍脚本仅存在于测试 classpath，运行时零依赖；作为 ZScript 的语法与语义参考</description>
 
     <properties>
-        <groovy.version>3.0.19</groovy.version>
     </properties>
 
     <dependencies>
         <dependency>
             <groupId>org.codehaus.groovy</groupId>
             <artifactId>groovy</artifactId>
-            <version>${groovy.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
