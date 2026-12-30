@@ -1,6 +1,6 @@
 package com.zifang.util.ioc.metadata;
 
-import javax.inject.Provider;
+import jakarta.inject.Provider;
 import java.lang.annotation.Annotation;
 import java.util.Objects;
 
@@ -91,7 +91,7 @@ public class BindingKey<T> {
     }
 
     /**
-     * 内部持有 javax.inject.Provider，供模块系统使用。
+     * 内部持有 jakarta.inject.Provider，供模块系统使用。
      */
     public interface ProviderHolder<T> {
         Provider<T> provider();

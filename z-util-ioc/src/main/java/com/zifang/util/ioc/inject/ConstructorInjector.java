@@ -3,7 +3,7 @@ package com.zifang.util.ioc.inject;
 import com.zifang.util.ioc.Injector;
 import com.zifang.util.ioc.exception.ProvisionException;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
@@ -19,7 +19,7 @@ import java.lang.reflect.Parameter;
  *   <li>否则使用无参构造函数（仅在没有更优选项时）</li>
  * </ol>
  *
- * <p>按构造器参数的类型与限定符从容器解析依赖，参数可为 {@link javax.inject.Provider} 实现延迟获取。
+ * <p>按构造器参数的类型与限定符从容器解析依赖，参数可为 {@link jakarta.inject.Provider} 实现延迟获取。
  */
 public class ConstructorInjector {
 

@@ -37,7 +37,7 @@ public class InjectionPoint {
     public static InjectionPoint forField(Field field) {
         NamedFinder nf = NamedFinder.find(field.getAnnotations());
         Class<?> type = field.getType();
-        boolean isProvider = javax.inject.Provider.class.isAssignableFrom(type);
+        boolean isProvider = jakarta.inject.Provider.class.isAssignableFrom(type);
         if (isProvider && field.getGenericType() instanceof java.lang.reflect.ParameterizedType) {
             java.lang.reflect.ParameterizedType pt = (java.lang.reflect.ParameterizedType) field.getGenericType();
             java.lang.reflect.Type[] args = pt.getActualTypeArguments();
@@ -62,7 +62,7 @@ public class InjectionPoint {
     public static InjectionPoint forParameter(Parameter param, int index) {
         NamedFinder nf = NamedFinder.find(param.getAnnotations());
         Class<?> type = param.getType();
-        boolean isProvider = javax.inject.Provider.class.isAssignableFrom(type);
+        boolean isProvider = jakarta.inject.Provider.class.isAssignableFrom(type);
         if (isProvider && param.getParameterizedType() instanceof java.lang.reflect.ParameterizedType) {
             java.lang.reflect.ParameterizedType pt = (java.lang.reflect.ParameterizedType) param.getParameterizedType();
             java.lang.reflect.Type[] args = pt.getActualTypeArguments();
@@ -114,7 +114,7 @@ public class InjectionPoint {
     }
 
     /**
-     * 内部辅助：从一组注解中找到 {@link javax.inject.Named} 或 {@link javax.inject.Qualifier}。
+     * 内部辅助：从一组注解中找到 {@link jakarta.inject.Named} 或 {@link jakarta.inject.Qualifier}。
      */
     static class NamedFinder {
         Class<? extends Annotation> qualifier;
@@ -122,11 +122,11 @@ public class InjectionPoint {
         static NamedFinder find(Annotation[] annos) {
             NamedFinder nf = new NamedFinder();
             for (Annotation a : annos) {
-                if (a instanceof javax.inject.Named) {
-                    nf.qualifier = javax.inject.Named.class;
+                if (a instanceof jakarta.inject.Named) {
+                    nf.qualifier = jakarta.inject.Named.class;
                     break;
                 }
-                if (a.annotationType().isAnnotationPresent(javax.inject.Qualifier.class)) {
+                if (a.annotationType().isAnnotationPresent(jakarta.inject.Qualifier.class)) {
                     nf.qualifier = a.annotationType();
                     break;
                 }

@@ -1,6 +1,6 @@
 package com.zifang.util.ioc;
 
-import javax.inject.Provider;
+import jakarta.inject.Provider;
 import java.lang.annotation.Annotation;
 
 /**
@@ -33,7 +33,7 @@ public interface Injector {
     <T> T getInstance(Class<T> type);
 
     /**
-     * 按类型 + 限定符（{@link javax.inject.Named} 或自定义 {@link javax.inject.Qualifier}）获取实例。
+     * 按类型 + 限定符（{@link jakarta.inject.Named} 或自定义 {@link jakarta.inject.Qualifier}）获取实例。
      */
     <T> T getInstance(Class<T> type, Class<? extends Annotation> qualifier);
 

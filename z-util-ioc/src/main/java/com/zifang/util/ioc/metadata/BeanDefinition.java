@@ -23,7 +23,7 @@ public class BeanDefinition {
     private final BindingType bindingType;
     private final Method factoryMethod;
     private final Class<?> configClass;       // FACTORY_METHOD 时配置类的类
-    private final javax.inject.Provider<?> provider; // PROVIDER 绑定时携带
+    private final jakarta.inject.Provider<?> provider; // PROVIDER 绑定时携带
     private final boolean isConfiguration;
     private Scope scope;
     private boolean eager;
@@ -53,7 +53,7 @@ public class BeanDefinition {
     public BeanDefinition(BindingKey<?> key, Class<?> beanClass, Scope scope,
                           BindingType bindingType, boolean isConfiguration,
                           Method factoryMethod, Class<?> configClass,
-                          javax.inject.Provider<?> provider, boolean eager) {
+                          jakarta.inject.Provider<?> provider, boolean eager) {
         this.key = key != null ? key : BindingKey.of(beanClass);
         this.beanClass = beanClass;
         this.scope = scope != null ? scope : Scope.DEFAULT;
@@ -85,7 +85,7 @@ public class BeanDefinition {
     /**
      * 构造一个 provider binding（{@code bind(X).toProvider(...)}）。
      */
-    public static <T> BeanDefinition provider(BindingKey<T> key, javax.inject.Provider<T> provider, Scope scope, boolean eager) {
+    public static <T> BeanDefinition provider(BindingKey<T> key, jakarta.inject.Provider<T> provider, Scope scope, boolean eager) {
         BeanDefinition bd = new BeanDefinition(key, provider.getClass(), scope, BindingType.PROVIDER,
                 false, null, null, provider, eager);
         return bd;
@@ -164,8 +164,8 @@ public class BeanDefinition {
     }
 
     @SuppressWarnings("unchecked")
-    public <T> javax.inject.Provider<T> getProvider() {
-        return (javax.inject.Provider<T>) provider;
+    public <T> jakarta.inject.Provider<T> getProvider() {
+        return (jakarta.inject.Provider<T>) provider;
     }
 
     public boolean isEager() {

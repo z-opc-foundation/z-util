@@ -4,7 +4,7 @@ import com.zifang.util.ioc.Injector;
 import com.zifang.util.ioc.exception.ProvisionException;
 import com.zifang.util.ioc.provider.InternalProvider;
 
-import javax.inject.Inject;
+import jakarta.inject.Inject;
 import java.lang.reflect.Field;
 
 /**

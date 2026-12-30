@@ -236,7 +236,7 @@ z-util/
 | 字节码 | 全自研（`z-util-bc`：class 模型/解析器/写入器/帧计算/CodeShift 重排/编织；2026-12-28 org.ow2.asm 9.7 依赖退场，cglib/javassist/javaparser 早已无消费方，孤儿 DM 已删）、jol-core 0.17（`test` scope） |
 | 运维 | JGit 5.13.5.202508271544-r（`z-util-devops-git` 内字面钉）、Docker CLI/HTTP、Nexus REST、GitHub 自研 REST 封装（github-api 孤儿 DM 已删 2026-12-29） |
 | 模块内字面版本钉（现状） | 实测仍有 8 处非 `${revision}` 的第三方字面 `<version>`（2026-12-29 起 groovy/luaj 降参考域、JUnit4/vintage 退场后**全部位于 test 域或可选域**）：luaj-jse 3.0.1 ×2（expr-lua、expr-zlang，test 参考对拍）、groovy 3.0.19（expr-zlang，test 参考对拍；expr-groovy 走 `${groovy.version}` 属性）、mysql-connector-j 26.7.0（jdbc，optional）、jakarta.persistence-api 3.0.0（jdbc，compile）、h2 2.2.224（jdbc，test）、HikariCP 6.3.3（jdbc，test）、org.eclipse.jgit 5.13.5.202508271544-r（devops-git）；kryo / junit:junit 4.13.2 / hamcrest-core / vintage-engine 已删（2026-12-29，JUnit4→Jupiter 全量迁移后测试台仅剩 junit-jupiter）；**运行时（compile）字面钉仅 jakarta.persistence-api 与 mysql-connector-j 两处** |
-| Java EE 口径 | `javax.inject 1`（JSR-330 未迁，仍是 javax 命名空间）、`jakarta.annotation-api 2.1.1`、`jakarta.servlet-api 6.0.0`、`jakarta.validation-api 3.0.2`、`jakarta.mail 2.0.1`（z-util-msg-mail，2026-12-30 起自 core 迁出）、`jakarta.persistence-api 3.0.0`（2026-10-30 SB3 火车整体从 javax 迁 jakarta；JAXB 已于 2026-10-13 全域退场，XML Bean 绑定走自研 `z-util-parser-xml`） |
+| Java EE 口径 | `jakarta.inject-api 2.0.1`（2026-12-30 自 javax.inject 1 迁入，JSR-330 收口，全仓 javax 命名空间清零）、`jakarta.annotation-api 2.1.1`、`jakarta.servlet-api 6.0.0`、`jakarta.validation-api 3.0.2`、`jakarta.mail 2.0.1`（z-util-msg-mail，2026-12-30 起自 core 迁出）、`jakarta.persistence-api 3.0.0`（2026-10-30 SB3 火车整体从 javax 迁 jakarta；JAXB 已于 2026-10-13 全域退场，XML Bean 绑定走自研 `z-util-parser-xml`） |
 | 构建 | Maven + flatten-maven-plugin（CI-friendly `${revision}`）；`.env` / `.gnupg` 已被 `.gitignore` 排除 |
 
 ---

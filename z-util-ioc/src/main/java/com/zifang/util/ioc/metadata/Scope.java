@@ -1,6 +1,6 @@
 package com.zifang.util.ioc.metadata;
 
-import javax.inject.Named;
+import jakarta.inject.Named;
 import java.lang.annotation.Annotation;
 
 /**
@@ -27,7 +27,7 @@ public final class Scope {
      * 从注解实例解析作用域。
      */
     public static Scope fromAnnotation(Annotation annotation) {
-        if (annotation instanceof javax.inject.Singleton) {
+        if (annotation instanceof jakarta.inject.Singleton) {
             return SINGLETON;
         }
         if (annotation instanceof Named) {

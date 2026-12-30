@@ -3,7 +3,7 @@ package com.zifang.util.ioc;
 import com.zifang.util.ioc.binder.AbstractModule;
 import org.junit.jupiter.api.Test;
 
-import javax.inject.Singleton;
+import jakarta.inject.Singleton;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;

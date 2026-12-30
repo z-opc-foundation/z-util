@@ -2,7 +2,7 @@ package com.zifang.util.ioc.provider;
 
 import com.zifang.util.ioc.Injector;
 
-import javax.inject.Provider;
+import jakarta.inject.Provider;
 import java.lang.annotation.Annotation;
 
 /**

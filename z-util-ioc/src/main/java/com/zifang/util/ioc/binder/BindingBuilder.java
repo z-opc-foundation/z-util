@@ -2,7 +2,7 @@ package com.zifang.util.ioc.binder;
 
 import com.zifang.util.ioc.metadata.Scope;
 
-import javax.inject.Provider;
+import jakarta.inject.Provider;
 
 /**
  * Guice 风格的链式绑定构建器。

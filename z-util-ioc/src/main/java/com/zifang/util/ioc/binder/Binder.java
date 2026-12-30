@@ -22,7 +22,7 @@ public interface Binder {
     <T> BindingBuilder<T> bind(Class<T> type);
 
     /**
-     * 请求绑定某个类型 + 限定符（{@link javax.inject.Named} 或自定义 {@link javax.inject.Qualifier}）。
+     * 请求绑定某个类型 + 限定符（{@link jakarta.inject.Named} 或自定义 {@link jakarta.inject.Qualifier}）。
      *
      * @param type      要绑定的类型
      * @param qualifier 限定符注解类

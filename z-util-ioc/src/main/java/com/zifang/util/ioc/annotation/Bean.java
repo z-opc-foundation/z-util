@@ -6,7 +6,7 @@ import java.lang.annotation.*;
  * 标记配置类中的工厂方法，返回一个 Bean 实例。
  * 相当于 Spring {@code @Bean}。
  *
- * @see javax.inject.Named
+ * @see jakarta.inject.Named
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

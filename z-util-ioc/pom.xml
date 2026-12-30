@@ -32,8 +32,8 @@
 
         <!-- JSR 330: 标准 DI 注解 (@Inject, @Named, @Qualifier, @Singleton) -->
         <dependency>
-            <groupId>javax.inject</groupId>
-            <artifactId>javax.inject</artifactId>
+            <groupId>jakarta.inject</groupId>
+            <artifactId>jakarta.inject-api</artifactId>
         </dependency>
 
         <!-- JSR 250: 生命周期注解 (@PostConstruct, @PreDestroy, @Resource) -->

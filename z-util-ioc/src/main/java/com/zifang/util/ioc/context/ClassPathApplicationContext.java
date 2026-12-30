@@ -11,8 +11,8 @@ import com.zifang.util.ioc.exception.NoSuchBeanException;
 import com.zifang.util.ioc.metadata.BeanDefinition;
 import com.zifang.util.ioc.metadata.Scope;
 
-import javax.inject.Named;
-import javax.inject.Singleton;
+import jakarta.inject.Named;
+import jakarta.inject.Singleton;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;

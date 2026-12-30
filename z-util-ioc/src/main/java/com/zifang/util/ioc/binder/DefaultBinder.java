@@ -9,7 +9,7 @@ import com.zifang.util.ioc.metadata.BeanDefinition;
 import com.zifang.util.ioc.metadata.BindingKey;
 import com.zifang.util.ioc.metadata.Scope;
 
-import javax.inject.Provider;
+import jakarta.inject.Provider;
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.List;
@@ -257,7 +257,7 @@ public class DefaultBinder implements Binder {
 
         @Override
         public ConstantBindingBuilder annotatedWithNamed(String name) {
-            this.qualifier = javax.inject.Named.class;
+            this.qualifier = jakarta.inject.Named.class;
             this.qualifierValue = name;
             return this;
         }

@@ -8,8 +8,8 @@ import java.lang.annotation.*;
  *
  * <p>相当于 Spring {@code @Component}，但使用 JSR 330 / JSR 250 标准注解作为底层。
  *
- * @see javax.inject.Named
- * @see javax.inject.Singleton
+ * @see jakarta.inject.Named
+ * @see jakarta.inject.Singleton
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
@@ -22,7 +22,7 @@ public @interface Component {
     String value() default "";
 
     /**
-     * 作用域，默认空表示使用 {@link javax.inject.Singleton}
+     * 作用域，默认空表示使用 {@link jakarta.inject.Singleton}
      */
     String scope() default "";
 }
