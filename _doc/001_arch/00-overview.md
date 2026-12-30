@@ -25,7 +25,7 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 
 **盘面实测：** 仓内共 **103** 个 `pom.xml`（根 1 + 模块 102），其中 **92** 个 `packaging=jar`、
 **10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **33** 个条目。
-Java 源共 **2,468** 个（`src/main/java` 下 1,642、`src/test/java` 下 826）。
+Java 源共 **2,483** 个（`src/main/java` 下 1,648、`src/test/java` 下 835）。
 
 ## 2. 模块架构
 
@@ -146,7 +146,7 @@ z-util/
 | `z-util-cli` | `CLI` / `CommandLine` / `DefaultParser` / `OptionGroup` / `HelpFormatter` |
 | `z-util-ch` | `ChineseTextUtil` / `IdcardUtil` / `MoneyUtil` / `NumberChineseUtil` / `WeekUtil` |
 | `z-util-visualization` | Swing 图表与算法可视化（`chart.*` / `swing.AlgoVisualizer`） |
-| `z-util-doc` | 纯 JDK 文档解析（`doc-define` 通用层 + txt/docx/pdf/xlsx/pptx/ppt/xls/ole/rtf/odf/html/epub/word 子件），零 POI/PDFBox |
+| `z-util-doc` | 纯 JDK 文档读写（`doc-define` 通用层 + txt/docx/pdf/xlsx/pptx/ppt/xls/ole/rtf/odf/html/epub/word 子件；xlsx/docx/pptx/pdf 均带零依赖写入器），零 POI/PDFBox |
 | `z-util-codegen` | 编译期代码生成：Lombok 性质特性集 + MapStruct 性质转换集（7 个子件） |
 | `z-util-devops-git` | JGit / Shell 的 Git 能力 + 自研 GitHub REST 封装（JDK HttpClient，github-api 已退场） |
 

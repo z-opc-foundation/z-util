@@ -16,8 +16,9 @@ import java.util.Map;
  *（含跨行）、单双引号字符串、字面/折叠块标量（| |− |+ > 及 chomping，保留块内空行与 # 行）、
  * 行尾注释、文档分隔（{@link #parseDocument} 取第一个文档，{@link #parseAllDocuments} 取全部文档）、
  * 纯标量文档、多行 plain 标量折叠、锚点 {@code &name}/别名 {@code *name}
- * 与合并键 {@code <<}（支持映射及映射列表，显式键优先、先列出的合并源优先）。
- * 自定义类型标签（!tag / !!str）仍不在支持面内。
+ * 与合并键 {@code <<}（支持映射及映射列表，显式键优先、先列出的合并源优先）、
+ * 类型标签（{@code !!str/!!int/!!float/!!bool/!!null/!!seq/!!map} 强类型转换，
+ * 自定义 {@code !tag} 透传底层值）。
  */
 public final class YamlBlockParser {
 
@@ -207,7 +208,7 @@ public final class YamlBlockParser {
                 throw new YamlParseException("映射行缺少 key（第 " + line.number + " 行）: " + line.text);
             }
             advance();
-            Object key = YamlScalar.parse(kv[0]);
+            Object key = parseKey(kv[0], line.number);
             if (key == null) {
                 throw new YamlParseException("映射 key 不能为 null（第 " + line.number + " 行）");
             }
@@ -381,6 +382,9 @@ public final class YamlBlockParser {
 
     private Object parseInlineValue(String rest, int parentIndent, int lineNo) {
         char c = rest.charAt(0);
+        if (c == '!') {
+            return parseTagged(rest, parentIndent, lineNo);
+        }
         if (c == '|' || c == '>') {
             return parseBlockScalar(rest, parentIndent, lineNo);
         }
@@ -415,6 +419,171 @@ public final class YamlBlockParser {
             return anchors.get(name);
         }
         return YamlScalar.parse(rest);
+    }
+
+    /** 解析类型标签：!!str/!!int/!!float/!!bool/!!null/!!seq/!!map 强转，自定义 !tag 透传底层值。 */
+    private Object parseTagged(String rest, int parentIndent, int lineNo) {
+        int end = tagNameEnd(rest);
+        String tag = rest.substring(0, end);
+        String remainder = rest.substring(end).trim();
+        Object value;
+        if (remainder.isEmpty()) {
+            value = parseNode(parentIndent);
+        } else if (remainder.charAt(0) == '&' || remainder.charAt(0) == '*') {
+            value = parseInlineValue(remainder, parentIndent, lineNo);
+        } else {
+            value = parseInlineValueWithContinuation(remainder, parentIndent, lineNo);
+        }
+        return applyTag(tag, value, lineNo);
+    }
+
+    private static int tagNameEnd(String s) {
+        int i = 1;
+        if (s.startsWith("!<")) {
+            int close = s.indexOf('>', 2);
+            return close < 0 ? s.length() : close + 1;
+        }
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (Character.isWhitespace(c) || c == ',' || c == '[' || c == ']' || c == '{' || c == '}') {
+                break;
+            }
+            i++;
+        }
+        return i;
+    }
+
+    private static Object parseKey(String raw, int lineNo) {
+        String text = raw == null ? "" : raw.trim();
+        if (text.startsWith("!")) {
+            int end = tagNameEnd(text);
+            if (end < text.length()) {
+                String tag = text.substring(0, end);
+                Object value = YamlScalar.parse(text.substring(end).trim());
+                return applyTag(tag, value, lineNo);
+            }
+        }
+        return YamlScalar.parse(text);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object applyTag(String tag, Object value, int lineNo) {
+        String norm = normalizeTag(tag);
+        switch (norm) {
+            case "str":
+                return value == null ? "" : String.valueOf(value);
+            case "int":
+                if (value instanceof Integer || value instanceof Long) {
+                    return value;
+                }
+                Number i = parseTaggedInt(String.valueOf(value));
+                if (i == null) {
+                    throw new YamlParseException("!!int 标量不合法（第 " + lineNo + " 行）: " + value);
+                }
+                return i;
+            case "float":
+                if (value instanceof Number n && !(value instanceof Double)) {
+                    return n.doubleValue();
+                }
+                if (value instanceof Double) {
+                    return value;
+                }
+                Double d = parseTaggedFloat(String.valueOf(value));
+                if (d == null) {
+                    throw new YamlParseException("!!float 标量不合法（第 " + lineNo + " 行）: " + value);
+                }
+                return d;
+            case "bool":
+                if (value instanceof Boolean) {
+                    return value;
+                }
+                String b = String.valueOf(value);
+                if ("true".equals(b) || "True".equals(b) || "TRUE".equals(b)) {
+                    return Boolean.TRUE;
+                }
+                if ("false".equals(b) || "False".equals(b) || "FALSE".equals(b)) {
+                    return Boolean.FALSE;
+                }
+                throw new YamlParseException("!!bool 标量不合法（第 " + lineNo + " 行）: " + value);
+            case "null":
+                return null;
+            case "seq":
+                if (value instanceof List) {
+                    return value;
+                }
+                throw new YamlParseException("!!seq 需要序列（第 " + lineNo + " 行）: " + value);
+            case "map":
+                if (value instanceof Map) {
+                    return value;
+                }
+                throw new YamlParseException("!!map 需要映射（第 " + lineNo + " 行）: " + value);
+            default:
+                return value;
+        }
+    }
+
+    private static String normalizeTag(String tag) {
+        String t = tag;
+        if (t.startsWith("!<") && t.endsWith(">")) {
+            t = t.substring(2, t.length() - 1);
+            int idx = t.lastIndexOf(':');
+            if (t.startsWith("tag:yaml.org,2002:")) {
+                return t.substring("tag:yaml.org,2002:".length());
+            }
+            return idx >= 0 ? t.substring(idx + 1) : t;
+        }
+        if (t.startsWith("!!")) {
+            return t.substring(2);
+        }
+        if (t.startsWith("!")) {
+            return t.substring(1);
+        }
+        return t;
+    }
+
+    private static Number parseTaggedInt(String s) {
+        String t = s.trim();
+        if (t.startsWith("0x") || t.startsWith("0X")) {
+            try {
+                return Integer.decode(t);
+            } catch (NumberFormatException e) {
+                try {
+                    return Long.decode(t);
+                } catch (NumberFormatException e2) {
+                    return null;
+                }
+            }
+        }
+        if (t.matches("[+-]?\\d+")) {
+            try {
+                return Integer.valueOf(t);
+            } catch (NumberFormatException e) {
+                try {
+                    return Long.valueOf(t);
+                } catch (NumberFormatException e2) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Double parseTaggedFloat(String s) {
+        String t = s.trim();
+        if (".inf".equals(t) || ".Inf".equals(t) || ".INF".equals(t)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        if ("-.inf".equals(t) || "-.Inf".equals(t) || "-.INF".equals(t)) {
+            return Double.NEGATIVE_INFINITY;
+        }
+        if (".nan".equals(t) || ".NaN".equals(t) || ".NAN".equals(t)) {
+            return Double.NaN;
+        }
+        try {
+            return Double.valueOf(t);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /**
@@ -578,6 +747,24 @@ public final class YamlBlockParser {
                     throw new YamlParseException("未定义的 YAML 别名（第 " + lineNo + " 行）: *" + name);
                 }
                 return anchors.get(name);
+            }
+            if (c == '!') {
+                int tagStart = pos;
+                pos++;
+                while (!atEnd()) {
+                    char ch = s.charAt(pos);
+                    if (Character.isWhitespace(ch) || ch == ',' || ch == ']' || ch == '}'
+                            || ch == '[' || ch == '{') {
+                        break;
+                    }
+                    pos++;
+                }
+                String tag = s.substring(tagStart, pos);
+                skipWs();
+                if (atEnd() || s.charAt(pos) == ',' || s.charAt(pos) == ']' || s.charAt(pos) == '}') {
+                    return applyTag(tag, null, lineNo);
+                }
+                return applyTag(tag, readValue(), lineNo);
             }
             if (c == '&') {
                 pos++;

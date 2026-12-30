@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * 烟雾: AnnotationContext.register + getBean 必须能透传引用.
- * scan() 是 stub (设计如此), 故只测 register/getBean 这一对.
+ * scan() 的包扫描与构造器注入见 PatternIocScanTest.
  */
 class AnnotationContextTest {
 

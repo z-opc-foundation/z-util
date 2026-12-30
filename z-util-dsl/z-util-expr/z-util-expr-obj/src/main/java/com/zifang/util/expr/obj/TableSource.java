@@ -7,8 +7,9 @@ import java.util.Map;
 /**
  * 对象语言的取数入口：{@code from.table} / {@code from.sql} 两个槽位背后的实现。
  * <p>
- * 本模块只定义接口，不依赖 z-util-jdbc 与 z-util-expr-sql：内存 SQL 引擎的适配器由
- * {@code InMemoryTables.shape(...)} 提供，这样对象语言本身可以只吃一批行数据独立使用。
+ * {@link #of(Map)} 默认用 z-util-expr-sql 的 {@code VirtualTableEngine} 承载 from.sql，
+ * 同时保留大小写不敏感的 from.table；也可以经 {@link #withQuery(SqlExecutor)} 换成外部 SQL 执行器，
+ * 或由 {@code InMemoryTables.shape(...)} 适配外部数据源。
  *
  * @author zifang
  */
@@ -20,13 +21,13 @@ public interface TableSource {
     List<Map<String, Object>> rows(String tableName);
 
     /**
-     * 执行任意 SELECT 取二维结果。默认不支持：纯行数据的用法没有 SQL 引擎。
+     * 执行任意 SELECT 取二维结果。接口默认不支持；{@link #of(Map)} 默认已接内存 SQL 引擎。
      * <p>
-     * 需要 from.sql 时可用 {@link #withQuery(SqlExecutor)} 为任意 TableSource 挂上 SQL 执行器，
+     * 自定义实现需要 from.sql 时可用 {@link #withQuery(SqlExecutor)} 挂上 SQL 执行器，
      * 或用 {@link #of(Map, SqlExecutor)} 一步构造。
      */
     default List<Map<String, Object>> query(String sql) {
-        throw new ObjException("当前 TableSource 不支持 from.sql 取数, 请改用 from.rows / from.table, 或绑定 InMemoryTables");
+        throw new ObjException("当前 TableSource 不支持 from.sql 取数, 请改用 from.rows / from.table, 或使用 TableSource.of(tables) / 绑定 InMemoryTables");
     }
 
     /**
@@ -69,6 +70,13 @@ public interface TableSource {
 
     static TableSource of(Map<String, List<Map<String, Object>>> tables) {
         Map<String, List<Map<String, Object>>> copy = new java.util.LinkedHashMap<>(tables);
+        com.zifang.util.expr.sql.engine.VirtualTableEngine engine =
+                new com.zifang.util.expr.sql.engine.VirtualTableEngine();
+        for (Map.Entry<String, List<Map<String, Object>>> entry : copy.entrySet()) {
+            if (entry.getKey() != null && !entry.getKey().isBlank()) {
+                engine.register(entry.getKey(), entry.getValue());
+            }
+        }
         return new TableSource() {
             @Override
             public List<Map<String, Object>> rows(String tableName) {
@@ -86,6 +94,15 @@ public interface TableSource {
                     }
                 }
                 return Collections.emptyList();
+            }
+
+            @Override
+            public List<Map<String, Object>> query(String sql) {
+                try {
+                    return engine.query(sql);
+                } catch (RuntimeException e) {
+                    throw new ObjException("from.sql 执行失败: " + e.getMessage(), e);
+                }
             }
         };
     }

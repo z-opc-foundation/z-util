@@ -172,17 +172,17 @@ POI/PDFBox 路线的 `z-util-office` 已从仓库删除（模块目录、根 pom
 |------|------|
 | `z-util-doc-define` | 通用层：`DocDocument`/`DocMeta` + sealed `DocBlock`（Paragraph/Heading/ListItem/Quote/CodeBlock/Table/Image，嵌套 record）+ `DocSpan`；`DocReader` SPI（`supports(byte[])` 深度嗅探 + `read`）；`DocFormatDetector`（魔数：`%PDF`/OLE2/zip 容器细分/RTF/HTML）；导出器 `MarkdownExporter` / `PlainTextExporter` / `HtmlExporter` + `DocConverter` 门面；`DocReaders` 注册表（手工 register 或 `discover()` ServiceLoader） |
 | `z-util-doc-txt` | `TxtDocReader`：纯文本按空行分段，UTF-8 严格解码失败回退 GBK |
-| `z-util-doc-docx` | `DocxDocReader`：OOXML（zip+DOM，禁 DTD 防 XXE）；标题样式/numPr 列表/表格 gridSpan/图片 rels/core.xml 元数据 |
+| `z-util-doc-docx` | `DocxDocReader` + `DocxWriter`：OOXML 读写（zip+DOM，禁 DTD 防 XXE）；标题样式/numPr 列表/表格 gridSpan·rowspan/图片 rels/core.xml 元数据；写入器零依赖产出 Word 可开文档 |
 | `z-util-doc-epub` | `EpubDocReader`：container.xml→OPF→spine 顺序解析 XHTML 章节，h1-h6/列表/表格/图片/行内样式 |
 | `z-util-doc-html` | `HtmlDocReader`：零依赖 HTML（不用 jsoup），h1-h6/内联样式/嵌套列表/表格 th·colspan·rowspan/引用/pre 语言标注/50 实体/meta 提取/GBK 等声明解码，宽容未闭合标签与裸属性 |
 | `z-util-doc-word` | `WordDocReader`：二进制 Word 97-2003（FIB/CLX piece table、CHPX/PAPX sprm、STSH 样式继承、域指令丢弃、列表定义与计数渲染编号文本、表格纵向合并（TC80 fVertMerge/fVertRestart）、OfficeArt 图片、页眉页脚/脚注/批注、SummaryInformation 元数据） |
 | `z-util-doc-xlsx` | `XlsxDocReader` + `XlsxWriter`：OOXML 表格读写（共享字符串/内联字符串/公式/日期序列号/合并单元格/隐藏表）；写入器零依赖产出 Excel/WPS 可开的工作簿 |
-| `z-util-doc-pptx` | `PptxDocReader`：OOXML 演示文稿（sldIdLst 顺序、形状文本与加粗斜体、a:tbl 表格、p:pic 图片、备注页） |
+| `z-util-doc-pptx` | `PptxDocReader` + `PptxWriter`：OOXML 演示文稿读写（sldIdLst 顺序、形状文本与加粗斜体、a:tbl 表格、p:pic 图片、备注页）；写入器零依赖产出含母版/主题的演示文稿 |
 | `z-util-doc-ppt` | `PptDocReader` + `HslfDocument`：PowerPoint 97-2003 二进制（HSLF）自研解析，零 POI 依赖；覆盖增量保存链（UserEditAtom→持久化目录）、播放顺序还原（SlideListWithText 顺序表）、绘图文本 + 大纲文本双来源、占位符标题判定、备注页、Pictures 流内嵌图片 |
 | `z-util-doc-ole` | `CfbReader`：OLE2 / Compound File Binary 容器读取（FAT / DIFAT / miniFAT / 目录 / 流提取），doc 与 xls 共用 |
 | `z-util-doc-xls` | `XlsDocReader`：二进制 Excel 97-2003 / BIFF（BOUNDSHEET 表目录、SST+CONTINUE 共享串、RK/MULRK/FORMULA 缓存值、FORMAT/XF 日期时间格式、BIFF2-5 降级、代码页、NOTE→OBJ→TXO 批注链） |
 | `z-util-doc-rtf` | `RtfDocReader`：RTF 字符级解析（分组栈、\par 段落、\b/\i/\strike 样式、U+ 与 ANSI 转义、表格（\trowd/\cell/\row）、列表（\listtext 标签 + \ilvl 层级）、\pict 图片（hex/\bin、blip 定型与签名嗅探）、字体表/颜色表/样式表等目的地跳过） |
-| `z-util-doc-pdf` | `PdfDocReader` + `PdfParser`：经典 xref + xref 流（1.5+ 对象流 + Prev 链）、Flate/LZW/ASCIIHex/ASCII85/RunLength + PNG 预测器、内容流解释器（Tj/TJ/Td/TD/Tm + 表单 XObject）、ToUnicode CMap、Type3 字体字宽、字号启发式版面（标题/段落/列表/简易表格）、图片解码（DCT 原样 + Flate 位图封装 PNG + SMask alpha）；加密 PDF 拒绝 |
+| `z-util-doc-pdf` | `PdfDocReader` + `PdfWriter` + `PdfParser`：经典 xref + xref 流（1.5+ 对象流 + Prev 链）、Flate/LZW/ASCIIHex/ASCII85/RunLength + PNG 预测器、内容流解释器（Tj/TJ/Td/TD/Tm + 表单 XObject）、ToUnicode CMap、Type3 字体字宽、字号启发式版面（标题/段落/列表/简易表格）、图片解码（DCT 原样 + Flate 位图封装 PNG + SMask alpha）；写入器生成带 Type0/ToUnicode 的可读文本 PDF；加密 PDF 拒绝 |
 | `z-util-doc-odf` | `OdtDocReader` / `OdsDocReader` / `OdpDocReader`：ODF 家族（段落/标题/列表/表格/图片/字符样式、ODS 单元格类型与公式与合并跨度、ODP 幻灯片标题与备注、master-page 页眉页脚 `[页眉]/[页脚]`） |
 
 ---
@@ -330,7 +330,7 @@ mvn test -pl z-util-pattern/z-util-pattern-cache -am
 mvn test -Dtest=JsonUtilTest -pl z-util-parser/z-util-parser-json
 ```
 
-- 规模（2026-12-30 实测）：主源 **1642** 个 `.java`、测试 **826** 个 `.java`；
+- 规模（2026-12-30 实测）：主源 **1648** 个 `.java`、测试 **835** 个 `.java`；
   `z-util-core`(232)、`z-util-dsl`(91)、`z-util-ml`(76)、`z-util-bc`(68)、`z-util-jdbc`(37) 占了大头（按测试文件数）。
   `@Disabled` 共 5 处，全部是有理由的：需 MySQL 连接（`z-util-jdbc` 2 处）、故意触发 OOM / StackOverflow 的 JVM 作业（`z-util-core` 2 处）、Lambda 泛型擦除作业（`z-util-core` 1 处）。
 - surefire `argLine` 只留 `-Xss4m`（无 `--add-opens`）：项目口径是 Java 17（`compile.version=17`），全量 `mvn test` 需在 JDK 17 上跑。

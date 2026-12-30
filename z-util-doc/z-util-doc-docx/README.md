@@ -1,9 +1,11 @@
 # z-util-doc-docx
 
-DOCX（OOXML）读取器，`z-util-doc` 家族成员，零第三方依赖（JDK Zip + DOM）。
+DOCX（OOXML）读写器，`z-util-doc` 家族成员，零第三方依赖（JDK Zip + DOM）。
 
 ## 定位
-- 入口类：`com.zifang.util.doc.docx.DocxDocReader`（实现 `DocReader` SPI）。
+- 读取：`com.zifang.util.doc.docx.DocxDocReader`（实现 `DocReader` SPI）。
+- 写入：`com.zifang.util.doc.docx.DocxWriter` —— 生成可被 Word/WPS 打开且被本模块读取器原样读回的 docx：
+  标题/列表（numbering.xml 有序与无序）/引用/代码块/表格（colspan·rowspan·表头）/内嵌图片/外部超链接/core.xml 元数据。
 - 命名空间无关（按 local-name 遍历），兼容 MS Word / WPS / LibreOffice / Google Docs 导出的 docx，含 strict-format 变体与 UTF-8 BOM。
 
 ## 能力

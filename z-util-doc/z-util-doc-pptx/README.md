@@ -1,9 +1,11 @@
 # z-util-doc-pptx
 
-PowerPoint 2007+（OOXML pptx）读取器，`z-util-doc` 家族成员，**零第三方依赖**（JDK Zip + DOM，不用 POI/XSLF）。
+PowerPoint 2007+（OOXML pptx）读写器，`z-util-doc` 家族成员，**零第三方依赖**（JDK Zip + DOM，不用 POI/XSLF）。
 
 ## 定位
-- 入口类：`com.zifang.util.doc.pptx.PptxDocReader`（实现 `DocReader` SPI）。
+- 读取：`com.zifang.util.doc.pptx.PptxDocReader`（实现 `DocReader` SPI）。
+- 写入：`com.zifang.util.doc.pptx.PptxWriter` —— 生成含母版/版式/主题/文档属性的 pptx，覆盖标题占位符、
+  正文段落与行内样式、表格、内嵌图片，可被本模块读取器读回。
 - 命名空间无关（按 local-name 遍历），兼容 PowerPoint / WPS / LibreOffice 导出的 pptx。
 
 ## 能力

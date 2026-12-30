@@ -21,14 +21,24 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Flow;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -38,10 +48,10 @@ import java.util.function.Consumer;
  * 连接复用内建），不再依赖 OkHttp。OkHttp 有而 JDK 没有的部分由本类补齐：
  * <ul>
  *   <li>read/write 级超时 —— JDK 只有 connectTimeout（client 级）与请求整体
- *       timeout：本类把 readTimeout 映射为请求级总超时；JDK 没有独立的写阶段超时，
- *       writeTimeout 对"携带请求体"的请求通过请求级 timeout 取
- *       {@code min(readTimeout, writeTimeout)} 生效（写阶段被纳入总预算），
- *       无 body 的请求只受 readTimeout 约束</li>
+ *       timeout：本类把 readTimeout 映射为请求级总超时；writeTimeout 通过包装
+ *       {@link HttpRequest.BodyPublisher} 独立计时写阶段（订阅开始到 body 全部交给
+ *       客户端发送缓冲），超时即取消请求，不再把慢响应误判为写超时；无 body
+ *       的请求只受 readTimeout 约束</li>
  *   <li>SSE —— JDK 无 EventSource：{@link #sendSse} 基于
  *       {@code BodyHandlers.ofInputStream()} + 自研 {@link SseParser}
  *       （规范级：增量字节/半帧/UTF-8 边界/多行 data/心跳注释/id-retry 状态）</li>
@@ -66,11 +76,16 @@ public class HttpExecutor {
     /** 每请求总超时（OkHttp readTimeout 的近似映射）；null 表示用 JDK 默认（无限） */
     private final Duration requestTimeout;
 
-    /**
-     * 写超时（仅对携带请求体的请求生效）。JDK HttpClient 无分阶段写超时，
-     * 这里以请求级 timeout 取 min(readTimeout, writeTimeout) 的方式近似落地。
-     */
+    /** 写阶段超时（仅对携带请求体的请求生效；写阶段独立计时，不占用读超时预算）。 */
     private final Duration writeTimeout;
+
+    /** 写阶段超时看门狗（守护线程，定时器只在请求生命周期内短暂存活）。 */
+    private static final ScheduledExecutorService WRITE_TIMER =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "z-util-http-write-timeout");
+                t.setDaemon(true);
+                return t;
+            });
 
     public HttpExecutor() {
         this.client = DEFAULT_CLIENT;
@@ -81,8 +96,7 @@ public class HttpExecutor {
     /**
      * 自定义超时构造 - 分钟级 SSE 长流等场景用。
      * connectTimeout 进 client；readTimeout 映射为请求级总超时；
-     * writeTimeout 对携带请求体的调用与 readTimeout 取较小值作为请求级超时
-     * （JDK HttpClient 只支持请求级整体超时，没有独立写阶段超时）。
+     * writeTimeout 独立约束写阶段（body 交付完成前超时即取消），读超时预算在写预算之外。
      */
     public HttpExecutor(long connectTimeout, long readTimeout, long writeTimeout, TimeUnit unit) {
         if (connectTimeout <= 0 || readTimeout <= 0 || writeTimeout <= 0) {
@@ -94,16 +108,17 @@ public class HttpExecutor {
     }
 
     /**
-     * 计算请求级 timeout：无 body 用 readTimeout；有 body 时叠加 writeTimeout（取较小值）。
+     * 计算请求级 timeout：无 body 用 readTimeout；有 body 且配置 writeTimeout 时
+     * 给写阶段单独预留预算（requestTimeout + writeTimeout），写超时由看门狗独立判定。
      */
     private Duration effectiveTimeout(boolean carriesBody) {
         if (!carriesBody || writeTimeout == null) {
             return requestTimeout;
         }
         if (requestTimeout == null) {
-            return writeTimeout;
+            return null;
         }
-        return requestTimeout.compareTo(writeTimeout) <= 0 ? requestTimeout : writeTimeout;
+        return requestTimeout.plus(writeTimeout);
     }
 
     private static HttpClient buildClient(long connectTimeout, long readTimeout, long writeTimeout, TimeUnit unit) {
@@ -128,8 +143,9 @@ public class HttpExecutor {
     public HttpExecutionResult execute(HttpRequestDefinition def) {
         long start = System.currentTimeMillis();
         try {
-            HttpRequest req = buildRequest(def);
-            return doCall(req, "DEFINITION", start);
+            AtomicReference<BodyWriteTracker> tracker = new AtomicReference<>();
+            HttpRequest req = buildRequest(def, false, tracker);
+            return doCall(req, "DEFINITION", start, tracker.get());
         } catch (Exception e) {
             log.error("Execute failed", e);
             return HttpExecutionResult.fail("Execute failed: " + e.getMessage(), e);
@@ -242,7 +258,7 @@ public class HttpExecutor {
     public SseStreamHandle sendSse(HttpRequestDefinition def, Consumer<HttpExecutionResult> onEvent) {
         long start = System.currentTimeMillis();
         try {
-            HttpRequest req = buildRequest(def, true);
+            HttpRequest req = buildRequest(def, true, null);
             CompletableFuture<HttpResponse<InputStream>> future =
                     client.sendAsync(req, HttpResponse.BodyHandlers.ofInputStream());
             return SseStreamHandle.start(future, start, onEvent);
@@ -263,18 +279,24 @@ public class HttpExecutor {
             String boundary = "z-util-" + Long.toHexString(System.nanoTime());
             byte[] body = encodeMultipart(boundary, def, fileField, file);
 
+            BodyWriteTracker tracker = writeTimeout == null ? null
+                    : new BodyWriteTracker(HttpRequest.BodyPublishers.ofByteArray(body), writeTimeout);
             HttpRequest.Builder rb = HttpRequest.newBuilder()
                     .uri(URI.create(def.getHttpRequestLine().getUrl()))
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                    .timeout(effectiveTimeout(true))
-                    .POST(HttpRequest.BodyPublishers.ofByteArray(body));
+                    .method("POST", tracker != null
+                            ? tracker : HttpRequest.BodyPublishers.ofByteArray(body));
+            Duration timeout = effectiveTimeout(true);
+            if (timeout != null) {
+                rb.timeout(timeout);
+            }
             if (def.getHttpRequestHeader() != null) {
                 for (Map.Entry<String, String> e : def.getHttpRequestHeader().entrySet()) {
                     rb.setHeader(e.getKey(), e.getValue());
                 }
             }
             applyTraceHeaders(rb, def.getHttpRequestHeader());
-            return doCall(rb.build(), "UPLOAD", start);
+            return doCall(rb.build(), "UPLOAD", start, tracker);
         } catch (Exception e) {
             return HttpExecutionResult.fail("Upload failed: " + e.getMessage(), e);
         }
@@ -284,11 +306,8 @@ public class HttpExecutor {
     // 内部
     // =================================================================
 
-    private HttpRequest buildRequest(HttpRequestDefinition def) {
-        return buildRequest(def, false);
-    }
-
-    private HttpRequest buildRequest(HttpRequestDefinition def, boolean forSse) {
+    private HttpRequest buildRequest(HttpRequestDefinition def, boolean forSse,
+                                     AtomicReference<BodyWriteTracker> trackerRef) {
         String url = def.getHttpRequestLine() == null ? null : def.getHttpRequestLine().getUrl();
         if (url == null || url.isEmpty()) {
             throw new IllegalArgumentException("HttpRequestDefinition.url is required");
@@ -324,7 +343,13 @@ public class HttpExecutor {
         applyTraceHeaders(rb, def.getHttpRequestHeader());
 
         if (payload != null) {
-            rb.method(method, HttpRequest.BodyPublishers.ofByteArray(payload));
+            HttpRequest.BodyPublisher publisher = HttpRequest.BodyPublishers.ofByteArray(payload);
+            if (payload.length > 0 && writeTimeout != null && trackerRef != null) {
+                BodyWriteTracker tracker = new BodyWriteTracker(publisher, writeTimeout);
+                trackerRef.set(tracker);
+                publisher = tracker;
+            }
+            rb.method(method, publisher);
             if (contentType != null) {
                 rb.setHeader("Content-Type", contentType);
             }
@@ -365,9 +390,10 @@ public class HttpExecutor {
         return false;
     }
 
-    private HttpExecutionResult doCall(HttpRequest req, String source, long start) throws IOException {
+    private HttpExecutionResult doCall(HttpRequest req, String source, long start,
+                                       BodyWriteTracker tracker) throws IOException {
         try {
-            HttpResponse<byte[]> res = client.send(req, HttpResponse.BodyHandlers.ofByteArray());
+            HttpResponse<byte[]> res = sendRequest(req, tracker);
             Map<String, String> headers = new LinkedHashMap<>();
             res.headers().map().forEach((name, values) -> {
                 if (!values.isEmpty()) headers.put(name, values.get(0));
@@ -380,6 +406,143 @@ public class HttpExecutor {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("HTTP call interrupted", e);
+        }
+    }
+
+    private HttpResponse<byte[]> sendRequest(HttpRequest req, BodyWriteTracker tracker)
+            throws IOException, InterruptedException {
+        if (tracker == null) {
+            return client.send(req, HttpResponse.BodyHandlers.ofByteArray());
+        }
+        CompletableFuture<HttpResponse<byte[]>> actual =
+                client.sendAsync(req, HttpResponse.BodyHandlers.ofByteArray());
+        tracker.bind(actual);
+        try {
+            return actual.get();
+        } catch (CancellationException e) {
+            if (tracker.timedOut()) {
+                throw new HttpTimeoutException("HTTP request body write timed out after "
+                        + tracker.timeout.toMillis() + "ms");
+            }
+            throw new IOException("HTTP call cancelled", e);
+        } catch (ExecutionException e) {
+            if (tracker.timedOut()) {
+                throw new HttpTimeoutException("HTTP request body write timed out after "
+                        + tracker.timeout.toMillis() + "ms");
+            }
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            if (cause instanceof IOException io) {
+                throw io;
+            }
+            throw new IOException(cause.getMessage(), cause);
+        } finally {
+            tracker.finish();
+        }
+    }
+
+    /**
+     * 写阶段超时看门狗：包装 BodyPublisher，订阅开始计时，body 完整交付给
+     * HttpClient 后解除；超时仍未交付则取消请求。
+     */
+    static final class BodyWriteTracker implements HttpRequest.BodyPublisher {
+        private final HttpRequest.BodyPublisher delegate;
+        final Duration timeout;
+        private final AtomicBoolean subscribed = new AtomicBoolean();
+        private final AtomicBoolean armed = new AtomicBoolean();
+        private final AtomicBoolean done = new AtomicBoolean();
+        private final AtomicReference<CompletableFuture<HttpResponse<byte[]>>> future =
+                new AtomicReference<>();
+        private volatile boolean timedOut;
+        private volatile ScheduledFuture<?> timer;
+
+        BodyWriteTracker(HttpRequest.BodyPublisher delegate, Duration timeout) {
+            this.delegate = delegate;
+            this.timeout = timeout;
+        }
+
+        @Override
+        public long contentLength() {
+            return delegate.contentLength();
+        }
+
+        @Override
+        public void subscribe(Flow.Subscriber<? super ByteBuffer> subscriber) {
+            subscribed.set(true);
+            delegate.subscribe(new Flow.Subscriber<>() {
+                @Override
+                public void onSubscribe(Flow.Subscription subscription) {
+                    subscriber.onSubscribe(new Flow.Subscription() {
+                        @Override
+                        public void request(long n) {
+                            subscription.request(n);
+                        }
+
+                        @Override
+                        public void cancel() {
+                            subscription.cancel();
+                        }
+                    });
+                    arm();
+                }
+
+                @Override
+                public void onNext(ByteBuffer item) {
+                    subscriber.onNext(item);
+                }
+
+                @Override
+                public void onError(Throwable throwable) {
+                    finish();
+                    subscriber.onError(throwable);
+                }
+
+                @Override
+                public void onComplete() {
+                    finish();
+                    subscriber.onComplete();
+                }
+            });
+        }
+
+        void bind(CompletableFuture<HttpResponse<byte[]>> actual) {
+            future.set(actual);
+            if (timedOut) {
+                actual.cancel(true);
+            }
+            arm();
+        }
+
+        private void arm() {
+            if (!subscribed.get() || future.get() == null) {
+                return;
+            }
+            if (!armed.compareAndSet(false, true)) {
+                return;
+            }
+            timer = WRITE_TIMER.schedule(() -> {
+                if (!done.get()) {
+                    timedOut = true;
+                    CompletableFuture<HttpResponse<byte[]>> actual = future.get();
+                    if (actual != null) {
+                        actual.cancel(true);
+                    }
+                }
+            }, timeout.toMillis(), TimeUnit.MILLISECONDS);
+            if (done.get()) {
+                timer.cancel(false);
+            }
+        }
+
+        void finish() {
+            done.set(true);
+            ScheduledFuture<?> t = timer;
+            if (t != null) {
+                t.cancel(false);
+            }
+        }
+
+        boolean timedOut() {
+            return timedOut;
         }
     }
 

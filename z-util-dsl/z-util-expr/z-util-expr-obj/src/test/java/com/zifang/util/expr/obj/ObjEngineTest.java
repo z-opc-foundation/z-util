@@ -78,15 +78,22 @@ public class ObjEngineTest {
     }
 
     @Test
-    public void withQueryAddsSqlSupportWhileKeepingRows() {
+    public void defaultOfTablesSupportsFromSqlAndKeepsRows() {
         TableSource base = TableSource.of(tables("sales", sales));
-        // 默认 of(tables) 不支持 from.sql，报错消息明确
-        try {
-            new ObjEngine(base).shape(map("op", "from", "sql", "select * from sales"));
-            fail("未挂 SQL 执行器时 from.sql 必须报错");
-        } catch (ObjException e) {
-            assertTrue(e.getMessage().contains("from.sql"), e.getMessage());
-        }
+        ObjEngine engine = new ObjEngine(base);
+        Object out = engine.shape(map("op", "from", "sql",
+                "SELECT city, amount FROM sales WHERE amount > 100 ORDER BY amount DESC"));
+        List<Map<String, Object>> result = asRows(out);
+        assertEquals(2, result.size());
+        assertEquals("深圳", result.get(0).get("city"));
+        assertEquals("杭州", result.get(1).get("city"));
+        // rows 通道仍保留大小写不敏感查表
+        assertEquals(4, asRows(engine.shape(map("op", "from", "table", "SALES"))).size());
+    }
+
+    @Test
+    public void withQueryOverridesBuiltInSqlExecutor() {
+        TableSource base = TableSource.of(tables("sales", sales));
         TableSource withSql = base.withQuery(sql -> sales);
         assertEquals(4, asRows(new ObjEngine(withSql).shape(map("op", "from", "sql", "select * from sales"))).size());
         assertEquals(4, asRows(new ObjEngine(withSql).shape(map("op", "from", "table", "SALES"))).size());

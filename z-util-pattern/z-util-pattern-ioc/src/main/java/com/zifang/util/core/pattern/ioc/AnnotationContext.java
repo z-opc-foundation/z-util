@@ -22,7 +22,20 @@ public class AnnotationContext {
      * @param packageName 包名
      */
     public void scan(String packageName) {
-        // Stub implementation - in real use would scan classpath
+        ClassPathBeanScanner.scan(packageName, this::findExisting, beans::put);
+    }
+
+    private Object findExisting(Class<?> type) {
+        Object direct = beans.get(type);
+        if (direct != null) {
+            return direct;
+        }
+        for (Map.Entry<Class<?>, Object> entry : beans.entrySet()) {
+            if (type.isInstance(entry.getValue())) {
+                return entry.getValue();
+            }
+        }
+        return null;
     }
 
     /**

@@ -23,8 +23,23 @@ public class AnnotationConfigApplicationContext {
      * @param basePackage 基础包名
      */
     public void scan(String basePackage) {
-        // Stub implementation - in real use would scan classpath
-        // For now, this is a placeholder
+        ClassPathBeanScanner.scan(basePackage, this::findExisting, (type, instance) -> {
+            beans.put(type, instance);
+            beanTypes.put(type, type);
+        });
+    }
+
+    private Object findExisting(Class<?> type) {
+        Object direct = beans.get(type);
+        if (direct != null) {
+            return direct;
+        }
+        for (Map.Entry<Class<?>, Object> entry : beans.entrySet()) {
+            if (type.isInstance(entry.getValue())) {
+                return entry.getValue();
+            }
+        }
+        return null;
     }
 
     /**
