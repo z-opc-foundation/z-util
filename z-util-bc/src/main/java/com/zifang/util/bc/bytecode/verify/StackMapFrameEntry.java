@@ -106,15 +106,17 @@ public final class StackMapFrameEntry {
                 }
                 return;
             }
-            if (frame.emptyStack() && diff > 0 && diff <= 3) {
-                // append_frame：标签 252..254 隐含追加 1..3 项，只写追加的那部分
+            if (frame.emptyStack() && diff > 0 && diff <= 3
+                    && frame.getLocals().subList(0, prevLocalsSize).equals(previous.getLocals())) {
+                // append_frame：标签 252..254 隐含「前一帧的 locals + 追加项」，前缀必须逐项一致
                 out.writeByte(251 + diff);
                 out.writeShort(delta);
                 frame.writeLocalsFrom(out, prevLocalsSize);
                 return;
             }
-            if (frame.emptyStack() && diff < 0 && diff >= -3) {
-                // chop_frame：标签 248..250 隐含砍掉 3..1 项，只写 delta
+            if (frame.emptyStack() && diff < 0 && diff >= -3
+                    && previous.getLocals().subList(0, frame.localsSize()).equals(frame.getLocals())) {
+                // chop_frame：标签 248..250 隐含「前一帧的 locals 砍掉尾部」，必须是真前缀
                 out.writeByte(248 - diff);
                 out.writeShort(delta);
                 return;
