@@ -31,6 +31,24 @@ public class YamlParser {
     }
 
     /**
+     * 将 YAML 字符串按文档分隔符（{@code ---}）解析为多个通用对象。
+     *
+     * @param yamlStr YAML 字符串（可含多个文档）
+     * @return 文档解析结果列表；空白输入返回空列表
+     * @throws YamlParseException 如果任一 YAML 文档格式非法
+     */
+    public java.util.List<Object> parseAll(String yamlStr) {
+        if (yamlStr == null || yamlStr.trim().isEmpty()) {
+            return new java.util.ArrayList<>();
+        }
+        try {
+            return YamlBlockParser.parseAllDocuments(yamlStr);
+        } catch (YamlParseException e) {
+            throw new YamlParseException("Failed to parse YAML documents: " + e.getMessage(), e);
+        }
+    }
+
+    /**
      * 将 YAML 字符串解析为指定类型。
      *
      * @param yamlStr YAML 字符串

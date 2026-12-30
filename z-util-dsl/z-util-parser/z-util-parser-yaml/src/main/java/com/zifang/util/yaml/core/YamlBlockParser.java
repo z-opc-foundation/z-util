@@ -12,11 +12,12 @@ import java.util.Map;
 /**
  * 自研 YAML 块解析器：缩进驱动的递归下降
  * <p>
- * 覆盖日常配置面：块映射/块序列（含序列项内嵌映射）、行内集合 {@code {…}/[…] }、
- * 单双引号字符串、字面/折叠块标量（| |− |+ > 及 chomping）、行尾注释、
- * 文档分隔（只取第一个文档）、纯标量文档、锚点 {@code &name}/别名 {@code *name}
+ * 覆盖日常配置面：块映射/块序列（含序列项内嵌映射）、行内集合 {@code {…}/[…] }
+ *（含跨行）、单双引号字符串、字面/折叠块标量（| |− |+ > 及 chomping，保留块内空行与 # 行）、
+ * 行尾注释、文档分隔（{@link #parseDocument} 取第一个文档，{@link #parseAllDocuments} 取全部文档）、
+ * 纯标量文档、多行 plain 标量折叠、锚点 {@code &name}/别名 {@code *name}
  * 与合并键 {@code <<}（支持映射及映射列表，显式键优先、先列出的合并源优先）。
- * 多行 plain 标量折叠不在支持面内。
+ * 自定义类型标签（!tag / !!str）仍不在支持面内。
  */
 public final class YamlBlockParser {
 
@@ -60,7 +61,7 @@ public final class YamlBlockParser {
                 if (trimmed.isEmpty() || trimmed.startsWith("#")) {
                     continue;
                 }
-                if (trimmed.equals("---")) {
+                if (view.indent == 0 && trimmed.equals("---")) {
                     inDocument = true;
                     documentSeen = true;
                     continue;
@@ -71,7 +72,7 @@ public final class YamlBlockParser {
                 inDocument = true;
                 documentSeen = true;
             } else {
-                if (trimmed.equals("---") || trimmed.equals("...")) {
+                if (view.indent == 0 && (trimmed.equals("---") || trimmed.equals("..."))) {
                     // 只取第一个文档
                     break;
                 }
@@ -94,6 +95,56 @@ public final class YamlBlockParser {
      */
     public static Object parseDocument(String text) {
         return new YamlBlockParser(text).parseRoot();
+    }
+
+    /**
+     * 解析 YAML 文本中的全部文档（{@code ---} 分隔、{@code ...} 结束；无标记时视为单文档）。
+     * 空文档 / 纯注释文档不产生元素。
+     *
+     * @param text YAML 文本
+     * @return 每个文档的解析结果（YamlMap / YamlArray / 标量），顺序与原文一致
+     */
+    public static List<Object> parseAllDocuments(String text) {
+        if (text == null) {
+            return new ArrayList<>();
+        }
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
+        String[] raws = normalized.split("\n", -1);
+        List<String> docs = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean hasContent = false;
+        for (String line : raws) {
+            String trimmed = line.trim();
+            boolean unindented = line.equals(trimmed);
+            if (unindented && trimmed.equals("---")) {
+                if (hasContent) {
+                    docs.add(cur.toString());
+                    cur.setLength(0);
+                    hasContent = false;
+                }
+                continue;
+            }
+            if (unindented && trimmed.equals("...")) {
+                if (hasContent) {
+                    docs.add(cur.toString());
+                    cur.setLength(0);
+                    hasContent = false;
+                }
+                continue;
+            }
+            cur.append(line).append('\n');
+            if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                hasContent = true;
+            }
+        }
+        if (hasContent) {
+            docs.add(cur.toString());
+        }
+        List<Object> result = new ArrayList<>(docs.size());
+        for (String doc : docs) {
+            result.add(parseDocument(doc));
+        }
+        return result;
     }
 
     private Object parseRoot() {
@@ -133,7 +184,7 @@ public final class YamlBlockParser {
             return parseMapping(line.indent);
         }
         advance();
-        return parseInlineValue(line.text, line.indent, line.number);
+        return parseInlineValueWithContinuation(line.text, line.indent, line.number);
     }
 
     private Object parseMapping(int indent) {
@@ -169,7 +220,7 @@ public final class YamlBlockParser {
                 value = parseChildOrAfterKey(indent, line.number);
                 anchors.put(anchorName, value);
             } else {
-                value = parseInlineValue(kv[1], indent, line.number);
+                value = parseInlineValueWithContinuation(kv[1], indent, line.number);
             }
             if ("<<".equals(keyText)) {
                 mergeInto(map, value, line.number);
@@ -237,15 +288,101 @@ public final class YamlBlockParser {
                 continue;
             }
             advance();
-            array.add(parseInlineValue(rest, indent, line.number));
+            array.add(parseInlineValueWithContinuation(rest, indent, line.number));
         }
         return array;
+    }
+
+    /**
+     * 解析行内值，并支持多行 plain 标量折叠 / 多行流式集合跨行拼接。
+     * 调用前当前行已 advance，idx 指向下一行。
+     */
+    private Object parseInlineValueWithContinuation(String rest, int parentIndent, int lineNo) {
+        if (!rest.isEmpty()) {
+            char c = rest.charAt(0);
+            if (c == '{' || c == '[') {
+                return parseFlowMultiline(rest, parentIndent, lineNo);
+            }
+            if (isPlainScalarStart(c)) {
+                return parsePlainScalar(rest, parentIndent);
+            }
+        }
+        return parseInlineValue(rest, parentIndent, lineNo);
+    }
+
+    private static boolean isPlainScalarStart(char c) {
+        return c != '\'' && c != '"' && c != '|' && c != '>' && c != '{' && c != '['
+                && c != '&' && c != '*' && c != '!';
+    }
+
+    /** 多行 plain 标量：后续缩进更深、非结构项的文本行按空格折叠。 */
+    private Object parsePlainScalar(String first, int parentIndent) {
+        StringBuilder sb = new StringBuilder(first);
+        while (idx < lines.size()) {
+            YamlG4Lexer.YamlLineView next = lines.get(idx);
+            if (next.indent <= parentIndent) {
+                break;
+            }
+            if (next.text == null || next.text.isEmpty() || isSeqItem(next.text) || splitKey(next) != null) {
+                break;
+            }
+            sb.append(' ').append(next.text);
+            idx++;
+        }
+        return YamlScalar.parse(sb.toString());
+    }
+
+    /** 多行流式集合：括号未闭合时把后续更深缩进行的文本拼进来再整体解析。 */
+    private Object parseFlowMultiline(String first, int parentIndent, int lineNo) {
+        StringBuilder sb = new StringBuilder(first);
+        while (!flowBalanced(sb)) {
+            if (idx >= lines.size()) {
+                throw new YamlParseException("行内集合未闭合（第 " + lineNo + " 行）: " + first);
+            }
+            YamlG4Lexer.YamlLineView next = lines.get(idx);
+            if (next.indent < parentIndent) {
+                throw new YamlParseException("行内集合未闭合（第 " + lineNo + " 行）: " + first);
+            }
+            sb.append(' ').append(next.text);
+            idx++;
+        }
+        return parseFlow(sb.toString(), lineNo);
+    }
+
+    private static boolean flowBalanced(CharSequence s) {
+        int depth = 0;
+        char quote = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (quote != 0) {
+                if (quote == '\'' && c == '\'') {
+                    if (i + 1 < s.length() && s.charAt(i + 1) == '\'') {
+                        i++;
+                    } else {
+                        quote = 0;
+                    }
+                } else if (quote == '"' && c == '\\') {
+                    i++;
+                } else if (quote == '"' && c == '"') {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '\'' || c == '"') {
+                quote = c;
+            } else if (c == '{' || c == '[') {
+                depth++;
+            } else if (c == '}' || c == ']') {
+                depth--;
+            }
+        }
+        return depth <= 0 && quote == 0;
     }
 
     private Object parseInlineValue(String rest, int parentIndent, int lineNo) {
         char c = rest.charAt(0);
         if (c == '|' || c == '>') {
-            return parseBlockScalar(rest, parentIndent);
+            return parseBlockScalar(rest, parentIndent, lineNo);
         }
         if (c == '{' || c == '[') {
             return parseFlow(rest, lineNo);
@@ -281,9 +418,10 @@ public final class YamlBlockParser {
     }
 
     /**
-     * 块标量（| / > + chomping + 可选显式缩进）。调用时 idx 已指向 header 的下一行。
+     * 块标量（| / > + chomping + 可选显式缩进）。原始行扫描以保留空行与 # 内容。
+     * 调用时 idx 已指向 header 的下一逻辑行，lineNo 为 header 所在物理行号（1 基）。
      */
-    private Object parseBlockScalar(String header, int parentIndent) {
+    private Object parseBlockScalar(String header, int parentIndent, int lineNo) {
         boolean folded = header.charAt(0) == '>';
         char chomp = ' ';
         Integer explicitIndent = null;
@@ -297,53 +435,75 @@ public final class YamlBlockParser {
                 throw new YamlParseException("块标量头不合法: " + header);
             }
         }
-        int contentStart = idx;
+        int startRaw = lineNo; // 0-based index of next physical line
         int blockIndent = explicitIndent != null ? parentIndent + explicitIndent : -1;
         if (blockIndent < 0) {
-            for (int i = contentStart; i < lines.size(); i++) {
-                YamlG4Lexer.YamlLineView line = lines.get(i);
-                if (line.text == null || line.text.isEmpty()) {
+            for (int r = startRaw; r < rawLines.length; r++) {
+                String raw = rawLines[r];
+                if (raw.trim().isEmpty()) {
                     continue;
                 }
-                if (line.indent <= parentIndent) {
+                int ind = leadingIndent(raw);
+                if (ind <= parentIndent) {
                     break;
                 }
-                blockIndent = line.indent;
+                blockIndent = ind;
                 break;
             }
         }
         List<String> body = new ArrayList<>();
-        int end = contentStart;
+        int lastConsumed = lineNo - 1;
         if (blockIndent > parentIndent) {
-            for (int i = contentStart; i < lines.size(); i++) {
-                YamlG4Lexer.YamlLineView line = lines.get(i);
-                if (line.text == null || line.text.isEmpty()) {
-                    // 空行属于块内容（保留为空行）；但若其后不再有块内容行则无妨
+            for (int r = startRaw; r < rawLines.length; r++) {
+                String raw = rawLines[r];
+                if (raw.trim().isEmpty()) {
                     body.add("");
-                    end = i + 1;
+                    lastConsumed = r;
                     continue;
                 }
-                if (line.indent < blockIndent) {
+                int ind = leadingIndent(raw);
+                if (ind < blockIndent) {
                     break;
                 }
-                body.add(rawLines[line.number - 1].substring(Math.min(blockIndent, rawLines[line.number - 1].length())));
-                end = i + 1;
+                body.add(raw.length() > blockIndent ? raw.substring(blockIndent) : "");
+                lastConsumed = r;
             }
         }
-        idx = end;
+        int lastLineNo = lastConsumed + 1;
+        while (pushback == null && idx < lines.size() && lines.get(idx).number <= lastLineNo) {
+            idx++;
+        }
         return assembleBlockScalar(body, folded, chomp);
     }
 
+    private static int leadingIndent(String raw) {
+        int i = 0;
+        while (i < raw.length() && (raw.charAt(i) == ' ' || raw.charAt(i) == '\t')) {
+            i++;
+        }
+        return i;
+    }
+
     private static String assembleBlockScalar(List<String> body, boolean folded, char chomp) {
+        int trailingBlanks = 0;
         while (!body.isEmpty() && body.get(body.size() - 1).isEmpty()) {
             body.remove(body.size() - 1);
+            trailingBlanks++;
         }
         if (body.isEmpty()) {
+            if (chomp == '+' && trailingBlanks > 0) {
+                StringBuilder only = new StringBuilder();
+                for (int i = 0; i < trailingBlanks; i++) {
+                    only.append('\n');
+                }
+                return only.toString();
+            }
             return "";
         }
         StringBuilder out = new StringBuilder();
         if (folded) {
-            for (String line : body) {
+            for (int i = 0; i < body.size(); i++) {
+                String line = body.get(i);
                 if (line.isEmpty()) {
                     out.append('\n');
                 } else {
@@ -363,6 +523,11 @@ public final class YamlBlockParser {
         }
         if (chomp != '-') {
             out.append('\n');
+        }
+        if (chomp == '+') {
+            for (int i = 0; i < trailingBlanks; i++) {
+                out.append('\n');
+            }
         }
         return out.toString();
     }

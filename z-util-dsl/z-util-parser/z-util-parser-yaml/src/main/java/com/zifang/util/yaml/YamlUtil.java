@@ -170,6 +170,16 @@ public class YamlUtil {
     }
 
     /**
+     * 解析多文档 YAML（{@code ---} 分隔）为文档列表。
+     *
+     * @param yamlStr YAML 文本
+     * @return 文档结果列表；空白输入返回空列表
+     */
+    public static List<Object> parseAll(String yamlStr) {
+        return new YamlParser().parseAll(yamlStr);
+    }
+
+    /**
      * 使用 YAMLPath 表达式查询 YAML 数据。
      * <p>
      * 支持的路径示例：

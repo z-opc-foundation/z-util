@@ -409,7 +409,22 @@ public class RNN extends Module {
             }
             return result;
         }
-        throw new IllegalArgumentException("Sum axis " + axis + " not implemented");
+        if (axis == 1) {
+            int rows = input.getShape().get(0);
+            int cols = input.getShape().get(1);
+            NdArray result = NdArray.zeros(new Shape(rows), DType.FLOAT32);
+            Object inData = input.getData();
+            Object outData = result.getData();
+            for (int i = 0; i < rows; i++) {
+                float sum = 0.0f;
+                for (int j = 0; j < cols; j++) {
+                    sum += ((Number) com.zifang.util.numpy.Array.get(inData, i * cols + j)).floatValue();
+                }
+                com.zifang.util.numpy.Array.set(outData, i, sum);
+            }
+            return result;
+        }
+        throw new IllegalArgumentException("Sum axis " + axis + " not supported, expected 0 or 1");
     }
 
     // Helper: stack arrays along axis

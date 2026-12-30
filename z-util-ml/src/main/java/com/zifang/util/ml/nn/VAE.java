@@ -4,6 +4,8 @@ import com.zifang.util.numpy.DType;
 import com.zifang.util.numpy.NdArray;
 import com.zifang.util.numpy.Shape;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 /**
@@ -48,37 +50,25 @@ public class VAE extends Module {
     }
 
     private void buildEncoder(int inputDim, int[] hiddenDims, int latentDim) {
-        com.zifang.util.ml.nn.Module[] encoderLayers = new com.zifang.util.ml.nn.Module[hiddenDims.length + 1];
-
-        encoderLayers[0] = new Dense(inputDim, hiddenDims[0]);
+        List<Module> layers = new ArrayList<>();
+        layers.add(new Dense(inputDim, hiddenDims[0]));
         for (int i = 1; i < hiddenDims.length; i++) {
-            encoderLayers[i] = new com.zifang.util.ml.nn.activations.ReLU();
-            encoderLayers[i + 1] = new Dense(hiddenDims[i - 1], hiddenDims[i]);
+            layers.add(new com.zifang.util.ml.nn.activations.ReLU());
+            layers.add(new Dense(hiddenDims[i - 1], hiddenDims[i]));
         }
-
-        int lastHidden = hiddenDims[hiddenDims.length - 1];
-        encoderLayers[hiddenDims.length] = new Dense(lastHidden, 2 * latentDim);
-
-        encoder = new Sequential(encoderLayers);
+        layers.add(new Dense(hiddenDims[hiddenDims.length - 1], 2 * latentDim));
+        encoder = new Sequential(layers.toArray(new Module[0]));
     }
 
     private void buildDecoder(int latentDim, int[] hiddenDims, int outputDim) {
-        int[] decoderHiddenDims = new int[hiddenDims.length];
-        for (int i = 0; i < hiddenDims.length; i++) {
-            decoderHiddenDims[i] = hiddenDims[hiddenDims.length - 1 - i];
+        List<Module> layers = new ArrayList<>();
+        layers.add(new Dense(latentDim, hiddenDims[0]));
+        for (int i = 1; i < hiddenDims.length; i++) {
+            layers.add(new com.zifang.util.ml.nn.activations.ReLU());
+            layers.add(new Dense(hiddenDims[i - 1], hiddenDims[i]));
         }
-
-        com.zifang.util.ml.nn.Module[] decoderLayers = new com.zifang.util.ml.nn.Module[decoderHiddenDims.length * 2 + 1];
-
-        decoderLayers[0] = new Dense(latentDim, decoderHiddenDims[0]);
-        for (int i = 1; i < decoderHiddenDims.length; i++) {
-            decoderLayers[i * 2] = new com.zifang.util.ml.nn.activations.ReLU();
-            decoderLayers[i * 2 + 1] = new Dense(decoderHiddenDims[i - 1], decoderHiddenDims[i]);
-        }
-
-        decoderLayers[decoderLayers.length - 1] = new Dense(decoderHiddenDims[decoderHiddenDims.length - 1], outputDim);
-
-        decoder = new Sequential(decoderLayers);
+        layers.add(new Dense(hiddenDims[hiddenDims.length - 1], outputDim));
+        decoder = new Sequential(layers.toArray(new Module[0]));
     }
 
     @Override
@@ -258,6 +248,31 @@ public class VAE extends Module {
 
     private NdArray concatenate(NdArray[] arrays, int axis) {
         if (arrays.length == 0) throw new IllegalArgumentException("Empty array");
+
+        if (axis == 0) {
+            int totalRows = 0;
+            int features = arrays[0].getShape().get(1);
+            for (NdArray arr : arrays) {
+                if (arr.getShape().ndim() != 2 || arr.getShape().get(1) != features) {
+                    throw new IllegalArgumentException("Cannot concatenate shapes " + arrays[0].getShape()
+                            + " and " + arr.getShape() + " along axis 0");
+                }
+                totalRows += arr.getShape().get(0);
+            }
+            NdArray result = NdArray.zeros(new Shape(totalRows, features), DType.FLOAT32);
+            Object outData = result.getData();
+            int offset = 0;
+            for (NdArray arr : arrays) {
+                Object inData = arr.getData();
+                int rows = arr.getShape().get(0);
+                for (int i = 0; i < rows * features; i++) {
+                    com.zifang.util.numpy.Array.set(outData, offset + i,
+                            com.zifang.util.numpy.Array.get(inData, i));
+                }
+                offset += rows * features;
+            }
+            return result;
+        }
 
         if (axis == 1) {
             int batchSize = arrays[0].getShape().get(0);
