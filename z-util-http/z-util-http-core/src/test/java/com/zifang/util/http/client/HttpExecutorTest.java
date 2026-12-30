@@ -163,7 +163,7 @@ public class HttpExecutorTest {
 
     @Test
     public void test_executeByMethodUrl_PUT() {
-        // OkHttp 4.12 要求 PUT 必须有 RequestBody（null 会抛 IllegalArgumentException）
+        // POST/PUT/PATCH/DELETE 无 body 时统一回退 0 字节 body（buildRequest 兜底）
         HttpExecutionResult r = executor.executeByMethodUrl("PUT", base() + "/put", null, "{\"x\":1}");
         assertTrue( r.isSuccess(), "should succeed: " + r.getError());
         assertEquals(200, r.getStatus());
@@ -339,7 +339,7 @@ public class HttpExecutorTest {
 
     @Test
     public void test_unreachable_url_returns_non_success() {
-        // 端口 1 上没有服务 — OkHttp 应在 connect 阶段失败
+        // 端口 1 上没有服务 — HttpClient 应在 connect 阶段失败
         HttpExecutionResult r = executor.executeByMethodUrl("GET", "http://127.0.0.1:1/notexist", null, null);
         assertNotNull(r);
         // 一些机器上 connect 会非常快 ECONNREFUSED, 一些会 connect timeout

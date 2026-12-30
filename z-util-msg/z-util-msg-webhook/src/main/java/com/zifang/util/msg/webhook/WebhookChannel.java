@@ -5,16 +5,14 @@ import com.zifang.util.msg.Msg;
 import com.zifang.util.msg.MsgChannel;
 import com.zifang.util.msg.MsgException;
 import com.zifang.util.msg.MsgResult;
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
-
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 /**
  * IM 机器人通道基类：POST JSON 到机器人 webhook 地址。
@@ -25,19 +23,12 @@ import java.util.concurrent.TimeUnit;
  */
 public abstract class WebhookChannel implements MsgChannel {
 
-    private static final MediaType JSON_TYPE = MediaType.parse("application/json; charset=utf-8");
-
-    private final OkHttpClient client;
+    /** 共享 HttpClient：连接超时 5s；请求级总超时 10s（send 时设置） */
+    private static final HttpClient CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
 
     protected WebhookChannel() {
-        this(new OkHttpClient.Builder()
-                .connectTimeout(5, TimeUnit.SECONDS)
-                .readTimeout(10, TimeUnit.SECONDS)
-                .build());
-    }
-
-    protected WebhookChannel(OkHttpClient client) {
-        this.client = client;
     }
 
     /** 组装最终请求地址（含 timestamp/sign 等签名参数，按各平台口径） */
@@ -53,18 +44,21 @@ public abstract class WebhookChannel implements MsgChannel {
         }
         try {
             Map<String, Object> payload = new LinkedHashMap<>(body(message));
-            Request request = new Request.Builder()
-                    .url(endpoint(message))
-                    .post(RequestBody.create(JsonUtil.toJson(payload), JSON_TYPE))
+            HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint(message)))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(JsonUtil.toJson(payload)))
                     .build();
-            try (Response response = client.newCall(request).execute()) {
-                if (!response.isSuccessful()) {
-                    return MsgResult.fail(name(), "HTTP " + response.code() + ": " + response.body().string());
-                }
-                return MsgResult.ok(name());
+            HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                return MsgResult.fail(name(), "HTTP " + response.statusCode() + ": " + response.body());
             }
+            return MsgResult.ok(name());
         } catch (MsgException e) {
             throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return MsgResult.fail(name(), "发送被中断");
         } catch (IOException e) {
             return MsgResult.fail(name(), e.getMessage());
         } catch (RuntimeException e) {

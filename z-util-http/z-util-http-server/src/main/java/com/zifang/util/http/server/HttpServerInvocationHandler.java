@@ -68,7 +68,7 @@ public class HttpServerInvocationHandler implements InvocationHandler {
         // 3 获得标准请求定义
         HttpRequestDefinition httpRequestDefinition = httpDefinitionSolver.getHttpRequestDefinition();
 
-        // 4 产生请求（统一走 HttpExecutor，OkHttp 实现）
+        // 4 产生请求（统一走 HttpExecutor，JDK HttpClient 实现）
         HttpExecutionResult result = HttpExecutor.getDefault().execute(httpRequestDefinition);
         return result.isSuccess() ? result.getBody() : null;
 

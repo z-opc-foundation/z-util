@@ -6,17 +6,23 @@ import com.zifang.util.http.base.pojo.HttpRequestDefinition;
 import com.zifang.util.http.base.pojo.HttpRequestHeader;
 import com.zifang.util.http.base.pojo.HttpRequestLine;
 import com.zifang.util.http.parser.curl.CurlParser;
-import okhttp3.*;
-import okhttp3.sse.EventSource;
-import okhttp3.sse.EventSourceListener;
-import okhttp3.sse.EventSources;
+import com.zifang.util.http.sse.SseParser;
+import com.zifang.util.http.sse.SseStreamHandle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,67 +32,67 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * 统一 HTTP 执行器 - z-util-http 的核心执行入口
+ * 统一 HTTP 执行器 - z-util-http 的核心执行入口。
  * <p>
- * 设计目标: 取代分散的 OkHttpUtil、HttpRequestProducer、HttpRequestProxy 各自为政的局面。
- * 所有 HTTP 执行都走这里，对外暴露统一的 HttpExecutionResult。
- * <p>
- * 4 个入口:
- * 1. execute(definition)              - 直接拿 HttpRequestDefinition 跑
- * 2. executeByCurl(curl)              - 用 curl 字符串跑（CurlParser 转换）
- * 3. executeByMethodUrl(method, url)  - 用 method+url 直接跑（最快路径）
- * 4. executeByDefinitionString(json)  - 用 JSON 字符串形式的 HttpRequestDefinition 跑
- * <p>
- * 4 种执行模式:
- * - send(definition)                  - 同步
- * - sendAsync(definition)             - 异步（CompletableFuture）
- * - sendSse(definition, consumer)     - SSE 流
- * - sendUpload(definition, file)      - 文件上传
- * <p>
- * 全部走 OkHttp（自带连接池、超时、连接复用），不再用 HttpURLConnection 或 Apache HttpClient。
+ * 底层为 JDK 17 自带的 {@link java.net.http.HttpClient}（HTTP/1.1、HTTP/2、
+ * 连接复用内建），不再依赖 OkHttp。OkHttp 有而 JDK 没有的部分由本类补齐：
+ * <ul>
+ *   <li>read/write 级超时 —— JDK 只有 connectTimeout（client 级）与请求整体
+ *       timeout：本类把 readTimeout 映射为请求级总超时，writeTimeout 无对应项
+ *       （JDK 不支持写超时，参数保留、仅用于边界校验）</li>
+ *   <li>SSE —— JDK 无 EventSource：{@link #sendSse} 基于
+ *       {@code BodyHandlers.ofInputStream()} + 自研 {@link SseParser}
+ *       （规范级：增量字节/半帧/UTF-8 边界/多行 data/心跳注释/id-retry 状态）</li>
+ *   <li>multipart/form-data 上传 —— JDK 无内建：{@link #sendUpload} 手工按
+ *       RFC 7578 编码</li>
+ *   <li>重定向链 —— JDK 不暴露中间跳转记录：{@code redirectChain} 不再填充</li>
+ * </ul>
+ * 对外 API 与 OkHttp 时代完全一致：4 个入口（definition / curl / method+url /
+ * definition JSON）× 4 种模式（send / sendAsync / sendSse / sendUpload）。
  */
 public class HttpExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(HttpExecutor.class);
 
-    /**
-     * 共享 OkHttpClient（自带连接池和默认超时）
-     */
-    private static final OkHttpClient DEFAULT_CLIENT = new OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
-            .connectionPool(new ConnectionPool(20, 5, TimeUnit.MINUTES))
-            .retryOnConnectionFailure(true)
-            .build();
+    /** 共享 HttpClient（连接复用内建） */
+    private static final HttpClient DEFAULT_CLIENT = buildClient(10, 60, 10, TimeUnit.SECONDS);
+
     private static final HttpExecutor DEFAULT = new HttpExecutor();
-    private final OkHttpClient client;
+
+    private final HttpClient client;
+
+    /** 每请求总超时（OkHttp readTimeout 的近似映射）；null 表示用 JDK 默认（无限） */
+    private final Duration requestTimeout;
 
     public HttpExecutor() {
         this.client = DEFAULT_CLIENT;
+        this.requestTimeout = Duration.ofSeconds(60);
     }
 
     /**
-     * 自定义超时构造 - 分钟级 SSE 长流等场景用（DEFAULT_CLIENT 固定 read 60s，
-     * 长流依赖业务心跳续命，建议 readTimeout 放宽到大于服务端心跳间隔）。
+     * 自定义超时构造 - 分钟级 SSE 长流等场景用。
+     * connectTimeout 进 client；readTimeout 映射为请求级总超时；
+     * writeTimeout JDK 不支持，参数保留做边界校验。
      */
     public HttpExecutor(long connectTimeout, long readTimeout, long writeTimeout, TimeUnit unit) {
-        this.client = new OkHttpClient.Builder()
-                .connectTimeout(connectTimeout, unit)
-                .readTimeout(readTimeout, unit)
-                .writeTimeout(writeTimeout, unit)
-                .connectionPool(new ConnectionPool(20, 5, TimeUnit.MINUTES))
-                .retryOnConnectionFailure(true)
+        if (connectTimeout <= 0 || readTimeout <= 0 || writeTimeout <= 0) {
+            throw new IllegalArgumentException("超时参数必须为正数");
+        }
+        this.client = buildClient(connectTimeout, readTimeout, writeTimeout, unit);
+        this.requestTimeout = Duration.ofMillis(unit.toMillis(readTimeout));
+    }
+
+    private static HttpClient buildClient(long connectTimeout, long readTimeout, long writeTimeout, TimeUnit unit) {
+        return HttpClient.newBuilder()
+                .connectTimeout(Duration.ofMillis(unit.toMillis(connectTimeout)))
+                // JDK 自动跟随重定向（与 OkHttp 默认一致）
+                .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
     }
 
     // =================================================================
     // 4 个入口
     // =================================================================
-
-    public HttpExecutor(OkHttpClient client) {
-        this.client = client == null ? DEFAULT_CLIENT : client;
-    }
 
     public static HttpExecutor getDefault() {
         return DEFAULT;
@@ -98,7 +104,7 @@ public class HttpExecutor {
     public HttpExecutionResult execute(HttpRequestDefinition def) {
         long start = System.currentTimeMillis();
         try {
-            Request req = buildRequest(def);
+            HttpRequest req = buildRequest(def);
             return doCall(req, "DEFINITION", start);
         } catch (Exception e) {
             log.error("Execute failed", e);
@@ -203,132 +209,107 @@ public class HttpExecutor {
         });
     }
 
-    // =================================================================
-    // 内部 - 真正执行 OkHttp 调用
-    // =================================================================
-
     /**
      * SSE 流 - 持续回调直到连接关闭。
-     * 返回 {@link com.zifang.util.http.sse.SseStreamHandle}，调用方可随时 cancel() 取消流；
+     * 基于 JDK HttpClient 流式响应 + 自研 {@link SseParser}（规范级容错解析），
+     * 返回 {@link SseStreamHandle}，调用方可随时 cancel() 取消流；
      * 回调内抛出的异常会记 log.warn（不再静默吞掉），失败/关闭事件同样经 onEvent 送达。
      */
-    public com.zifang.util.http.sse.SseStreamHandle sendSse(HttpRequestDefinition def, Consumer<HttpExecutionResult> onEvent) {
+    public SseStreamHandle sendSse(HttpRequestDefinition def, Consumer<HttpExecutionResult> onEvent) {
         long start = System.currentTimeMillis();
         try {
-            Request req = buildRequest(def);
-            Request.Builder rb = req.newBuilder()
-                    .header("Accept", "text/event-stream")
-                    .header("Cache-Control", "no-cache");
-            Request sseReq = rb.build();
-
-            EventSource.Factory factory = EventSources.createFactory(client);
-            EventSource[] holder = new EventSource[1];
-            EventSourceListener listener = new EventSourceListener() {
-                @Override
-                public void onEvent(EventSource es, String id, String type, String data) {
-                    HttpExecutionResult ev = HttpExecutionResult.sseEvent(type, data);
-                    ev.setDurationMs(System.currentTimeMillis() - start);
-                    ev.setSource("SSE");
-                    try {
-                        onEvent.accept(ev);
-                    } catch (Exception e) {
-                        log.warn("SSE onEvent callback threw, event type={}", type, e);
-                    }
-                }
-
-                @Override
-                public void onClosed(EventSource es) {
-                    log.info("SSE closed");
-                }
-
-                @Override
-                public void onFailure(EventSource es, Throwable t, Response r) {
-                    HttpExecutionResult err = HttpExecutionResult.fail("SSE failure: " + (t == null ? "?" : t.getMessage()), t);
-                    err.setStatus(r == null ? 0 : r.code());
-                    err.setSource("SSE");
-                    try {
-                        onEvent.accept(err);
-                    } catch (Exception e) {
-                        log.warn("SSE onFailure callback threw", e);
-                    }
-                }
-            };
-            holder[0] = factory.newEventSource(sseReq, listener);
-            return new com.zifang.util.http.sse.SseStreamHandle(holder[0]);
+            HttpRequest req = buildRequest(def, true);
+            CompletableFuture<HttpResponse<InputStream>> future =
+                    client.sendAsync(req, HttpResponse.BodyHandlers.ofInputStream());
+            return SseStreamHandle.start(future, start, onEvent);
         } catch (Exception e) {
             HttpExecutionResult err = HttpExecutionResult.fail("SSE init failed: " + e.getMessage(), e);
             err.setSource("SSE");
             onEvent.accept(err);
-            return new com.zifang.util.http.sse.SseStreamHandle(null);
+            return SseStreamHandle.finished();
         }
     }
 
     /**
-     * 文件上传
+     * 文件上传（multipart/form-data，RFC 7578 手工编码）
      */
     public HttpExecutionResult sendUpload(HttpRequestDefinition def, String fileField, File file) {
         long start = System.currentTimeMillis();
         try {
-            RequestBody fileBody = RequestBody.create(file, MediaType.parse("application/octet-stream"));
-            MultipartBody.Builder mb = new MultipartBody.Builder().setType(MultipartBody.FORM);
-            if (def.getHttpRequestBody() != null && def.getHttpRequestBody().getBody() != null) {
-                String text = new String(def.getHttpRequestBody().getBody(), StandardCharsets.UTF_8);
-                if (text.startsWith("{") && text.endsWith("}")) {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> map = (Map<String, Object>) (Map) com.zifang.util.json.JsonUtil.parseObject(text);
-                    if (map != null) for (Map.Entry<String, Object> e : map.entrySet()) {
-                        mb.addFormDataPart(e.getKey(), e.getValue() == null ? "" : String.valueOf(e.getValue()));
-                    }
-                }
-            }
-            mb.addFormDataPart(fileField, file.getName(), fileBody);
+            String boundary = "z-util-" + Long.toHexString(System.nanoTime());
+            byte[] body = encodeMultipart(boundary, def, fileField, file);
 
-            Request.Builder rb = new Request.Builder().url(def.getHttpRequestLine().getUrl()).post(mb.build());
+            HttpRequest.Builder rb = HttpRequest.newBuilder()
+                    .uri(URI.create(def.getHttpRequestLine().getUrl()))
+                    .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                    .timeout(requestTimeout)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(body));
             if (def.getHttpRequestHeader() != null) {
                 for (Map.Entry<String, String> e : def.getHttpRequestHeader().entrySet()) {
-                    rb.header(e.getKey(), e.getValue());
+                    rb.setHeader(e.getKey(), e.getValue());
                 }
             }
             applyTraceHeaders(rb, def.getHttpRequestHeader());
-            Request req = rb.build();
-            return doCall(req, "UPLOAD", start);
+            return doCall(rb.build(), "UPLOAD", start);
         } catch (Exception e) {
             return HttpExecutionResult.fail("Upload failed: " + e.getMessage(), e);
         }
     }
 
-    private Request buildRequest(HttpRequestDefinition def) {
+    // =================================================================
+    // 内部
+    // =================================================================
+
+    private HttpRequest buildRequest(HttpRequestDefinition def) {
+        return buildRequest(def, false);
+    }
+
+    private HttpRequest buildRequest(HttpRequestDefinition def, boolean forSse) {
         String url = def.getHttpRequestLine() == null ? null : def.getHttpRequestLine().getUrl();
         if (url == null || url.isEmpty()) {
             throw new IllegalArgumentException("HttpRequestDefinition.url is required");
         }
         RequestMethod m = def.getHttpRequestLine().getRequestMethod();
         String method = m == null ? "GET" : m.name();
-        RequestBody body = null;
+
+        HttpRequest.Builder rb = HttpRequest.newBuilder().uri(URI.create(url));
+        if (requestTimeout != null) {
+            rb.timeout(requestTimeout);
+        }
 
         boolean bodyMethod = "POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method)
                 || "PATCH".equalsIgnoreCase(method) || "DELETE".equalsIgnoreCase(method);
+        String contentType = null;
+        byte[] payload = null;
         if (def.getHttpRequestBody() != null && def.getHttpRequestBody().getBody() != null && bodyMethod) {
             String text = new String(def.getHttpRequestBody().getBody(), StandardCharsets.UTF_8);
-            MediaType mt = MediaType.parse(detectContentType(text));
-            body = RequestBody.create(text, mt);
+            contentType = detectContentType(text);
+            payload = text.getBytes(StandardCharsets.UTF_8);
         } else if (bodyMethod) {
-            // OkHttp 4.12 严格要求 POST/PUT/PATCH/DELETE 必须有非空 RequestBody。
-            // 调用方没传 body 时，回退到一个 0 字节 body，避免 IllegalArgumentException。
-            body = RequestBody.create(new byte[0], null);
+            // 与 OkHttp 时代一致：POST/PUT/PATCH/DELETE 无 body 时回退 0 字节 body
+            payload = new byte[0];
         }
 
-        Request.Builder rb = new Request.Builder().url(url);
-        if (body != null) rb.method(method, body);
-        else rb.method(method, null);
+        if (forSse) {
+            rb.header("Accept", "text/event-stream");
+            rb.header("Cache-Control", "no-cache");
+        }
 
         if (def.getHttpRequestHeader() != null) {
             for (Map.Entry<String, String> e : def.getHttpRequestHeader().entrySet()) {
-                rb.header(e.getKey(), e.getValue());
+                rb.setHeader(e.getKey(), e.getValue());
             }
         }
         applyTraceHeaders(rb, def.getHttpRequestHeader());
 
+        if (payload != null) {
+            rb.method(method, HttpRequest.BodyPublishers.ofByteArray(payload));
+            if (contentType != null) {
+                rb.setHeader("Content-Type", contentType);
+            }
+        } else {
+            rb.method(method, HttpRequest.BodyPublishers.noBody());
+        }
         return rb.build();
     }
 
@@ -337,7 +318,7 @@ public class HttpExecutor {
      * <p>从 MDC 取（z-util-core TraceContextHolder / GrayContext 绑定上下文时写入），
      * http-core 不依赖 z-util-core，保持对外 SDK 依赖面最小；调用方显式传入的头优先。
      */
-    private static void applyTraceHeaders(Request.Builder rb, Map<String, String> headers) {
+    private static void applyTraceHeaders(HttpRequest.Builder rb, Map<String, String> headers) {
         if (headers == null || !containsHeader(headers, "traceparent")) {
             String traceparent = MDC.get("traceparent");
             if (traceparent != null && !traceparent.isEmpty()) {
@@ -359,30 +340,21 @@ public class HttpExecutor {
         return false;
     }
 
-    // =================================================================
-    // 单例访问（避免每个调用方都 new 一个）
-    // =================================================================
-
-    private HttpExecutionResult doCall(Request req, String source, long start) throws IOException {
-        try (Response res = client.newCall(req).execute()) {
+    private HttpExecutionResult doCall(HttpRequest req, String source, long start) throws IOException {
+        try {
+            HttpResponse<byte[]> res = client.send(req, HttpResponse.BodyHandlers.ofByteArray());
             Map<String, String> headers = new LinkedHashMap<>();
-            for (String name : res.headers().names()) {
-                String v = res.header(name);
-                if (v != null) headers.put(name, v);
-            }
-            String body = res.body() == null ? "" : res.body().string();
-            HttpExecutionResult r = HttpExecutionResult.ok(res.code(), headers, body, System.currentTimeMillis() - start);
+            res.headers().map().forEach((name, values) -> {
+                if (!values.isEmpty()) headers.put(name, values.get(0));
+            });
+            String body = res.body() == null ? "" : new String(res.body(), StandardCharsets.UTF_8);
+            HttpExecutionResult r = HttpExecutionResult.ok(res.statusCode(), headers, body,
+                    System.currentTimeMillis() - start);
             r.setSource(source);
-            if (res.priorResponse() != null) {
-                List<String> chain = new ArrayList<>();
-                Response p = res.priorResponse();
-                while (p != null) {
-                    chain.add(p.request().url().toString());
-                    p = p.priorResponse();
-                }
-                r.setRedirectChain(chain);
-            }
             return r;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("HTTP call interrupted", e);
         }
     }
 
@@ -392,5 +364,49 @@ public class HttpExecutor {
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) return "application/json; charset=utf-8";
         if (trimmed.startsWith("<")) return "application/xml; charset=utf-8";
         return "text/plain; charset=utf-8";
+    }
+
+    /** RFC 7578 multipart/form-data 编码（字段 + 单文件） */
+    private static byte[] encodeMultipart(String boundary, HttpRequestDefinition def,
+                                          String fileField, File file) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] crlf = "\r\n".getBytes(StandardCharsets.UTF_8);
+        String dashBoundary = "--" + boundary;
+
+        if (def.getHttpRequestBody() != null && def.getHttpRequestBody().getBody() != null) {
+            String text = new String(def.getHttpRequestBody().getBody(), StandardCharsets.UTF_8);
+            if (text.startsWith("{") && text.endsWith("}")) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> map = (Map<String, Object>) (Map) com.zifang.util.json.JsonUtil.parseObject(text);
+                if (map != null) {
+                    for (Map.Entry<String, Object> e : map.entrySet()) {
+                        out.write(dashBoundary.getBytes(StandardCharsets.UTF_8));
+                        out.write(crlf);
+                        out.write(("Content-Disposition: form-data; name=\"" + e.getKey() + "\"")
+                                .getBytes(StandardCharsets.UTF_8));
+                        out.write(crlf);
+                        out.write(crlf);
+                        out.write(String.valueOf(e.getValue() == null ? "" : e.getValue())
+                                .getBytes(StandardCharsets.UTF_8));
+                        out.write(crlf);
+                    }
+                }
+            }
+        }
+
+        out.write(dashBoundary.getBytes(StandardCharsets.UTF_8));
+        out.write(crlf);
+        out.write(("Content-Disposition: form-data; name=\"" + fileField + "\"; filename=\""
+                + file.getName() + "\"").getBytes(StandardCharsets.UTF_8));
+        out.write(crlf);
+        out.write("Content-Type: application/octet-stream".getBytes(StandardCharsets.UTF_8));
+        out.write(crlf);
+        out.write(crlf);
+        java.nio.file.Files.copy(file.toPath(), out);
+        out.write(crlf);
+
+        out.write((dashBoundary + "--").getBytes(StandardCharsets.UTF_8));
+        out.write(crlf);
+        return out.toByteArray();
     }
 }

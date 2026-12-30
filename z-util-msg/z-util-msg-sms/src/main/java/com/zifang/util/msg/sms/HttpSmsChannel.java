@@ -4,16 +4,15 @@ import com.zifang.util.msg.Msg;
 import com.zifang.util.msg.MsgChannel;
 import com.zifang.util.msg.MsgResult;
 import com.zifang.util.json.JsonUtil;
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 通用短信网关通道：POST JSON 到自建/聚合短信网关。
@@ -25,21 +24,19 @@ import java.util.concurrent.TimeUnit;
  */
 public class HttpSmsChannel implements MsgChannel {
 
-    private static final MediaType JSON_TYPE = MediaType.parse("application/json; charset=utf-8");
+    /** 共享 HttpClient：连接超时 5s；请求级总超时 10s（send 时设置） */
+    private static final HttpClient CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
 
     private final String gatewayUrl;
     private final String templateCode;
     private final Map<String, String> headers;
-    private final OkHttpClient client;
 
     private HttpSmsChannel(Builder builder) {
         this.gatewayUrl = builder.gatewayUrl;
         this.templateCode = builder.templateCode;
         this.headers = builder.headers;
-        this.client = new OkHttpClient.Builder()
-                .connectTimeout(5, TimeUnit.SECONDS)
-                .readTimeout(10, TimeUnit.SECONDS)
-                .build();
     }
 
     public static Builder url(String gatewayUrl) {
@@ -64,16 +61,19 @@ public class HttpSmsChannel implements MsgChannel {
             }
             payload.put("params", message.getParams().isEmpty() ? message.getContent() : message.getParams());
 
-            Request.Builder request = new Request.Builder()
-                    .url(gatewayUrl)
-                    .post(RequestBody.create(JsonUtil.toJson(payload), JSON_TYPE));
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(gatewayUrl))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(JsonUtil.toJson(payload)));
             headers.forEach(request::header);
-            try (Response response = client.newCall(request.build()).execute()) {
-                if (!response.isSuccessful()) {
-                    return MsgResult.fail(name(), "HTTP " + response.code() + ": " + response.body().string());
-                }
-                return MsgResult.ok(name());
+            HttpResponse<String> response = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                return MsgResult.fail(name(), "HTTP " + response.statusCode() + ": " + response.body());
             }
+            return MsgResult.ok(name());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return MsgResult.fail(name(), "发送被中断");
         } catch (IOException e) {
             return MsgResult.fail(name(), e.getMessage());
         } catch (RuntimeException e) {

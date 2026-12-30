@@ -44,7 +44,9 @@ public class MockGithubServer implements AutoCloseable {
         try {
             HttpServer http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             MockGithubServer wrapper = new MockGithubServer(http);
-            http.createContext(path, new RecordedHandler(method, statusCode, responseBody, wrapper.exchanges));
+            // HttpServer context 只按纯路径匹配；调用方的 path 可能带查询串，剥掉
+            String ctxPath = path.contains("?") ? path.substring(0, path.indexOf('?')) : path;
+            http.createContext(ctxPath, new RecordedHandler(method, statusCode, responseBody, wrapper.exchanges));
             http.start();
             return wrapper;
         } catch (IOException e) {

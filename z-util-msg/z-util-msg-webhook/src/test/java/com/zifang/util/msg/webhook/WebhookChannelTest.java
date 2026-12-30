@@ -1,17 +1,21 @@
 package com.zifang.util.msg.webhook;
 
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
 import com.zifang.util.msg.Msg;
 import com.zifang.util.msg.MsgException;
 import com.zifang.util.msg.MsgRegistry;
 import com.zifang.util.msg.MsgResult;
-import okhttp3.mockwebserver.MockResponse;
-import okhttp3.mockwebserver.MockWebServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-import java.util.Map;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -19,33 +23,60 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class WebhookChannelTest {
 
-    private static MockWebServer server;
+    private static HttpServer server;
+    private static final BlockingQueue<Recorded> REQUESTS = new LinkedBlockingQueue<>();
+
+    /** 录制的请求（路径 + body） */
+    private record Recorded(String path, String body) {
+    }
 
     @BeforeAll
-    public static void start() throws Exception {
-        server = new MockWebServer();
+    public static void start() throws IOException {
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/hookfail", exchange -> {
+            exchange.sendResponseHeaders(502, 11);
+            exchange.getResponseBody().write("bad gateway".getBytes(StandardCharsets.UTF_8));
+            exchange.close();
+        });
+        server.createContext("/", exchange -> {
+            byte[] body = exchange.getRequestBody().readAllBytes();
+            REQUESTS.add(new Recorded(exchange.getRequestURI().toString(),
+                    new String(body, StandardCharsets.UTF_8)));
+            byte[] resp = "{\"errcode\":0}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
         server.start();
     }
 
     @AfterAll
-    public static void stop() throws Exception {
-        server.shutdown();
+    public static void stop() {
+        server.stop(0);
     }
 
     private String url() {
-        return server.url("/hook").toString();
+        return "http://localhost:" + server.getAddress().getPort() + "/hook";
+    }
+
+    private Recorded take() throws InterruptedException {
+        Recorded r = REQUESTS.poll(5, TimeUnit.SECONDS);
+        if (r == null) {
+            throw new AssertionError("5s 内未收到请求");
+        }
+        return r;
     }
 
     @Test
     public void genericWebhookPostsJsonBody() throws Exception {
-        server.enqueue(new MockResponse().setBody("ok"));
         GenericWebhookChannel channel = new GenericWebhookChannel(url());
         MsgResult result = channel.send(Msg.create().subject("发布完成")
                 .to("oncall@z.example").content("z-util-msg 上线"));
         assertTrue(result.isSuccess(), result.toString());
-        String recorded = server.takeRequest().getBody().readUtf8();
-        assertTrue(recorded.contains("\"content\":\"z-util-msg 上线\""), recorded);
-        assertTrue(recorded.contains("\"receivers\":[\"oncall@z.example\"]"), recorded);
+        Recorded recorded = take();
+        assertTrue(recorded.body().contains("\"content\":\"z-util-msg 上线\""), recorded.body());
+        assertTrue(recorded.body().contains("\"receivers\":[\"oncall@z.example\"]"), recorded.body());
     }
 
     @Test
@@ -57,57 +88,51 @@ public class WebhookChannelTest {
 
     @Test
     public void httpFailureBecomesFailResult() throws Exception {
-        server.enqueue(new MockResponse().setResponseCode(502).setBody("bad gateway"));
-        MsgResult result = new GenericWebhookChannel(url())
+        MsgResult result = new GenericWebhookChannel(url() + "fail")
                 .send(Msg.create().content("x"));
         assertTrue(!result.isSuccess());
-        assertTrue(result.getError().contains("502"));
-        server.takeRequest(); // 消费请求，避免串到下个测试
+        assertTrue(result.getError().contains("502"), result.getError());
     }
 
     @Test
     public void dingTalkSignAppendsTimestampAndSign() throws Exception {
-        server.enqueue(new MockResponse().setBody("{\"errcode\":0}"));
         DingTalkChannel channel = new DingTalkChannel(url() + "?access_token=token", "SECsecret");
         channel.send(Msg.create().content("钉钉通知"));
-        String path = server.takeRequest().getPath();
-        assertTrue(path.contains("timestamp="), path);
-        assertTrue(path.contains("sign="), path);
+        Recorded recorded = take();
+        assertTrue(recorded.path().contains("timestamp="), recorded.path());
+        assertTrue(recorded.path().contains("sign="), recorded.path());
     }
 
     @Test
     public void dingTalkBodyUsesTextByDefault() throws Exception {
-        server.enqueue(new MockResponse().setBody("{\"errcode\":0}"));
         new DingTalkChannel(url(), null).send(Msg.create().content("hello"));
-        String body = server.takeRequest().getBody().readUtf8();
-        assertTrue(body.contains("\"msgtype\":\"text\""), body);
-        assertTrue(body.contains("hello"), body);
+        Recorded recorded = take();
+        assertTrue(recorded.body().contains("\"msgtype\":\"text\""), recorded.body());
+        assertTrue(recorded.body().contains("hello"), recorded.body());
     }
 
     @Test
     public void feishuBodyCarriesSignFields() throws Exception {
-        server.enqueue(new MockResponse().setBody("{\"code\":0}"));
         new FeishuChannel(url(), "SECsecret").send(Msg.create().subject("飞书").content("body"));
-        String body = server.takeRequest().getBody().readUtf8();
-        assertTrue(body.contains("\"msg_type\":\"text\""), body);
-        assertTrue(body.contains("\"timestamp\":\""), body);
-        assertTrue(body.contains("\"sign\":\""), body);
+        Recorded recorded = take();
+        assertTrue(recorded.body().contains("\"msg_type\":\"text\""), recorded.body());
+        assertTrue(recorded.body().contains("\"timestamp\":\""), recorded.body());
+        assertTrue(recorded.body().contains("\"sign\":\""), recorded.body());
     }
 
     @Test
     public void wecomMarkdownAndText() throws Exception {
-        server.enqueue(new MockResponse().setBody("{\"errcode\":0}"));
         new WecomChannel(url()).send(Msg.create().html("<b>md</b>"));
-        String body = server.takeRequest().getBody().readUtf8();
-        assertTrue(body.contains("msgtype"), body);
+        Recorded recorded = take();
+        assertTrue(recorded.body().contains("msgtype"), recorded.body());
     }
 
     @Test
     public void registryIntegration() throws Exception {
         MsgRegistry.register(new GenericWebhookChannel(url()));
-        server.enqueue(new MockResponse().setBody("ok"));
         MsgResult result = MsgRegistry.send("webhook", Msg.create().content("registry path"));
         assertTrue(result.isSuccess());
-        server.takeRequest(); // 消费请求，避免串到下个测试
+        Recorded recorded = take();
+        assertTrue(recorded.body().contains("registry path"), recorded.body());
     }
 }

@@ -116,7 +116,7 @@ public class NexusComponentManagerTest {
     public void testNoHardcodedCredentialConstants() {
         // 三项配置只能来自注入/环境变量 ⇒ 类上不得再有承载凭据值的静态字段。
         // 允许的静态成员只有：环境变量「名」常量（值为大写变量名，不是凭据本身）与
-        // 非凭据常量（repository 名、OkHttp 客户端）。
+        // 非凭据常量（repository 名、HTTP 客户端）。
         java.util.Set<String> allowed = new java.util.HashSet<>(java.util.Arrays.asList(
                 "ENV_NEXUS_URL", "ENV_NEXUS_USERNAME", "ENV_NEXUS_PASSWORD", "respository", "HTTP_CLIENT"));
         for (java.lang.reflect.Field field : NexusComponentManager.class.getDeclaredFields()) {

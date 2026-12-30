@@ -73,7 +73,6 @@ class ReadmeClaimsTest {
             {"关键第三方版本", "log4j", "log4j-api"},
             {"关键第三方版本", "slf4j", "slf4j-api"},
             {"关键第三方版本", "junit", "junit-jupiter"},
-            {"关键第三方版本", "okhttp", "okhttp"},
             // 2026-12-29 依赖全景复核：netty/protobuf-java/ANTLR/jsoup/Guava/POI/PDFBox/
             // github-api/javaparser 等孤儿 DM 已删（仓内零消费），声明与对照一并退场；
             // ASM/cglib/javassist 三格已删（2026-12-28）：字节码面全走自研 z-util-bc。

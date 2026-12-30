@@ -4,13 +4,16 @@ import com.zifang.util.json.JsonUtil;
 import com.zifang.util.json.define.TypeReference;
 import com.zifang.util.json.model.JsonArray;
 import com.zifang.util.json.model.JsonObject;
-import okhttp3.Credentials;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -67,9 +70,11 @@ public class NexusComponentManager {
     private int successDeleteTotal;
 
     /**
-     * 复用的 OkHttp 客户端，OkHttp 推荐全局共用同一实例（内部已做连接池与线程池管理）。
+     * 复用的 JDK HttpClient 客户端（全局共用同一实例，连接复用内建）。
      */
-    private static final OkHttpClient HTTP_CLIENT = new OkHttpClient();
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
     /**
      * 构造器注入三项配置。
@@ -146,10 +151,12 @@ public class NexusComponentManager {
     /**
      * 构造带 Basic Auth 头的 Request.Builder。
      */
-    private Request.Builder authRequest(String url) {
-        return new Request.Builder()
-                .url(url)
-                .header("Authorization", Credentials.basic(nexusUsername, nexusPassword));
+    private HttpRequest.Builder authRequest(String url) {
+        String basic = Base64.getEncoder().encodeToString(
+                (nexusUsername + ":" + nexusPassword).getBytes(StandardCharsets.UTF_8));
+        return HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(30))
+                .header("Authorization", "Basic " + basic);
     }
 
     /**
@@ -178,9 +185,11 @@ public class NexusComponentManager {
         if (token != null) {
             url += "&continuationToken=" + token;
         }
-        try (Response response = HTTP_CLIENT.newCall(authRequest(url).get().build()).execute()) {
-            int status = response.code();
-            String body = response.body() != null ? response.body().string() : "";
+        try {
+            HttpResponse<String> response = HTTP_CLIENT.send(
+                    authRequest(url).GET().build(), HttpResponse.BodyHandlers.ofString());
+            int status = response.statusCode();
+            String body = response.body() != null ? response.body() : "";
             if (status == 200) {
                 JsonObject jsonObject = JsonUtil.parseObject(body);
                 JsonArray itemsArray = jsonObject.getJsonArray("items");
@@ -191,11 +200,14 @@ public class NexusComponentManager {
                     //search(repository, groupId, artifactId, list, token);
                 }
             } else {
-                System.out.println(String.format("组件搜索出错，http响应代码：%d，错误信息：%s", status, response.message()));
+                System.out.println(String.format("组件搜索出错，http响应代码：%d", status));
             }
         } catch (IOException e) {
             e.printStackTrace();
             System.out.println("组件搜索出错，IO 异常：" + e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.out.println("组件搜索被中断");
         }
     }
 
@@ -206,8 +218,10 @@ public class NexusComponentManager {
      */
     public void delete(Component component) {
         String url = String.format("%s/service/rest/v1/components/%s", nexusUrl, component.getId());
-        try (Response response = HTTP_CLIENT.newCall(authRequest(url).delete().build()).execute()) {
-            int status = response.code();
+        try {
+            HttpResponse<String> response = HTTP_CLIENT.send(
+                    authRequest(url).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+            int status = response.statusCode();
             if (status == 204) {
                 successDeleteTotal++;
             } else {
@@ -218,6 +232,9 @@ public class NexusComponentManager {
             e.printStackTrace();
             System.out.println(String.format("组件【%s-%s-%s】删除失败，IO 异常：%s",
                     component.getRepository(), component.getGroup(), component.getName(), component.getVersion(), e.getMessage()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.out.println("组件删除被中断");
         }
     }
 

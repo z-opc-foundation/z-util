@@ -51,7 +51,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | `z-util-jdbc` | jar | 数据源注册 + 多方言动态查询 + 内存 SQL + 极简 ORM + 读写分离/分库分表路由 + 分布式事务编排 + ShardingSphere 风格分片（SQL 解析/路由/改写/归并/主键） | `context.DataSourceRegistry`/`DatasourceContextManager`/`PoolSpec`；`routing.ReadWriteDataSource`/`ShardingDataSource`/`ShardingTableRouter`/`RoutingContext`；`sharding.jdbc.ShardingJdbcDataSource`/`ShardingJdbcExecutor`、`sharding.route.ShardingRouter`、`sharding.rule.ShardingRule`、`sharding.config.ShardingRuleConfiguration`/`TableRuleConfiguration`、`sharding.merge.ResultMerger`、`sharding.algorithm.ModShardingAlgorithm`/`InlineShardingAlgorithm`/`HintManager`、`sharding.keygen.KeyGenerators`；`dtx.SagaCoordinator`/`TccCoordinator`/`AtCoordinator`；`dialect.Dialects`/`MySqlDialect`/`PostgresDialect`/`H2Dialect`；`query.Query`/`Criteria`/`QueryCompiler`/`SqlTemplate`/`DynamicQuery`；`memory.InMemoryTables`；`respository.CrudRepository`；`@Select`/`@Insert`/`@Update`/`@Delete` + `@Transactional`/`TransactionManager`；`plugin.PaginationInterceptor`；`generater.JpaStratege`/`MybaitsStratige` |
 | `z-util-http` | jar | 聚合壳（无自有源码，只为 classpath 兼容把三个子件一起拉进来） | 见下面三行 `z-util-http/z-util-http-core` / `-proxy` / `-server` |
 | `z-util-http/z-util-http-core` | jar | HTTP 客户端内核 + curl 解析 + SSE | `client.HttpExecutor`/`HttpExecutionResult`；`parser.curl.CurlParser`/`CurlBuilder`；`sse.SseParser`/`SseFrame`/`SseEvent` |
-| `z-util-http/z-util-http-proxy` | jar | 注解式声明 + JDK 动态代理（`@RequestMapping` 家族 → OkHttp 调用） | `client.HttpClientFactory`/`HttpRequestInvocationHandler`；`base.define.RestController`/`RequestMapping`/`GetMapping`/`PostMapping` |
+| `z-util-http/z-util-http-proxy` | jar | 注解式声明 + JDK 动态代理（`@RequestMapping` 家族 → JDK HttpClient 调用） | `client.HttpClientFactory`/`HttpRequestInvocationHandler`；`base.define.RestController`/`RequestMapping`/`GetMapping`/`PostMapping` |
 | `z-util-http/z-util-http-server` | jar | 基于 JDK `com.sun.net.httpserver` 的简易 HTTP 服务 | `server.AllPathHttpServer`/`HttpServerBuilder`/`HttpServerProxy` |
 | `z-util-math` | jar | NumPy/Pandas 风格数据结构 | `numpy.Numpy`（`zeros` 等）/`NdArray`/`Linalg`/`random`；`pandas.Pandas`（`DataFrame(...)`/`Series(...)` 工厂）/`DataFrame`/`Series`/`matrix.Linalg`/`io.CSVReader`/`CSVWriter`/`interpolate`/`discretize` |
 | `z-util-ml` | jar | 机器学习（教学/练手性质，98 个主源文件） | `nn.Sequential`/`Dense`/`Conv2d`/`LSTM`/`TransformerEncoder`；`loss.CrossEntropyLoss`、`nnet.MSELoss`；`optim.SGD`/`Adam`/`Adagrad`；`tree.DecisionTree`/`RandomForest`/`XGBoost`；`clustering.KMeans`/`DBSCAN`/`GMM`；`decomposition.PCA`/`tSNE`/`UMAP`；`rl.QLearning`；`ga`/`ensemble`/`association`/`anomaly` |
@@ -119,8 +119,8 @@ Object doc = mem.shape(spec);          // spec 就是 JSON 树；new ObjEngine(s
 | 子模块 | 内容 |
 |--------|------|
 | `z-util-devops-git` | `git.operations.GitClient` + `jgit.JGitExecutor`/`shell.ShellExecutor`；`git.github.GithubApiWrapper` 与 `Repository`/`PullRequest`/`Issue`/`Release`/`Action`/`Organization`/`User` ApiWrapper（依赖 core + parser-json + jgit；GitHub 走自研 REST 封装） |
-| `z-util-devops-docker` | `docker.DockerClient`/`DockerCommandClient` + `docker.dto.*`（依赖 core + parser-json；不带 okhttp） |
-| `z-util-devops-nexus` | `nexus.NexusComponentManager`（依赖 parser-json + okhttp） |
+| `z-util-devops-docker` | `docker.DockerClient`/`DockerCommandClient` + `docker.dto.*`（依赖 core + parser-json） |
+| `z-util-devops-nexus` | `nexus.NexusComponentManager`（依赖 parser-json；HTTP 走 JDK HttpClient） |
 
 原 `z-util-devops` 聚合 jar 的消费者注意：它现在是 **pom 聚合件，不再产出 jar**——请按需改引上面三个子件（与 `z-util-parser` 家族同一用法）。
 
@@ -198,7 +198,7 @@ z-util/
 ├── z-util-expr/           # 聚合 POM → 6 个表达式子模块（含 -sql / -obj）
 ├── z-util-dsl/            # 自研 lexer/parser/AST，运行时加载 .g4
 ├── z-util-jdbc/           # 数据源/方言/动态查询/内存表/ORM/分页插件/代码生成/读写分离/分库分表/分布式事务
-├── z-util-http/           # OkHttp 客户端 + curl 解析 + JDK http server + SSE
+├── z-util-http/           # JDK HttpClient 封装 + curl 解析 + JDK http server + SSE
 ├── z-util-serialize/      # 聚合 POM → 5 个编解码子模块
 ├── z-util-codegen/        # 聚合 POM → 7 个编译期代码生成子模块（Lombok 性质 + MapStruct 性质 + SPI/元模型）
 ├── z-util-doc/            # 聚合 POM → 13 个纯文件解析子模块（零 Apache 依赖：define/pdf/docx/doc/epub/txt/xlsx/pptx/ppt/ole/xls/rtf/odf）
@@ -226,11 +226,11 @@ z-util/
 |------|------|
 | 语言 / 运行时 | Java 17（`compile.version=17`） |
 | 版本口径 | **无父链**：全部第三方版本由本仓根 POM 的 `<properties>` + `<dependencyManagement>` 自供，另含 25 条传递依赖连贯性锚点（把上游 pom 自己带的传递件按坐标钉死） |
-| 关键第三方版本 | `log4j 2.26.1`、`slf4j 2.0.16`（`log4j-slf4j2-impl` 只认 SLF4J 2.x 的绑定机制）、`junit 5.11.4`、`okhttp 4.12.0`（2026-12-29 全景复核：netty/protobuf-java/guava/antlr/jsoup/javaparser/pdfbox/poi/github-api/kotlin/objenesis/commons-* 等孤儿 DM 已删，仓内零消费；**groovy 3.0.19 / luaj-jse 3.0.1 降 test 域**——expr-groovy / expr-lua 转参考宿主；**druid / HikariCP 降 test 域**——连接池默认实现切自研 ZPoolDataSource，二者仅作对照基准，运行时零连接池第三方依赖） |
+| 关键第三方版本 | `log4j 2.26.1`、`slf4j 2.0.16`（`log4j-slf4j2-impl` 只认 SLF4J 2.x 的绑定机制）、`junit 5.11.4`（2026-12-29 全景复核：netty/protobuf-java/guava/antlr/jsoup/javaparser/pdfbox/poi/github-api/kotlin/objenesis/commons-* 等孤儿 DM 已删，仓内零消费；**groovy 3.0.19 / luaj-jse 3.0.1 降 test 域**——expr-groovy / expr-lua 转参考宿主；**druid / HikariCP 降 test 域**——连接池默认实现切自研 ZPoolDataSource，二者仅作对照基准，运行时零连接池第三方依赖） |
 | 测试 | JUnit Jupiter 5.11.4（2026-12-29：414 个 JUnit4 测试文件全量迁移到 Jupiter——import/注解/assert 参数序/`@Test(expected)`→`assertThrows`/`@Rule TemporaryFolder`→`@TempDir`，仓内零 `org.junit.*`/`junit.framework.*` 残留）；`junit-vintage-engine` 与 `hamcrest-core` 已退场；surefire / failsafe 在根 POM `<pluginManagement>` 钉 `2.22.2`，jar `3.3.0`、resources `3.3.1` |
 | JSON | 自研 `z-util-parser-json`（`.g4` + 自研 DSL 解析器，非 Jackson）；**全仓零 Jackson**（2026-10-15 起 `jackson.version` 与 4 条 DM 已撤，JSON 能力全走自研件） |
 | 解析 | ANTLR `.g4` 语法定义 + 自研 `z-util-dsl-kernel` 动态词法/语法解析（DynamicLexer/DynamicParser 运行时构建，非 ANTLR 代码生成）；ANTLR runtime / jsoup / Guava 孤儿 DM 已删（2026-12-29）。**家族路线统一（2026-12-29）**：全部格式/语言解析器词法层一律走 G4 动态词法（`DynamicLexer` + `.g4`）——parser 家族 8 格式（json/xml/yaml/ini/toml/csv/properties/proto）与 zlang 均已落地；缩进与编程语言类语法层保持手写递归下降。**脚本语言（2026-12-29）**：ZScript 为自研主力脚本引擎；groovy/luaj 降 test 域参考，39 场景三引擎对拍锁定语义一致性，groovy/lua 的舒适语法（Elvis/安全导航/方法式调用）已吸收进 ZScript |
-| HTTP | OkHttp（client）、JDK `com.sun.net.httpserver`（server）；netty 孤儿 DM 已删（2026-12-29，全仓无一处 `io.netty` 代码） |
+| HTTP | JDK 17 `java.net.http.HttpClient`（client，SSE/multipart/超时映射由 z-util-http-core 自研补齐，OkHttp 全线退场 2026-12-30）、JDK `com.sun.net.httpserver`（server）；netty 孤儿 DM 已删（2026-12-29，全仓无一处 `io.netty` 代码） |
 | 数据 | `z-util-jdbc`：mysql-connector-j 26.7.0 + `jakarta.persistence-api` 3.0.0（compile）+ H2 2.2.224（`test` scope）。**连接池自研（2026-12-30）**：默认数据源为 `ZPoolDataSource`（`pattern-pool` 的 ObjectPool 之上，`ZPoolConfig` Hikari 风格配置面 + `ZPoolMetrics`），`DataSourceRegistry` 已切自研池；Druid 1.2.28 与 HikariCP 6.3.3 同降 `test` scope，仅作对照基准（`ZPoolVsDruidBenchmark` / `ZPoolVsHikariBenchmark`），运行期零连接池第三方依赖。MyBatis 已完全移除（2026-12-29）：注解集收敛为自研 `define.*`（`@ResultMap`/`@MapKey` 补齐 XML resultMap 复用与 Map 聚合键），运行期按类名反射兼容外部 MyBatis 注解的字符串匹配逻辑保留（零依赖） |
 | Office | 零 Apache 依赖（POI/PDFBox 路线已随 `z-util-office` 删除，孤儿 DM 已于 2026-12-29 清理；文档解析由 `z-util-doc` 家族纯 JDK 实现） |
 | 字节码 | 全自研（`z-util-bc`：class 模型/解析器/写入器/帧计算/CodeShift 重排/编织；2026-12-28 org.ow2.asm 9.7 依赖退场，cglib/javassist/javaparser 早已无消费方，孤儿 DM 已删）、jol-core 0.17（`test` scope） |
