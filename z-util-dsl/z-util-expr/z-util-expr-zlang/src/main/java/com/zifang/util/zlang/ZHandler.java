@@ -1,0 +1,991 @@
+package com.zifang.util.zlang;
+
+import com.zifang.util.dsl.core.ASTNode;
+import com.zifang.util.zlang.bytecode.ZChunk;
+import com.zifang.util.zlang.bytecode.ZOpcode;
+import com.zifang.util.zlang.token.ZToken;
+import com.zifang.util.zlang.token.ZTokenType;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * ZScript 语法点处理器枚举：每个 G4 语法规则对应一个枚举常量，
+ * 按解析树节点类型分发产出 {@link ZOpcode} 执行码（对应 java 源码→字节码的编译期角色）。
+ * <p>
+ * 语法层由 ZlangParser.g4 驱动（G4TreeParser），本枚举只负责「语法点 → 执行码」的映射；
+ * 新增语法点 = 在 g4 增规则 + 在此增常量，VM 无需改动。
+ */
+public enum ZHandler {
+    // ---------------- 结构与块 ----------------
+    PROGRAM {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            compileChildren(c, n, "content");
+        }
+    },
+    CONTENT {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            for (ASTNode child : n.getChildren()) {
+                if ("statement".equals(child.getType())) {
+                    dispatch(c, child);
+                }
+            }
+        }
+    },
+    STATEMENT {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            compileSingle(c, n);
+        }
+    },
+    BLOCK {
+        @Override
+        public void compileBlock(ZCompiler c, ASTNode n) {
+            for (ASTNode child : n.getChildren()) {
+                if ("content".equals(child.getType())) {
+                    dispatch(c, child);
+                }
+            }
+        }
+
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            compileBlock(c, n);
+        }
+    },
+
+    // ---------------- 语句 ----------------
+    IF {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            ASTNode condition = exprOf(kids.get(1));
+            ASTNode thenBlock = kids.get(2);
+            List<Integer> endJumps = new ArrayList<>();
+            c.compileExpr(condition);
+            int falseJump = c.emitJump(ZOpcode.JUMP_IF_FALSE, n.getLine());
+            c.compileExpr(thenBlock);
+            endJumps.add(c.emitJump(ZOpcode.JUMP, n.getLine()));
+            c.patch(falseJump);
+            int i = 3;
+            while (i < kids.size() && "elifClause".equals(kids.get(i).getType())) {
+                ASTNode elif = kids.get(i++);
+                List<ASTNode> ek = elif.getChildren();
+                int idx = 0;
+                while (idx < ek.size() && isLineTerminator(ek.get(idx))) {
+                    idx++;
+                }
+                // KW_ELIF | KW_ELSE KW_IF
+                while (idx < ek.size() && isKeyword(ek.get(idx))) {
+                    idx++;
+                }
+                ASTNode cond = exprOf(ek.get(idx++));
+                ASTNode block = ek.get(idx);
+                c.compileExpr(cond);
+                int nextJump = c.emitJump(ZOpcode.JUMP_IF_FALSE, cond.getLine());
+                c.compileExpr(block);
+                endJumps.add(c.emitJump(ZOpcode.JUMP, elif.getLine()));
+                c.patch(nextJump);
+            }
+            if (i < kids.size() && "elseClause".equals(kids.get(i).getType())) {
+                ASTNode elseNode = kids.get(i);
+                ASTNode block = elseNode.getChildren().get(elseNode.getChildren().size() - 1);
+                c.compileExpr(block);
+            }
+            for (int jump : endJumps) {
+                c.patch(jump);
+            }
+        }
+    },
+    WHILE {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            ASTNode cond = exprOf(kids.get(1));
+            ASTNode body = kids.get(2);
+            int start = c.here();
+            ZCompiler.LoopContext loop = c.pushLoop();
+            loop.continueTarget = start;
+            c.compileExpr(cond);
+            int exitJump = c.emitJump(ZOpcode.JUMP_IF_FALSE, cond.getLine());
+            c.compileExpr(body);
+            c.emit(ZOpcode.JUMP, start, n.getLine());
+            int end = c.here();
+            c.patch(exitJump, end);
+            patchLoop(c, loop, end);
+            c.popLoop();
+        }
+    },
+    FOR {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            String varName = null;
+            ASTNode iterable = null;
+            ASTNode body = null;
+            for (int i = 0; i < kids.size(); i++) {
+                ASTNode k = kids.get(i);
+                if ("IDENT".equals(k.getType())) {
+                    varName = k.getText();
+                    // KW_IN, expression, [RPAREN], block
+                    iterable = kids.get(i + 2);
+                    body = kids.get(kids.size() - 1);
+                    break;
+                }
+            }
+            c.compileExpr(iterable);
+            c.emit(ZOpcode.ITER_NEW, iterable.getLine());
+            int loopStart = c.here();
+            ZCompiler.LoopContext loop = c.pushLoop();
+            loop.continueTarget = loopStart;
+            int next = c.emit(ZOpcode.ITER_NEXT, -1, n.getLine());
+            c.emit(ZOpcode.DEFINE, c.chunk().addName(varName), n.getLine());
+            c.compileExpr(body);
+            c.emit(ZOpcode.JUMP, loopStart, n.getLine());
+            int end = c.here();
+            c.patch(next, end);
+            patchLoop(c, loop, end);
+            c.popLoop();
+        }
+    },
+    FN_DECL {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            String name = null;
+            ASTNode paramList = null;
+            ASTNode block = null;
+            for (ASTNode k : kids) {
+                if ("IDENT".equals(k.getType())) {
+                    name = k.getText();
+                } else if ("paramList".equals(k.getType())) {
+                    paramList = k;
+                } else if ("block".equals(k.getType())) {
+                    block = k;
+                }
+            }
+            List<String> params = parseParams(paramList);
+            var proto = c.compileFunction(name, params, block, n.getLine());
+            int idx = c.chunk().addConst(proto);
+            c.emit(ZOpcode.MAKE_CLOSURE, idx, n.getLine());
+            c.emit(ZOpcode.DEFINE, c.chunk().addName(name), n.getLine());
+        }
+    },
+    RETURN {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            ASTNode value = null;
+            for (int i = 1; i < kids.size(); i++) {
+                value = kids.get(i);
+            }
+            if (value == null) {
+                c.emit(ZOpcode.NULL, n.getLine());
+            } else {
+                c.compileExpr(value);
+            }
+            c.emit(ZOpcode.RETURN, n.getLine());
+        }
+    },
+    BREAK {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            ZCompiler.LoopContext loop = c.currentLoop(n.getLine());
+            loop.breakJumps.add(c.emitJump(ZOpcode.JUMP, n.getLine()));
+        }
+    },
+    CONTINUE {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            ZCompiler.LoopContext loop = c.currentLoop(n.getLine());
+            if (loop.continueTarget >= 0) {
+                loop.continueJumps.add(c.emit(ZOpcode.JUMP, loop.continueTarget, n.getLine()));
+            } else {
+                loop.continueJumps.add(c.emitJump(ZOpcode.JUMP, n.getLine()));
+            }
+        }
+    },
+    ASSIGNMENT {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            ASTNode target = kids.get(0);
+            ASTNode opNode = kids.get(1);
+            ASTNode value = exprOf(kids.get(2));
+            ZOpcode arith = compoundOpcode(opNode);
+            compileAssign(c, target, value, arith, n.getLine());
+        }
+    },
+    EXPR_STMT {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            c.compileExpr(exprOf(n.getChildren().get(0)));
+            c.emit(ZOpcode.SET_LAST, n.getLine());
+        }
+    },
+
+    // ---------------- 表达式：lambda / 三目 / 逻辑 ----------------
+    LAMBDA {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            List<String> params;
+            ASTNode bodyExpr;
+            if ("IDENT".equals(kids.get(0).getType())) {
+                params = List.of(kids.get(0).getText());
+                bodyExpr = kids.get(2);
+            } else {
+                params = parseParams(kids.get(0));
+                bodyExpr = kids.get(2);
+            }
+            var proto = c.compileLambda(params, bodyExpr);
+            c.emit(ZOpcode.MAKE_CLOSURE, c.chunk().addConst(proto), n.getLine());
+        }
+    },
+    TERNARY {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            ASTNode first = kids.get(0);
+            if (kids.size() == 1) {
+                c.compileExpr(first);
+                return;
+            }
+            c.compileExpr(first);
+            String marker = kids.get(1).getType();
+            if ("ELVIS".equals(marker)) {
+                ASTNode elseExpr = kids.get(2);
+                c.emit(ZOpcode.DUP, n.getLine());
+                int jump = c.emitJump(ZOpcode.JUMP_IF_TRUE, n.getLine());
+                c.emit(ZOpcode.POP, n.getLine());
+                c.compileExpr(elseExpr);
+                c.patch(jump);
+                return;
+            }
+            // QUESTION expression COLON ternary
+            ASTNode thenExpr = kids.get(2);
+            ASTNode elseExpr = kids.get(4);
+            int falseJump = c.emitJump(ZOpcode.JUMP_IF_FALSE, n.getLine());
+            c.compileExpr(thenExpr);
+            int endJump = c.emitJump(ZOpcode.JUMP, n.getLine());
+            c.patch(falseJump);
+            c.compileExpr(elseExpr);
+            c.patch(endJump);
+        }
+    },
+    COALESCE {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            c.compileExpr(kids.get(0));
+            for (int i = 1; i + 1 < kids.size(); i += 2) {
+                ASTNode right = kids.get(i + 1);
+                c.emit(ZOpcode.DUP, n.getLine());
+                int jump = c.emitJump(ZOpcode.JUMP_IF_NOT_NULL, n.getLine());
+                c.emit(ZOpcode.POP, n.getLine());
+                c.compileExpr(right);
+                c.patch(jump);
+            }
+        }
+    },
+    LOGICAL_OR {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            c.compileExpr(kids.get(0));
+            for (int i = 1; i + 1 < kids.size(); i += 2) {
+                c.emit(ZOpcode.DUP, n.getLine());
+                int jump = c.emitJump(ZOpcode.JUMP_IF_TRUE, n.getLine());
+                c.emit(ZOpcode.POP, n.getLine());
+                c.compileExpr(kids.get(i + 1));
+                c.patch(jump);
+            }
+        }
+    },
+    LOGICAL_AND {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            c.compileExpr(kids.get(0));
+            for (int i = 1; i + 1 < kids.size(); i += 2) {
+                c.emit(ZOpcode.DUP, n.getLine());
+                int jump = c.emitJump(ZOpcode.JUMP_IF_FALSE, n.getLine());
+                c.emit(ZOpcode.POP, n.getLine());
+                c.compileExpr(kids.get(i + 1));
+                c.patch(jump);
+            }
+        }
+    },
+    EQUALITY {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            compileBinaryChain(c, n, "EQ", "NEQ");
+        }
+    },
+    COMPARISON {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            compileBinaryChain(c, n, "LT", "GT", "LTE", "GTE", "KW_IN");
+        }
+    },
+    RANGE {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            if (kids.size() == 1) {
+                c.compileExpr(kids.get(0));
+                return;
+            }
+            c.compileExpr(kids.get(0));
+            c.compileExpr(kids.get(2));
+            c.emit(ZOpcode.MAKE_RANGE, n.getLine());
+        }
+    },
+    ADDITIVE {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            compileBinaryChain(c, n, "PLUS", "MINUS");
+        }
+    },
+    MULTIPLICATIVE {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            compileBinaryChain(c, n, "STAR", "SLASH", "PERCENT");
+        }
+    },
+    UNARY {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            if (kids.size() == 1) {
+                c.compileExpr(kids.get(0));
+                return;
+            }
+            String op = kids.get(0).getType();
+            c.compileExpr(kids.get(1));
+            if ("MINUS".equals(op)) {
+                c.emit(ZOpcode.NEG, n.getLine());
+            } else {
+                c.emit(ZOpcode.NOT, n.getLine());
+            }
+        }
+    },
+    POWER {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            if (kids.size() == 3) {
+                c.compileExpr(kids.get(0));
+                c.compileExpr(kids.get(2));
+                c.emit(ZOpcode.POW, n.getLine());
+            } else {
+                c.compileExpr(kids.get(0));
+            }
+        }
+    },
+
+    // ---------------- 后缀链 / 主表达式 ----------------
+    EXPRESSION {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            compileSingle(c, n);
+        }
+    },
+    POSTFIX {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            ASTNode primaryNode = kids.get(0);
+            int suffixCount = kids.size() - 1;
+            if (suffixCount == 0) {
+                c.compileExpr(primaryNode);
+                return;
+            }
+            // 具名调用 f(args)：首个后缀为调用且 primary 是裸标识符 → CALL_NAMED（变量优先、内置兜底）
+            ASTNode firstSuffix = kids.get(1);
+            String bareName = bareIdent(primaryNode);
+            if (bareName != null && suffixCount == 1 && isCallSuffix(firstSuffix)) {
+                List<ASTNode> args = argNodes(firstSuffix);
+                for (ASTNode arg : args) {
+                    c.compileExpr(arg);
+                }
+                c.emit(ZOpcode.CALL_NAMED, c.chunk().addName(bareName), args.size(), firstSuffix.getLine());
+                return;
+            }
+            c.compileExpr(primaryNode);
+            for (int i = 1; i <= suffixCount; i++) {
+                compileSuffix(c, kids.get(i));
+            }
+        }
+    },
+    POSTFIX_SUFFIX {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            compileSuffix(c, n);
+        }
+    },
+    PRIMARY {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            ASTNode first = kids.get(0);
+            String type = first.getType();
+            ZToken token = c.tokenOf(first);
+            switch (type) {
+                case "INT": {
+                    String text = token != null && token.value instanceof String ? (String) token.value : first.getText();
+                    Object value;
+                    try {
+                        value = Integer.parseInt(text);
+                    } catch (NumberFormatException e) {
+                        value = Long.parseLong(text);
+                    }
+                    c.emitConst(value, first.getLine());
+                    return;
+                }
+                case "DOUBLE":
+                    c.emitConst(token != null ? token.value : Double.valueOf(first.getText()), first.getLine());
+                    return;
+                case "DqString":
+                case "SqString":
+                    if (token != null && token.type == ZTokenType.INTERP_STRING) {
+                        compileInterp(c, token, first.getLine());
+                    } else {
+                        c.emitConst(token != null ? token.value : first.getText(), first.getLine());
+                    }
+                    return;
+                case "KW_TRUE":
+                    c.emit(ZOpcode.TRUE, first.getLine());
+                    return;
+                case "KW_FALSE":
+                    c.emit(ZOpcode.FALSE, first.getLine());
+                    return;
+                case "KW_NULL":
+                    c.emit(ZOpcode.NULL, first.getLine());
+                    return;
+                case "IDENT":
+                    c.emit(ZOpcode.LOAD, c.chunk().addName(first.getText()), first.getLine());
+                    return;
+                case "LPAREN":
+                    c.compileExpr(kids.get(1));
+                    return;
+                default:
+                    c.compileExpr(first);
+            }
+        }
+    },
+    LIST {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            int count = 0;
+            for (ASTNode child : n.getChildren()) {
+                String type = child.getType();
+                if (isDelimiter(child)) {
+                    continue;
+                }
+                c.compileExpr(child);
+                count++;
+            }
+            c.emit(ZOpcode.MAKE_LIST, count, n.getLine());
+        }
+    },
+    MAP {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            int entries = 0;
+            for (ASTNode child : n.getChildren()) {
+                if ("mapEntry".equals(child.getType())) {
+                    c.compileExpr(child);
+                    entries++;
+                }
+            }
+            c.emit(ZOpcode.MAKE_MAP, entries, n.getLine());
+        }
+    },
+    MAP_ENTRY {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            int colon = -1;
+            for (int i = 0; i < kids.size(); i++) {
+                if ("COLON".equals(kids.get(i).getType())) {
+                    colon = i;
+                    break;
+                }
+            }
+            ASTNode key = kids.get(0);
+            // 裸标识符键 host: ... 等价字符串键 "host"
+            if (colon == 1 && "IDENT".equals(key.getType())) {
+                c.emitConst(key.getText(), key.getLine());
+            } else {
+                c.compileExpr(key);
+            }
+            for (int i = colon + 1; i < kids.size(); i++) {
+                c.compileExpr(kids.get(i));
+            }
+        }
+    },
+    FN_EXPR {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            ASTNode paramList = null;
+            ASTNode block = null;
+            for (ASTNode k : kids) {
+                if ("paramList".equals(k.getType())) {
+                    paramList = k;
+                } else if ("block".equals(k.getType())) {
+                    block = k;
+                }
+            }
+            var proto = c.compileFunction("anonymous", parseParams(paramList), block, n.getLine());
+            c.emit(ZOpcode.MAKE_CLOSURE, c.chunk().addConst(proto), n.getLine());
+        }
+    },
+    ARG_LIST {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            for (ASTNode arg : argNodes(n)) {
+                c.compileExpr(arg);
+            }
+        }
+    };
+
+    // ---------------------------------------------------------------- 分发与辅助
+
+    public void compile(ZCompiler c, ASTNode n) {
+        throw new UnsupportedOperationException(name());
+    }
+
+    /** 块节点编译（函数体/分支体通用）：默认与表达式编译一致，BLOCK 重写为逐语句 */
+    public void compileBlock(ZCompiler c, ASTNode n) {
+        compile(c, n);
+    }
+
+    public static ZHandler of(String nodeType) {
+        switch (nodeType) {
+            case "program":
+                return PROGRAM;
+            case "content":
+                return CONTENT;
+            case "statement":
+                return STATEMENT;
+            case "block":
+                return BLOCK;
+            case "ifStmt":
+                return IF;
+            case "whileStmt":
+                return WHILE;
+            case "forStmt":
+                return FOR;
+            case "fnDecl":
+                return FN_DECL;
+            case "returnStmt":
+                return RETURN;
+            case "breakStmt":
+                return BREAK;
+            case "continueStmt":
+                return CONTINUE;
+            case "assignment":
+                return ASSIGNMENT;
+            case "exprStmt":
+                return EXPR_STMT;
+            case "expression":
+                return EXPRESSION;
+            case "lambdaExpr":
+                return LAMBDA;
+            case "ternary":
+                return TERNARY;
+            case "coalesce":
+                return COALESCE;
+            case "logicalOr":
+                return LOGICAL_OR;
+            case "logicalAnd":
+                return LOGICAL_AND;
+            case "equality":
+                return EQUALITY;
+            case "comparison":
+                return COMPARISON;
+            case "rangeExpr":
+                return RANGE;
+            case "additive":
+                return ADDITIVE;
+            case "multiplicative":
+                return MULTIPLICATIVE;
+            case "unary":
+                return UNARY;
+            case "power":
+                return POWER;
+            case "postfix":
+                return POSTFIX;
+            case "postfixSuffix":
+                return POSTFIX_SUFFIX;
+            case "primary":
+                return PRIMARY;
+            case "listLiteral":
+                return LIST;
+            case "mapLiteral":
+                return MAP;
+            case "mapEntry":
+                return MAP_ENTRY;
+            case "fnExpr":
+                return FN_EXPR;
+            case "argList":
+                return ARG_LIST;
+            default:
+                throw new IllegalArgumentException("ZHandler 未注册的语法节点: " + nodeType);
+        }
+    }
+
+    public static void dispatch(ZCompiler c, ASTNode n) {
+        of(n.getType()).compile(c, n);
+    }
+
+    static ASTNode exprOf(ASTNode n) {
+        return n;
+    }
+
+    static void compileSingle(ZCompiler c, ASTNode n) {
+        for (ASTNode child : n.getChildren()) {
+            if (!isDelimiter(child) && !"EOF".equals(child.getType())) {
+                c.compileExpr(child);
+                return;
+            }
+        }
+    }
+
+    static void compileChildren(ZCompiler c, ASTNode n, String type) {
+        for (ASTNode child : n.getChildren()) {
+            if (type.equals(child.getType())) {
+                dispatch(c, child);
+            }
+        }
+    }
+
+    static boolean isDelimiter(ASTNode node) {
+        String t = node.getType();
+        return "NEWLINE".equals(t) || "SEMICOLON".equals(t) || "COMMA".equals(t)
+                || "LBRACKET".equals(t) || "RBRACKET".equals(t)
+                || "LBRACE".equals(t) || "RBRACE".equals(t);
+    }
+
+    static boolean isLineTerminator(ASTNode node) {
+        String t = node.getType();
+        return "NEWLINE".equals(t) || "SEMICOLON".equals(t);
+    }
+
+    static boolean isKeyword(ASTNode node) {
+        String t = node.getType();
+        return t.startsWith("KW_");
+    }
+
+    static List<String> parseParams(ASTNode paramList) {
+        List<String> params = new ArrayList<>();
+        if (paramList == null) {
+            return params;
+        }
+        for (ASTNode child : paramList.getChildren()) {
+            if ("IDENT".equals(child.getType())) {
+                params.add(child.getText());
+            }
+        }
+        return params;
+    }
+
+    static List<ASTNode> argNodes(ASTNode suffixOrArgList) {
+        List<ASTNode> args = new ArrayList<>();
+        for (ASTNode child : suffixOrArgList.getChildren()) {
+            String type = child.getType();
+            if ("argList".equals(type)) {
+                args.addAll(argNodes(child));
+            } else if (!isDelimiter(child) && !"LPAREN".equals(type) && !"RPAREN".equals(type)) {
+                args.add(child);
+            }
+        }
+        return args;
+    }
+
+    static boolean isCallSuffix(ASTNode suffix) {
+        List<ASTNode> kids = suffix.getChildren();
+        return !kids.isEmpty() && "LPAREN".equals(kids.get(0).getType());
+    }
+
+    /** 裸标识符名：primary(IDENT) 或单子节点透明链包着的 IDENT */
+    static String bareIdent(ASTNode node) {
+        ASTNode cur = node;
+        while (cur != null) {
+            String type = cur.getType();
+            if ("IDENT".equals(type)) {
+                return cur.getText();
+            }
+            if ("primary".equals(type) && cur.getChildren().size() == 1) {
+                cur = cur.getChildren().get(0);
+                continue;
+            }
+            List<ASTNode> kids = cur.getChildren();
+            if (kids.size() == 1) {
+                cur = kids.get(0);
+                continue;
+            }
+            return null;
+        }
+        return null;
+    }
+
+    /** 展开单子节点的透明表达式链，落到实际运算节点 */
+    static ASTNode unwrap(ASTNode node) {
+        ASTNode cur = node;
+        while (cur != null) {
+            String t = cur.getType();
+            if (("expression".equals(t) || "ternary".equals(t) || "coalesce".equals(t)
+                    || "logicalOr".equals(t) || "logicalAnd".equals(t) || "equality".equals(t)
+                    || "comparison".equals(t) || "rangeExpr".equals(t) || "additive".equals(t)
+                    || "multiplicative".equals(t) || "unary".equals(t) || "power".equals(t))
+                    && cur.getChildren().size() == 1) {
+                cur = cur.getChildren().get(0);
+                continue;
+            }
+            return cur;
+        }
+        return null;
+    }
+
+    static void compileBinaryChain(ZCompiler c, ASTNode n, String... opNames) {
+        List<ASTNode> kids = n.getChildren();
+        c.compileExpr(kids.get(0));
+        for (int i = 1; i + 1 < kids.size(); i += 2) {
+            String opName = kids.get(i).getType();
+            c.compileExpr(kids.get(i + 1));
+            c.emit(binaryOpcode(opName), kids.get(i).getLine());
+        }
+    }
+
+    static ZOpcode binaryOpcode(String opName) {
+        switch (opName) {
+            case "PLUS":
+                return ZOpcode.ADD;
+            case "MINUS":
+                return ZOpcode.SUB;
+            case "STAR":
+                return ZOpcode.MUL;
+            case "SLASH":
+                return ZOpcode.DIV;
+            case "PERCENT":
+                return ZOpcode.MOD;
+            case "EQ":
+                return ZOpcode.EQ;
+            case "NEQ":
+                return ZOpcode.NEQ;
+            case "LT":
+                return ZOpcode.LT;
+            case "GT":
+                return ZOpcode.GT;
+            case "LTE":
+                return ZOpcode.LE;
+            case "GTE":
+                return ZOpcode.GE;
+            case "KW_IN":
+                return ZOpcode.IN;
+            default:
+                throw new IllegalArgumentException("未知二元运算符: " + opName);
+        }
+    }
+
+    static ZOpcode compoundOpcode(ASTNode assignOp) {
+        String op = assignOp.getChildren().isEmpty() ? "ASSIGN" : assignOp.getChildren().get(0).getType();
+        switch (op) {
+            case "ASSIGN":
+                return null;
+            case "PLUS_ASSIGN":
+                return ZOpcode.ADD;
+            case "MINUS_ASSIGN":
+                return ZOpcode.SUB;
+            case "STAR_ASSIGN":
+                return ZOpcode.MUL;
+            case "SLASH_ASSIGN":
+                return ZOpcode.DIV;
+            case "PERCENT_ASSIGN":
+                return ZOpcode.MOD;
+            default:
+                throw new IllegalArgumentException("未知赋值运算符: " + op);
+        }
+    }
+
+    static void patchLoop(ZCompiler c, ZCompiler.LoopContext loop, int end) {
+        for (int jump : loop.breakJumps) {
+            c.patch(jump, end);
+        }
+        for (int jump : loop.continueJumps) {
+            c.patch(jump, loop.continueTarget >= 0 ? loop.continueTarget : end);
+        }
+    }
+
+    /** 赋值：IDENT（STORE）/ INDEX（INDEX_SET）/ MEMBER（MEMBER_SET）；arith 非空为复合赋值 */
+    static void compileAssign(ZCompiler c, ASTNode rawTarget, ASTNode value, ZOpcode arith, int line) {
+        ASTNode target = unwrapTarget(rawTarget);
+        String type = target.getType();
+        if ("IDENT".equals(type)) {
+            String name = target.getText();
+            int nameIdx = c.chunk().addName(name);
+            if (arith == null) {
+                c.compileExpr(value);
+                c.emit(ZOpcode.STORE, nameIdx, line);
+            } else {
+                c.emit(ZOpcode.LOAD, nameIdx, line);
+                c.compileExpr(value);
+                c.emit(arith, line);
+                c.emit(ZOpcode.STORE, nameIdx, line);
+            }
+            return;
+        }
+        if ("postfix".equals(type)) {
+            List<ASTNode> kids = target.getChildren();
+            ASTNode base = kids.get(0);
+            int suffixCount = kids.size() - 1;
+            if (suffixCount < 1) {
+                throw new ZLangException("赋值左侧必须是变量、索引或成员", line);
+            }
+            ASTNode last = kids.get(suffixCount);
+            List<ASTNode> lk = last.getChildren();
+            String suffixType = lk.get(0).getType();
+            if ("LBRACKET".equals(suffixType)) {
+                // 索引赋值：先算容器与键，再按需取值/运算，最后 INDEX_SET [target,key,value]
+                c.compileExpr(base);
+                for (int i = 1; i < suffixCount; i++) {
+                    compileSuffix(c, kids.get(i));
+                }
+                c.compileExpr(lk.get(1));
+                if (arith == null) {
+                    c.compileExpr(value);
+                } else {
+                    c.emit(ZOpcode.DUP2, line);
+                    c.emit(ZOpcode.INDEX_GET, line);
+                    c.compileExpr(value);
+                    c.emit(arith, line);
+                }
+                c.emit(ZOpcode.INDEX_SET, line);
+                return;
+            }
+            if ("DOT".equals(suffixType) && lk.size() == 2) {
+                // Map 成员赋值：x.prop = v
+                c.compileExpr(base);
+                for (int i = 1; i < suffixCount; i++) {
+                    compileSuffix(c, kids.get(i));
+                }
+                String name = lk.get(1).getText();
+                int nameIdx = c.chunk().addName(name);
+                if (arith == null) {
+                    c.compileExpr(value);
+                } else {
+                    c.emit(ZOpcode.DUP, line);
+                    c.emit(ZOpcode.MEMBER_GET, nameIdx, line);
+                    c.compileExpr(value);
+                    c.emit(arith, line);
+                }
+                c.emit(ZOpcode.MEMBER_SET, nameIdx, line);
+                return;
+            }
+        }
+        throw new ZLangException("赋值左侧必须是变量、索引或成员", line);
+    }
+
+    /** 沿单子节点透明链下钻到 postfix（有后缀）/ primary（括号、字面量）/ IDENT */
+    static ASTNode unwrapTarget(ASTNode node) {
+        ASTNode cur = node;
+        while (cur != null) {
+            String t = cur.getType();
+            List<ASTNode> kids = cur.getChildren();
+            if ("IDENT".equals(t)) {
+                return cur;
+            }
+            if ("postfix".equals(t) && kids.size() > 1) {
+                return cur;
+            }
+            if ("primary".equals(t) && kids.size() > 1) {
+                return cur;
+            }
+            if (kids.size() == 1) {
+                cur = kids.get(0);
+                continue;
+            }
+            return cur;
+        }
+        return node;
+    }
+
+    /** 后缀链单步：调用 / 索引 / 成员 / 安全成员（含 ?.m(args) 的 null 短路） */
+    static void compileSuffix(ZCompiler c, ASTNode suffix) {
+        List<ASTNode> sk = suffix.getChildren();
+        String type = sk.get(0).getType();
+        int line = suffix.getLine();
+        if ("LPAREN".equals(type)) {
+            List<ASTNode> args = argNodes(suffix);
+            for (ASTNode arg : args) {
+                c.compileExpr(arg);
+            }
+            c.emit(ZOpcode.CALL, 0, args.size(), line);
+            return;
+        }
+        if ("LBRACKET".equals(type)) {
+            c.compileExpr(sk.get(1));
+            c.emit(ZOpcode.INDEX_GET, line);
+            return;
+        }
+        if ("DOT".equals(type) || "DOTQ".equals(type)) {
+            boolean safe = "DOTQ".equals(type);
+            String member = sk.get(1).getText();
+            boolean hasCall = sk.size() > 3 && "LPAREN".equals(sk.get(2).getType());
+            if (!hasCall) {
+                c.emit(safe ? ZOpcode.MEMBER_GET_SAFE : ZOpcode.MEMBER_GET,
+                        c.chunk().addName(member), line);
+                return;
+            }
+            List<ASTNode> args = new ArrayList<>();
+            for (int i = 3; i < sk.size(); i++) {
+                String argType = sk.get(i).getType();
+                if ("argList".equals(argType)) {
+                    args.addAll(argNodes(sk.get(i)));
+                } else if (!isDelimiter(sk.get(i)) && !"LPAREN".equals(argType) && !"RPAREN".equals(argType)) {
+                    args.add(sk.get(i));
+                }
+            }
+            int nameIdx = c.chunk().addName(member);
+            if (!safe) {
+                for (ASTNode arg : args) {
+                    c.compileExpr(arg);
+                }
+                c.emit(ZOpcode.CALL_MEMBER, nameIdx, args.size(), line);
+                return;
+            }
+            // a?.m(args)：receiver 为 null 时不求值参数，结果直接 null
+            c.emit(ZOpcode.DUP, line);
+            int nullJump = c.emitJump(ZOpcode.JUMP_IF_NULL, line);
+            for (ASTNode arg : args) {
+                c.compileExpr(arg);
+            }
+            c.emit(ZOpcode.CALL_MEMBER, nameIdx, args.size(), line);
+            int endJump = c.emitJump(ZOpcode.JUMP, line);
+            c.patch(nullJump);
+            c.emit(ZOpcode.POP, line);
+            c.emit(ZOpcode.NULL, line);
+            c.patch(endJump);
+            return;
+        }
+        throw new IllegalArgumentException("未知后缀: " + type);
+    }
+
+    static void compileInterp(ZCompiler c, ZToken token, int line) {
+        c.emitConst("", line);
+        for (Object part : token.parts()) {
+            if (part instanceof String) {
+                c.emitConst(part, line);
+                c.emit(ZOpcode.ADD, line);
+            } else if (part instanceof ZToken.InterpExpr) {
+                c.compileInlineExpression(((ZToken.InterpExpr) part).source);
+                c.emit(ZOpcode.ADD, line);
+            }
+        }
+    }
+}

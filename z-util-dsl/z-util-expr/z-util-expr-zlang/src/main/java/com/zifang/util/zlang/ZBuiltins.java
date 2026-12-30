@@ -1,5 +1,9 @@
 package com.zifang.util.zlang;
 
+import com.zifang.util.zlang.vm.ZCaller;
+import com.zifang.util.zlang.vm.ZRange;
+import com.zifang.util.zlang.vm.ZRuntime;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -18,8 +22,8 @@ import java.util.Map;
 public final class ZBuiltins {
 
     @FunctionalInterface
-    interface Builtin {
-        Object apply(ZInterpreter interp, List<Object> args, int line);
+    public interface Builtin {
+        Object apply(ZCaller caller, List<Object> args, int line);
     }
 
     private static final Map<String, Builtin> REGISTRY = new HashMap<>();
@@ -29,11 +33,11 @@ public final class ZBuiltins {
 
     static {
         // ---------- 类型 ----------
-        reg("type", (i, a, l) -> ZInterpreter.typeName(arg(a, 0, l)));
-        reg("str", (i, a, l) -> ZInterpreter.str(arg(a, 0, l)));
+        reg("type", (i, a, l) -> ZRuntime.typeName(arg(a, 0, l)));
+        reg("str", (i, a, l) -> ZRuntime.str(arg(a, 0, l)));
         reg("num", (i, a, l) -> {
             Object v = arg(a, 0, l);
-            if (ZInterpreter.isNumber(v)) {
+            if (ZRuntime.isNumber(v)) {
                 return v;
             }
             String s = String.valueOf(v).trim();
@@ -46,11 +50,11 @@ public final class ZBuiltins {
         reg("int", (i, a, l) -> {
             Object v = arg(a, 0, l);
             if (v instanceof Double) {
-                return ZInterpreter.narrow((long) Math.floor((Double) v));
+                return ZRuntime.narrow((long) Math.floor((Double) v));
             }
-            return ZInterpreter.narrow(ZInterpreter.longOf(v, "int()"));
+            return ZRuntime.narrow(ZRuntime.longOf(v, "int()"));
         });
-        reg("bool", (i, a, l) -> ZInterpreter.truthy(arg(a, 0, l)));
+        reg("bool", (i, a, l) -> ZRuntime.truthy(arg(a, 0, l)));
         reg("isnull", (i, a, l) -> arg(a, 0, l) == null);
 
         // ---------- 集合 ----------
@@ -65,10 +69,10 @@ public final class ZBuiltins {
             if (v instanceof Map) {
                 return ((Map<?, ?>) v).size();
             }
-            if (v instanceof ZInterpreter.ZRange) {
-                return ZInterpreter.narrow(((ZInterpreter.ZRange) v).size());
+            if (v instanceof ZRange) {
+                return ZRuntime.narrow(((ZRange) v).size());
             }
-            throw new ZLangException("len() 不支持 " + ZInterpreter.typeName(v), l);
+            throw new ZLangException("len() 不支持 " + ZRuntime.typeName(v), l);
         });
         reg("push", (i, a, l) -> {
             Object v = arg(a, 0, l);
@@ -99,7 +103,7 @@ public final class ZBuiltins {
                 return ((Map<?, ?>) c).containsKey(v);
             }
             if (c instanceof String) {
-                return ((String) c).contains(ZInterpreter.str(v));
+                return ((String) c).contains(ZRuntime.str(v));
             }
             throw new ZLangException("contains() 目标必须是 list/map/string", l);
         });
@@ -110,7 +114,7 @@ public final class ZBuiltins {
                 return ((List<?>) c).indexOf(v);
             }
             if (c instanceof String) {
-                return ((String) c).indexOf(ZInterpreter.str(v));
+                return ((String) c).indexOf(ZRuntime.str(v));
             }
             throw new ZLangException("index_of() 目标必须是 list/string", l);
         });
@@ -131,15 +135,15 @@ public final class ZBuiltins {
             List<Object> copy = new ArrayList<>((List<Object>) v);
             if (a.size() > 1) {
                 copy.sort((x, y) -> {
-                    Object cmp = ZInterpreter.callFn(i, a.get(1), listOf(x, y), l);
-                    return (int) ZInterpreter.longOf(cmp, "sort 比较结果");
+                    Object cmp = ZCaller.invoke(i, a.get(1), listOf(x, y), l);
+                    return (int) ZRuntime.longOf(cmp, "sort 比较结果");
                 });
             } else {
                 copy.sort((x, y) -> {
-                    if (ZInterpreter.isNumber(x) && ZInterpreter.isNumber(y)) {
-                        return Double.compare(ZInterpreter.doubleOf(x, 's', l), ZInterpreter.doubleOf(y, 's', l));
+                    if (ZRuntime.isNumber(x) && ZRuntime.isNumber(y)) {
+                        return Double.compare(ZRuntime.doubleOf(x, 's', l), ZRuntime.doubleOf(y, 's', l));
                     }
-                    return ZInterpreter.str(x).compareTo(ZInterpreter.str(y));
+                    return ZRuntime.str(x).compareTo(ZRuntime.str(y));
                 });
             }
             return copy;
@@ -148,7 +152,7 @@ public final class ZBuiltins {
             List<Object> list = requireList(a, l, "map()");
             List<Object> out = new ArrayList<>(list.size());
             for (Object item : list) {
-                out.add(ZInterpreter.callFn(i, arg(a, 1, l), listOf(item), l));
+                out.add(ZCaller.invoke(i, arg(a, 1, l), listOf(item), l));
             }
             return out;
         });
@@ -156,7 +160,7 @@ public final class ZBuiltins {
             List<Object> list = requireList(a, l, "filter()");
             List<Object> out = new ArrayList<>();
             for (Object item : list) {
-                if (ZInterpreter.truthy(ZInterpreter.callFn(i, arg(a, 1, l), listOf(item), l))) {
+                if (ZRuntime.truthy(ZCaller.invoke(i, arg(a, 1, l), listOf(item), l))) {
                     out.add(item);
                 }
             }
@@ -166,14 +170,14 @@ public final class ZBuiltins {
             List<Object> list = requireList(a, l, "reduce()");
             Object acc = arg(a, 2, l);
             for (Object item : list) {
-                acc = ZInterpreter.callFn(i, arg(a, 1, l), listOf(acc, item), l);
+                acc = ZCaller.invoke(i, arg(a, 1, l), listOf(acc, item), l);
             }
             return acc;
         });
         reg("range_of", (i, a, l) -> {
             Object v = arg(a, 0, l);
-            if (v instanceof ZInterpreter.ZRange) {
-                return ((ZInterpreter.ZRange) v).toList();
+            if (v instanceof ZRange) {
+                return ((ZRange) v).toList();
             }
             throw new ZLangException("range_of() 目标必须是 range", l);
         });
@@ -183,32 +187,32 @@ public final class ZBuiltins {
         reg("lower", (i, a, l) -> stringArg(a, l).toLowerCase());
         reg("trim", (i, a, l) -> stringArg(a, l).trim());
         reg("split", (i, a, l) -> new ArrayList<>(List.of(stringArg(a, l).split(java.util.regex.Pattern.quote(
-                ZInterpreter.str(arg(a, 1, l)))))));
+                ZRuntime.str(arg(a, 1, l)))))));
         reg("join", (i, a, l) -> {
             Object v = arg(a, 0, l);
             if (!(v instanceof List)) {
                 throw new ZLangException("join() 目标必须是 list", l);
             }
-            String sep = a.size() > 1 ? ZInterpreter.str(arg(a, 1, l)) : "";
+            String sep = a.size() > 1 ? ZRuntime.str(arg(a, 1, l)) : "";
             StringBuilder out = new StringBuilder();
             for (Object item : (List<?>) v) {
                 if (out.length() > 0) {
                     out.append(sep);
                 }
-                out.append(ZInterpreter.str(item));
+                out.append(ZRuntime.str(item));
             }
             return out.toString();
         });
         reg("replace", (i, a, l) -> stringArg(a, l).replace(
-                ZInterpreter.str(arg(a, 1, l)), ZInterpreter.str(arg(a, 2, l))));
+                ZRuntime.str(arg(a, 1, l)), ZRuntime.str(arg(a, 2, l))));
         reg("substring", (i, a, l) -> {
             String s = stringArg(a, l);
-            int start = (int) ZInterpreter.longOf(arg(a, 1, l), "substring 起点");
-            int end = a.size() > 2 ? (int) ZInterpreter.longOf(arg(a, 2, l), "substring 终点") : s.length();
+            int start = (int) ZRuntime.longOf(arg(a, 1, l), "substring 起点");
+            int end = a.size() > 2 ? (int) ZRuntime.longOf(arg(a, 2, l), "substring 终点") : s.length();
             return s.substring(start, end);
         });
-        reg("starts_with", (i, a, l) -> stringArg(a, l).startsWith(ZInterpreter.str(arg(a, 1, l))));
-        reg("ends_with", (i, a, l) -> stringArg(a, l).endsWith(ZInterpreter.str(arg(a, 1, l))));
+        reg("starts_with", (i, a, l) -> stringArg(a, l).startsWith(ZRuntime.str(arg(a, 1, l))));
+        reg("ends_with", (i, a, l) -> stringArg(a, l).endsWith(ZRuntime.str(arg(a, 1, l))));
 
         // ---------- 数学 ----------
         reg("abs", (i, a, l) -> {
@@ -216,16 +220,16 @@ public final class ZBuiltins {
             if (v instanceof Double) {
                 return Math.abs((Double) v);
             }
-            return ZInterpreter.narrow(Math.abs(ZInterpreter.longOf(v, "abs()")));
+            return ZRuntime.narrow(Math.abs(ZRuntime.longOf(v, "abs()")));
         });
         reg("min", (i, a, l) -> extreme(a, l, true));
         reg("max", (i, a, l) -> extreme(a, l, false));
-        reg("floor", (i, a, l) -> ZInterpreter.narrow((long) Math.floor(ZInterpreter.doubleOf(arg(a, 0, l), 'f', l))));
-        reg("ceil", (i, a, l) -> ZInterpreter.narrow((long) Math.ceil(ZInterpreter.doubleOf(arg(a, 0, l), 'c', l))));
-        reg("round", (i, a, l) -> ZInterpreter.narrow(Math.round(ZInterpreter.doubleOf(arg(a, 0, l), 'r', l))));
-        reg("sqrt", (i, a, l) -> Math.sqrt(ZInterpreter.doubleOf(arg(a, 0, l), 's', l)));
-        reg("pow", (i, a, l) -> Math.pow(ZInterpreter.doubleOf(arg(a, 0, l), 'p', l),
-                ZInterpreter.doubleOf(arg(a, 1, l), 'p', l)));
+        reg("floor", (i, a, l) -> ZRuntime.narrow((long) Math.floor(ZRuntime.doubleOf(arg(a, 0, l), 'f', l))));
+        reg("ceil", (i, a, l) -> ZRuntime.narrow((long) Math.ceil(ZRuntime.doubleOf(arg(a, 0, l), 'c', l))));
+        reg("round", (i, a, l) -> ZRuntime.narrow(Math.round(ZRuntime.doubleOf(arg(a, 0, l), 'r', l))));
+        reg("sqrt", (i, a, l) -> Math.sqrt(ZRuntime.doubleOf(arg(a, 0, l), 's', l)));
+        reg("pow", (i, a, l) -> Math.pow(ZRuntime.doubleOf(arg(a, 0, l), 'p', l),
+                ZRuntime.doubleOf(arg(a, 1, l), 'p', l)));
 
         // ---------- 杂项 ----------
         reg("print", (i, a, l) -> {
@@ -234,7 +238,7 @@ public final class ZBuiltins {
                 if (j > 0) {
                     out.append(' ');
                 }
-                out.append(ZInterpreter.display(a.get(j)));
+                out.append(ZRuntime.display(a.get(j)));
             }
             System.out.println(out);
             return null;
@@ -246,12 +250,12 @@ public final class ZBuiltins {
         REGISTRY.put(name, builtin);
     }
 
-    static Builtin lookup(String name) {
+    public static Builtin lookup(String name) {
         return name == null ? null : REGISTRY.get(name);
     }
 
-    static Object apply(Builtin builtin, ZInterpreter interp, List<Object> args, int line) {
-        return builtin.apply(interp, args, line);
+    public static Object apply(Builtin builtin, ZCaller caller, List<Object> args, int line) {
+        return builtin.apply(caller, args, line);
     }
 
     private static Object extreme(List<Object> args, int line, boolean min) {
@@ -263,8 +267,8 @@ public final class ZBuiltins {
         }
         Object best = args.get(0);
         for (int i = 1; i < args.size(); i++) {
-            double a = ZInterpreter.doubleOf(best, 'x', line);
-            double b = ZInterpreter.doubleOf(args.get(i), 'x', line);
+            double a = ZRuntime.doubleOf(best, 'x', line);
+            double b = ZRuntime.doubleOf(args.get(i), 'x', line);
             if (min ? b < a : b > a) {
                 best = args.get(i);
             }
@@ -282,7 +286,7 @@ public final class ZBuiltins {
     private static String stringArg(List<Object> args, int line) {
         Object v = arg(args, 0, line);
         if (!(v instanceof String)) {
-            throw new ZLangException("期望 string，实际 " + ZInterpreter.typeName(v), line);
+            throw new ZLangException("期望 string，实际 " + ZRuntime.typeName(v), line);
         }
         return (String) v;
     }

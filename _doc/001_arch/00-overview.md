@@ -12,7 +12,7 @@ z-util 是 z-opc-foundation 的**基础库** —— 面向日常 Java 开发的�
 
 **技术栈：** Java 17（根 POM `compile.version=17`，`maven-compiler-plugin` 钉
 `source/target=${compile.version}`）+ Maven 多模块 + JUnit Jupiter 5.11.4（vintage 引擎已退场，
-测试台只剩 junit-jupiter）+ 自研 `z-util-dsl-kernel` 的 `.g4` 动态词法（`src/main` 下 **22** 个 `.g4`）。
+测试台只剩 junit-jupiter）+ 自研 `z-util-dsl-kernel` 的 `.g4` 动态词法（`src/main` 下 **23** 个 `.g4`）。
 HTTP 客户端是 JDK 17 `java.net.http.HttpClient`（OkHttp 已于 2026-12-30 全线退场），server 是
 JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全仓零 Jackson）。
 
@@ -25,7 +25,7 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 
 **盘面实测：** 仓内共 **103** 个 `pom.xml`（根 1 + 模块 102），其中 **92** 个 `packaging=jar`、
 **10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **33** 个条目。
-Java 源共 **2,483** 个（`src/main/java` 下 1,648、`src/test/java` 下 835）。
+Java 源共 **2,498** 个（`src/main/java` 下 1,660、`src/test/java` 下 838）。
 
 ## 2. 模块架构
 
@@ -102,9 +102,10 @@ z-util/
 
 ### 3.2 语言处理家族 `z-util-dsl`（kernel / expr / parser）
 
-- **kernel**：自研词法 / 语法 / AST，运行时可动态加载 `.g4` 语法文件（`DynamicLexer` / `DynamicParser`）。
-- **expr**：7 个引擎各管一种语言、**彼此不共用 SPI**：`zlang`（自研 ZScript，主力）、`ElEvaluator`、
-  `ExpressionEngine`（自研 JS 引擎雏形）、`VirtualTableEngine`（内存 SQL）、`ObjEngine`（对象整形）；
+- **kernel**：自研词法 / 语法 / AST，运行时可动态加载 `.g4` 语法文件（`DynamicLexer` / `G4TreeParser`）；
+- **expr**：7 个引擎各管一种语言、**彼此不共用 SPI**：`zlang`（自研 ZScript，主力，词法 `ZlangLexer.g4` + 语法
+  `ZlangParser.g4` 均 G4 驱动，`ZHandler` 枚举逐语法点产 `ZOpcode` 指令，`ZOptimizer` 多趟优化，`ZVm` 栈式执行含行断点/单步调试）、
+  `ElEvaluator`、`ExpressionEngine`（自研 JS 引擎雏形）、`VirtualTableEngine`（内存 SQL）、`ObjEngine`（对象整形）；
   groovy / luaj 已降 test 域作语义参考宿主（39 场景三引擎对拍）。
 - **parser**：8 种格式各一个解析器（JSON / XML / YAML / CSV / TOML / INI / properties / proto），
   词法层统一走 G4 动态词法（`DynamicLexer` + `.g4`）。
@@ -244,7 +245,7 @@ z-util/
 ├── z-util-{ioc,aop}/
 ├── z-util-all/                                                        # 总装件（只含 DM），无源码
 └── _doc/
-    ├── 001_arch/     # 11 篇架构文档
+    ├── 001_arch/     # 12 篇架构文档
     ├── 003_script/   # 文档校验 / 发布 / 构建脚本
     └── 006_release/  # 2 篇发布文档
 ```

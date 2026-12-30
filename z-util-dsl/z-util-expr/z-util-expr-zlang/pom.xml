@@ -13,7 +13,7 @@
     <artifactId>z-util-expr-zlang</artifactId>
     <packaging>jar</packaging>
     <name>z-util :: expr :: zlang</name>
-    <description>ZScript：自研脚本语言（动态类型/控制流/一等函数/闭包/集合字面量/字符串插值/Java 对象互操作），DynamicLexer（dsl-kernel）动态词法 + 手写递归下降 + 树遍历解释器，零第三方依赖</description>
+    <description>ZScript：自研脚本语言（动态类型/控制流/一等函数/闭包/集合字面量/字符串插值/Java 对象互操作/语法糖），G4 词法（ZlangLexer.g4）+ G4 语法（ZlangParser.g4）+ ZHandler 枚举产 ZOpcode 执行码 + ZOptimizer 优化 + ZVm 含断点单步调试，零第三方依赖</description>
 
     <dependencies>
         <dependency>

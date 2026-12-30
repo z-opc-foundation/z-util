@@ -1,0 +1,523 @@
+package com.zifang.util.zlang.vm;
+
+import com.zifang.util.zlang.ZBuiltins;
+import com.zifang.util.zlang.ZLangException;
+import com.zifang.util.zlang.bytecode.ZChunk;
+import com.zifang.util.zlang.bytecode.ZFunctionProto;
+import com.zifang.util.zlang.bytecode.ZInsn;
+import com.zifang.util.zlang.bytecode.ZOpcode;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * ZScript 栈式虚拟机：逐条执行 {@link ZOpcode} 指令。
+ * <p>
+ * 帧模型：每次脚本函数调用压一帧（chunk + ZScope 词法链 + 操作数栈 + lastValue）；
+ * 隐式返回走 lastValue（表达式语句以 SET_LAST 更新），显式 return 走 RETURN。
+ * 提供调试面：按 {@code (函数名, 行号)} 注册断点，指令边界命中时回调
+ * {@link DebugHook}，可读当前帧变量/调用栈，并可注册单步回调。
+ */
+public final class ZVm {
+
+    /** 断点命中回调：return true 继续执行，false 中止执行（抛 ZLangException） */
+    @FunctionalInterface
+    public interface DebugHook {
+        boolean onBreak(ZDebugFrame frame);
+    }
+
+    /** 单步回调：每条指令执行前触发（step 模式） */
+    @FunctionalInterface
+    public interface StepHook {
+        void onStep(ZDebugFrame frame);
+    }
+
+    private final Map<String, Object> globals;
+    private final Deque<ZFrame> frames = new ArrayDeque<>();
+    private ZScope lastGlobalScope;
+    private ZClosure lastProgram;
+
+    // 断点：函数名（program 入口用 "<main>"）→ 行号集合；null 函数名表示任意函数
+    private final Map<String, java.util.Set<Integer>> breakpoints = new LinkedHashMap<>();
+    private DebugHook debugHook;
+    private StepHook stepHook;
+    private boolean trace;
+    private ZDebugFrame lastBreakFrame;
+
+    public ZVm(Map<String, Object> bindings) {
+        this.globals = bindings == null ? new LinkedHashMap<>() : bindings;
+    }
+
+    // ---------------------------------------------------------------- 调试面
+
+    /** 注册断点：在指定函数（null=任意函数）的源码行上命中 */
+    public ZVm addBreakpoint(String functionName, int line) {
+        String key = functionName == null ? "*" : functionName;
+        breakpoints.computeIfAbsent(key, k -> new java.util.HashSet<>()).add(line);
+        return this;
+    }
+
+    public ZVm addBreakpoint(int line) {
+        return addBreakpoint(null, line);
+    }
+
+    public ZVm clearBreakpoints() {
+        breakpoints.clear();
+        return this;
+    }
+
+    public ZVm onBreak(DebugHook hook) {
+        this.debugHook = hook;
+        return this;
+    }
+
+    public ZVm onStep(StepHook hook) {
+        this.stepHook = hook;
+        return this;
+    }
+
+    public ZVm setTrace(boolean trace) {
+        this.trace = trace;
+        return this;
+    }
+
+    public boolean hasBreakpoints() {
+        return !breakpoints.isEmpty();
+    }
+
+    /** 把已注册的断点/回调/跟踪开关复制到新 VM（ZLang.compile 重建 VM 时用） */
+    public void copyDebugStateTo(ZVm target) {
+        for (Map.Entry<String, java.util.Set<Integer>> e : breakpoints.entrySet()) {
+            target.breakpoints.put(e.getKey(), new java.util.LinkedHashSet<>(e.getValue()));
+        }
+        target.debugHook = this.debugHook;
+        target.stepHook = this.stepHook;
+        target.trace = this.trace;
+        target.lastBreakFrame = this.lastBreakFrame;
+    }
+
+    // ---------------------------------------------------------------- 执行入口
+
+    /** 执行顶层程序 chunk：返回 return 值或最后一个表达式语句的值 */
+    public Object run(ZChunk program) {
+        ZScope global = new ZScope(null);
+        global.putAll(globals);
+        lastGlobalScope = global;
+        ZFrame frame = new ZFrame("<main>", program, global);
+        frames.push(frame);
+        try {
+            execute(frame);
+            return frame.lastValue;
+        } finally {
+            frames.pop();
+        }
+    }
+
+    /** 取最近一次 run 后的全局作用域（脚本函数值可从这里取出） */
+    public ZScope globalScope() {
+        if (lastGlobalScope == null) {
+            lastGlobalScope = new ZScope(null);
+            lastGlobalScope.putAll(globals);
+        }
+        return lastGlobalScope;
+    }
+
+    /** 宿主侧调用脚本函数闭包 */
+    public Object callClosure(ZClosure closure, List<Object> args, int line) {
+        return invokeClosure(closure, args, line);
+    }
+
+    public List<ZFrame> frameStack() {
+        return new ArrayList<>(frames);
+    }
+
+    // ---------------------------------------------------------------- 调用实现
+
+    private Object invokeClosure(ZClosure closure, List<Object> args, int line) {
+        ZFunctionProto proto = closure.proto;
+        if (args.size() != proto.params.size()) {
+            throw new ZLangException("函数 " + proto.name + " 期望 " + proto.params.size()
+                    + " 个参数，实际 " + args.size() + " 个", line);
+        }
+        ZScope scope = new ZScope(closure.closure);
+        for (int i = 0; i < proto.params.size(); i++) {
+            scope.define(proto.params.get(i), args.get(i));
+        }
+        ZFrame frame = new ZFrame(proto.name, proto.body, scope);
+        frames.push(frame);
+        try {
+            execute(frame);
+            return frame.lastValue;
+        } finally {
+            frames.pop();
+        }
+    }
+
+    private Object callFnValue(Object callee, List<Object> args, int line) {
+        if (callee instanceof ZClosure) {
+            return invokeClosure((ZClosure) callee, args, line);
+        }
+        throw new ZLangException("不可调用的值: " + ZRuntime.typeName(callee), line);
+    }
+
+    // ---------------------------------------------------------------- 主循环
+
+    private void execute(ZFrame frame) {
+        List<ZInsn> code = frame.chunk.code;
+        ZChunk chunk = frame.chunk;
+        int depth = frames.size();
+        int prevLine = -1;
+        while (frame.pc < code.size()) {
+            ZInsn insn = code.get(frame.pc);
+            frame.lastLine = insn.line;
+            if (trace) {
+                System.out.println("[zvm] " + frame.functionName + ":" + insn.line + " pc=" + frame.pc + " " + insn);
+            }
+            // 行边界命中断点：同一行内只在进入该行时触发一次；跳转（含循环回边）落地后视为重新进入
+            if (insn.line >= 0 && insn.line != prevLine && matchedBreakpoint(frame, insn.line)) {
+                hookBreak(frame, depth);
+            }
+            prevLine = insn.line;
+            if (stepHook != null) {
+                stepHook.onStep(new ZDebugFrame(this, frame, insn.line, depth));
+            }
+            boolean jumped = step(frame, insn);
+            if (jumped) {
+                prevLine = -1;
+            } else {
+                frame.pc++;
+            }
+        }
+    }
+
+    private boolean matchedBreakpoint(ZFrame frame, int line) {
+        if (breakpoints.isEmpty()) {
+            return false;
+        }
+        java.util.Set<Integer> any = breakpoints.get("*");
+        if (any != null && any.contains(line)) {
+            return true;
+        }
+        java.util.Set<Integer> byFn = breakpoints.get(frame.functionName);
+        return byFn != null && byFn.contains(line);
+    }
+
+    private void hookBreak(ZFrame frame, int depth) {
+        ZDebugFrame snapshot = new ZDebugFrame(this, frame, frame.lastLine, depth);
+        lastBreakFrame = snapshot;
+        if (debugHook != null && !debugHook.onBreak(snapshot)) {
+            throw new ZLangException("调试器中止执行", frame.lastLine);
+        }
+    }
+
+    /** 最近一次断点命中时的帧快照（未命中过为 null） */
+    public ZDebugFrame lastBreakFrame() {
+        return lastBreakFrame;
+    }
+
+    /** 执行单条指令；返回 true 表示已自行改动 frame.pc（跳转） */
+    private boolean step(ZFrame frame, ZInsn insn) {
+        List<Object> st = frame.stack;
+        int line = insn.line;
+        switch (insn.op) {
+            case CONST:
+                st.add(frame.chunk.constants.get(insn.a));
+                return false;
+            case NULL:
+                st.add(null);
+                return false;
+            case TRUE:
+                st.add(Boolean.TRUE);
+                return false;
+            case FALSE:
+                st.add(Boolean.FALSE);
+                return false;
+            case POP:
+                pop(st);
+                return false;
+            case DUP:
+                st.add(st.get(st.size() - 1));
+                return false;
+            case DUP2: {
+                Object b = st.get(st.size() - 1);
+                Object a = st.get(st.size() - 2);
+                st.add(a);
+                st.add(b);
+                return false;
+            }
+            case LOAD: {
+                String name = frame.chunk.names.get(insn.a);
+                st.add(frame.scope.get(name, line));
+                return false;
+            }
+            case STORE: {
+                String name = frame.chunk.names.get(insn.a);
+                Object value = pop(st);
+                frame.scope.assign(name, value);
+                return false;
+            }
+            case DEFINE: {
+                String name = frame.chunk.names.get(insn.a);
+                Object value = pop(st);
+                frame.scope.define(name, value);
+                return false;
+            }
+            case INDEX_GET: {
+                Object key = pop(st);
+                Object container = pop(st);
+                st.add(ZRuntime.indexGet(container, key, line));
+                return false;
+            }
+            case INDEX_SET: {
+                Object value = pop(st);
+                Object key = pop(st);
+                Object container = pop(st);
+                ZRuntime.indexAssign(container, key, value, line);
+                return false;
+            }
+            case MEMBER_GET: {
+                Object target = pop(st);
+                st.add(ZRuntime.memberValue(target, frame.chunk.names.get(insn.a), line));
+                return false;
+            }
+            case MEMBER_GET_SAFE: {
+                Object target = pop(st);
+                st.add(target == null ? null : ZRuntime.memberValue(target, frame.chunk.names.get(insn.a), line));
+                return false;
+            }
+            case MEMBER_SET: {
+                Object value = pop(st);
+                Object target = pop(st);
+                String name = frame.chunk.names.get(insn.a);
+                if (target instanceof Map) {
+                    @SuppressWarnings("unchecked")
+                    Map<Object, Object> map = (Map<Object, Object>) target;
+                    map.put(name, value);
+                    return false;
+                }
+                throw new ZLangException("只有 Map 支持成员赋值: ." + name, line);
+            }
+            case CALL: {
+                List<Object> args = popArgs(st, insn.b);
+                Object callee = pop(st);
+                st.add(callFnValue(callee, args, line));
+                return false;
+            }
+            case CALL_NAMED: {
+                // 变量优先（与旧解释器一致）：作用域有值则按值调用，否则回退内置白名单
+                String name = frame.chunk.names.get(insn.a);
+                List<Object> args = popArgs(st, insn.b);
+                if (frame.scope.has(name)) {
+                    Object callee = frame.scope.get(name, line);
+                    if (!(callee instanceof ZClosure)) {
+                        throw new ZLangException("不可调用的值: " + ZRuntime.typeName(callee), line);
+                    }
+                    st.add(callFnValue(callee, args, line));
+                    return false;
+                }
+                ZBuiltins.Builtin builtin = ZBuiltins.lookup(name);
+                if (builtin != null) {
+                    st.add(ZBuiltins.apply(builtin, callClosureCallback, args, line));
+                    return false;
+                }
+                throw new ZLangException("未定义函数: " + name, line);
+            }
+            case CALL_MEMBER: {
+                String name = frame.chunk.names.get(insn.a);
+                List<Object> args = popArgs(st, insn.b);
+                Object receiver = pop(st);
+                ZBuiltins.Builtin builtin = ZBuiltins.lookup(name);
+                boolean builtinReceiver = receiver instanceof String || receiver instanceof List
+                        || receiver instanceof Map || receiver instanceof ZRange;
+                if (builtin != null && builtinReceiver) {
+                    List<Object> full = new ArrayList<>(args.size() + 1);
+                    full.add(receiver);
+                    full.addAll(args);
+                    st.add(ZBuiltins.apply(builtin, callClosureCallback, full, line));
+                    return false;
+                }
+                st.add(ZRuntime.invokeJavaMethod(receiver, name, args, line));
+                return false;
+            }
+            case ADD: {
+                Object b = pop(st);
+                Object a = pop(st);
+                st.add(ZRuntime.add(a, b, line));
+                return false;
+            }
+            case SUB:
+            case MUL:
+            case DIV:
+            case MOD: {
+                Object b = pop(st);
+                Object a = pop(st);
+                char op = insn.op == ZOpcode.SUB ? '-' : insn.op == ZOpcode.MUL ? '*' : insn.op == ZOpcode.DIV ? '/' : '%';
+                st.add(ZRuntime.arith(a, b, line, op));
+                return false;
+            }
+            case POW: {
+                Object b = pop(st);
+                Object a = pop(st);
+                st.add(ZRuntime.pow(a, b, line));
+                return false;
+            }
+            case NEG: {
+                Object v = pop(st);
+                if (v instanceof Integer) {
+                    st.add(-((Integer) v));
+                    return false;
+                }
+                if (v instanceof Long) {
+                    st.add(-((Long) v));
+                    return false;
+                }
+                if (v instanceof Double) {
+                    st.add(-((Double) v));
+                    return false;
+                }
+                throw new ZLangException("取负只支持数字，实际 " + ZRuntime.typeName(v), line);
+            }
+            case NOT: {
+                st.add(!ZRuntime.truthy(pop(st)));
+                return false;
+            }
+            case EQ: {
+                Object b = pop(st);
+                Object a = pop(st);
+                st.add(ZRuntime.valuesEqual(a, b));
+                return false;
+            }
+            case NEQ: {
+                Object b = pop(st);
+                Object a = pop(st);
+                st.add(!ZRuntime.valuesEqual(a, b));
+                return false;
+            }
+            case LT:
+            case GT:
+            case LE:
+            case GE: {
+                Object b = pop(st);
+                Object a = pop(st);
+                char op = insn.op == ZOpcode.LT ? '<' : insn.op == ZOpcode.GT ? '>' : insn.op == ZOpcode.LE ? 'l' : 'g';
+                st.add(ZRuntime.compare(a, b, op, line));
+                return false;
+            }
+            case IN: {
+                Object container = pop(st);
+                Object value = pop(st);
+                st.add(ZRuntime.in(value, container, line));
+                return false;
+            }
+            case MAKE_LIST: {
+                List<Object> items = popArgs(st, insn.a);
+                st.add(new ArrayList<>(items));
+                return false;
+            }
+            case MAKE_MAP: {
+                List<Object> pairs = popArgs(st, insn.a * 2);
+                st.add(ZRuntime.makeMap(pairs));
+                return false;
+            }
+            case MAKE_RANGE: {
+                Object to = pop(st);
+                Object from = pop(st);
+                st.add(new ZRange(ZRuntime.longOf(from, "区间端点"), ZRuntime.longOf(to, "区间端点")));
+                return false;
+            }
+            case ITER_NEW: {
+                Object iterable = pop(st);
+                st.add(ZRuntime.iterate(iterable, line).iterator());
+                return false;
+            }
+            case ITER_NEXT: {
+                @SuppressWarnings("unchecked")
+                java.util.Iterator<Object> it = (java.util.Iterator<Object>) st.get(st.size() - 1);
+                if (it.hasNext()) {
+                    st.add(it.next());
+                    return false;
+                }
+                st.remove(st.size() - 1);
+                frame.pc = insn.a;
+                return true;
+            }
+            case JUMP:
+                frame.pc = insn.a;
+                return true;
+            case JUMP_IF_FALSE: {
+                if (!ZRuntime.truthy(pop(st))) {
+                    frame.pc = insn.a;
+                    return true;
+                }
+                return false;
+            }
+            case JUMP_IF_TRUE: {
+                if (ZRuntime.truthy(pop(st))) {
+                    frame.pc = insn.a;
+                    return true;
+                }
+                return false;
+            }
+            case JUMP_IF_NULL: {
+                if (pop(st) == null) {
+                    frame.pc = insn.a;
+                    return true;
+                }
+                return false;
+            }
+            case JUMP_IF_NOT_NULL: {
+                if (pop(st) != null) {
+                    frame.pc = insn.a;
+                    return true;
+                }
+                return false;
+            }
+            case MAKE_CLOSURE: {
+                ZFunctionProto proto = (ZFunctionProto) frame.chunk.constants.get(insn.a);
+                st.add(new ZClosure(proto, frame.scope));
+                return false;
+            }
+            case RETURN: {
+                Object value = pop(st);
+                frame.lastValue = value;
+                frame.pc = codeSize(frame);
+                return true;
+            }
+            case SET_LAST: {
+                frame.lastValue = pop(st);
+                return false;
+            }
+            case RETURN_LAST:
+                frame.pc = codeSize(frame);
+                return true;
+            default:
+                throw new IllegalStateException("未实现的指令: " + insn.op);
+        }
+    }
+
+    private static int codeSize(ZFrame frame) {
+        return frame.chunk.code.size();
+    }
+
+    private static Object pop(List<Object> st) {
+        return st.remove(st.size() - 1);
+    }
+
+    private static List<Object> popArgs(List<Object> st, int count) {
+        List<Object> args = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            args.add(null);
+        }
+        for (int i = count - 1; i >= 0; i--) {
+            args.set(i, pop(st));
+        }
+        return args;
+    }
+
+    private final ZCaller callClosureCallback = (fnValue, args, line) ->
+            callFnValue(fnValue, args, line);
+}

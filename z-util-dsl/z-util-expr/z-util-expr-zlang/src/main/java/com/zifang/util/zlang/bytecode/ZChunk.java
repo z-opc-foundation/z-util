@@ -1,0 +1,141 @@
+package com.zifang.util.zlang.bytecode;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * 编译产物：一段执行码 + 常量池 + 名字池。
+ * <p>
+ * 常量池装字面量、跳转目标与函数原型；名字池装变量名/成员名/函数名，
+ * 二者分离便于优化器去重与回读。
+ */
+public final class ZChunk {
+
+    public final List<ZInsn> code = new ArrayList<>();
+    public final List<Object> constants = new ArrayList<>();
+    public final List<String> names = new ArrayList<>();
+
+    public int emit(ZOpcode op, int a, int b, int line) {
+        code.add(new ZInsn(op, a, b, line));
+        return code.size() - 1;
+    }
+
+    public int emit(ZOpcode op, int a, int line) {
+        return emit(op, a, 0, line);
+    }
+
+    public int emit(ZOpcode op, int line) {
+        return emit(op, 0, 0, line);
+    }
+
+    public int pc() {
+        return code.size();
+    }
+
+    public int addConst(Object value) {
+        for (int i = 0; i < constants.size(); i++) {
+            Object existing = constants.get(i);
+            if (existing == null ? value == null : existing.equals(value)) {
+                return i;
+            }
+        }
+        constants.add(value);
+        return constants.size() - 1;
+    }
+
+    public int addName(String name) {
+        int idx = names.indexOf(name);
+        if (idx >= 0) {
+            return idx;
+        }
+        names.add(name);
+        return names.size() - 1;
+    }
+
+    public int constIndex(Object value) {
+        return addConst(value);
+    }
+
+    public int nameIndex(String name) {
+        return addName(name);
+    }
+
+    public List<ZInsn> insns() {
+        return Collections.unmodifiableList(code);
+    }
+
+    public String disassemble() {
+        StringBuilder sb = new StringBuilder();
+        for (int pc = 0; pc < code.size(); pc++) {
+            ZInsn insn = code.get(pc);
+            sb.append(String.format("%4d  %-18s", pc, insn.op.name()));
+            switch (insn.op) {
+                case JUMP:
+                case JUMP_IF_FALSE:
+                case JUMP_IF_TRUE:
+                case JUMP_IF_NULL:
+                case JUMP_IF_NOT_NULL:
+                case ITER_NEXT:
+                    sb.append(" -> ").append(insn.a);
+                    break;
+                case CONST: {
+                    Object c = insn.a < constants.size() ? constants.get(insn.a) : "<bad>";
+                    sb.append(' ').append(insn.a).append(" (").append(describeConst(c)).append(')');
+                    break;
+                }
+                case LOAD:
+                case STORE:
+                case DEFINE:
+                case MEMBER_GET:
+                case MEMBER_GET_SAFE:
+                case MEMBER_SET: {
+                    String n = insn.a < names.size() ? names.get(insn.a) : "<bad>";
+                    sb.append(' ').append(insn.a).append(" (").append(n).append(')');
+                    break;
+                }
+                case CALL:
+                    sb.append(" argc=").append(insn.b);
+                    break;
+                case CALL_NAMED:
+                case CALL_MEMBER: {
+                    String n = insn.a < names.size() ? names.get(insn.a) : "<bad>";
+                    sb.append(' ').append(n).append(" argc=").append(insn.b);
+                    break;
+                }
+                case MAKE_LIST:
+                case MAKE_MAP:
+                    sb.append(" n=").append(insn.a);
+                    break;
+                case MAKE_CLOSURE: {
+                    Object c = insn.a < constants.size() ? constants.get(insn.a) : "<bad>";
+                    sb.append(' ').append(insn.a).append(" (").append(describeConst(c)).append(')');
+                    break;
+                }
+                default:
+                    if (insn.a != 0 || insn.b != 0) {
+                        sb.append(' ').append(insn.a).append(',').append(insn.b);
+                    }
+                    break;
+            }
+            if (insn.line >= 0) {
+                sb.append("  ;@").append(insn.line);
+            }
+            sb.append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String describeConst(Object c) {
+        if (c == null) {
+            return "null";
+        }
+        if (c instanceof String) {
+            return "\"" + c + "\"";
+        }
+        if (c instanceof Integer || c instanceof Long || c instanceof Double || c instanceof Boolean) {
+            return String.valueOf(c);
+        }
+        return String.valueOf(c);
+    }
+}

@@ -1,12 +1,12 @@
 /*
  * ZScript Lexer G4（DynamicLexer 方言）
- * 符号与字面量切分；关键字判定、字符串去引号/转义还原与花括号插值片段化
- * 由解析层（ZTokenizer 适配器）负责。块注释受方言非贪婪限制，
- * 由适配器做引号感知预剥离（G4 注释内不得出现字面闭合符）。
+ * 词法与语法均由 .g4 驱动：本文件负责切分 token（含关键字、多字符运算符），
+ * 语法层见 ZlangParser.g4。
+ * 注释：块注释受方言无非贪婪限制，由词法适配层做引号感知预剥离。
  */
 lexer grammar ZlangLexer;
 
-// 多字符运算符
+// 多字符运算符（长度优先，等长按声明顺序）
 EQ: '==';
 NEQ: '!=';
 LTE: '<=';
@@ -16,6 +16,32 @@ OR: '||';
 RANGE: '..';
 ELVIS: '?:';
 DOTQ: '?.';
+COALESCE: '??';
+POW: '**';
+PLUS_ASSIGN: '+=';
+MINUS_ASSIGN: '-=';
+STAR_ASSIGN: '*=';
+SLASH_ASSIGN: '/=';
+PERCENT_ASSIGN: '%=';
+ARROW: '->';
+
+// 关键字（须在 IDENT 之前；等长时按声明顺序优先）
+KW_IF: 'if';
+KW_ELIF: 'elif';
+KW_ELSE: 'else';
+KW_WHILE: 'while';
+KW_FOR: 'for';
+KW_IN: 'in';
+KW_FN: 'fn';
+KW_RETURN: 'return';
+KW_BREAK: 'break';
+KW_CONTINUE: 'continue';
+KW_TRUE: 'true';
+KW_FALSE: 'false';
+KW_NULL: 'null';
+KW_NOT: 'not';
+KW_AND: 'and';
+KW_OR: 'or';
 
 // 单字符符号
 ASSIGN: '=';
@@ -39,11 +65,11 @@ RBRACKET: ']';
 LBRACE: '{';
 RBRACE: '}';
 
-// 字符串原文整段（含插值 {expr}，片段化在解析层）
+// 字符串原文整段（含 {expr} / ${expr} 插值，片段化在编译层）
 DqString: '"' ([^"\\\n\r] | '\\' .)* '"';
 SqString: '\'' [^'\\\n\r]* '\'';
 
-// 数字（负号由解析层一元运算处理）
+// 数字（负号由语法层一元运算处理）
 DOUBLE: [0-9]+ '.' [0-9]+;
 INT: [0-9]+;
 

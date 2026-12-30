@@ -1,0 +1,98 @@
+# ZScript 多引擎语法特性对比与吸收建议
+
+> 日期：2026-12-31。对象：`z-util-expr` 家族 7 个子件（zlang / el / js / groovy / lua / sql / obj）。
+> 结论先行：**吸收 8 项语法糖进 ZScript，未吸收项逐条给出原因**；zlang 的词法、语法、产码、
+> 指令集、优化、执行、断点调试全部自研零依赖（groovy/luaj 仅 test 域参考）。
+
+## 1. 七引擎语法面盘点
+
+| 引擎 | 定位 | 语法形态 | 对 zlang 的参考价值 |
+|------|------|----------|---------------------|
+| `z-util-expr-zlang` | 自研主力脚本语言 ZScript | 语句块 `{}`、`if/elif/else`、`while`、`for-in`、`fn`、闭包、list/map/range、字符串插值、Elvis `?:`、安全导航 `?.`、方法式内置调用、Java 互操作 | 承载者：吸收其他引擎的优质糖 |
+| `z-util-expr-el` | 自研 EL（SpEL 子集） | `+ - * / %`、比较、`&& \|\| !`、三目、`bean.prop`、`map['k']`/`list[0]`、`obj.method()`、`#name` 变量 | 三目/属性/索引/反射调用已在；`#name` 语法不复用 |
+| `z-util-expr-js` | 自研 JS 引擎雏形（lexer + 指令执行） | 表达式级算术/比较、指令栈 | 作为「指令枚举」先例；其指令模型较薄，不作语法来源 |
+| `z-util-expr-groovy` | Groovy 参考宿主（test 域） | 动态脚本全集：Elvis、安全导航、GString 插值、`**` 幂、`+=` 等复合赋值、`.method()` 链、Map 字面量、闭包 `->` | **主要糖来源**：Elvis/安全导航/方法式调用已吸收，本轮再吸收 `**`/复合赋值/`->` lambda |
+| `z-util-expr-lua` | Lua 参考宿主（test 域） | `and/or` 返回操作数、`not` 关键字、`~=`、`..` 拼接、`#` 长度、表、闭包 | **关键字运算符** `and/or/not` 与「and/or 返回操作数」语义参考 |
+| `z-util-expr-sql` | 内存 SQL（VirtualTableEngine） | `select/where/join/group by`、SQL 函数、`in` 谓词 | `in` 成员判定语法来源；SQL 语句面不属于脚本语言吸收范围 |
+| `z-util-expr-obj` | 对象整形（ObjEngine，15 算子） | `from/select/where/order/limit/one/group/fold/...` 链式算子 | 链式调用风格已由方法式调用覆盖；无新语法点 |
+
+## 2. 吸收清单（本轮落地 8 项）
+
+| # | 语法糖 | 来源 | 落地形态 | 优点 | 代价/约束 |
+|---|--------|------|----------|------|-----------|
+| 1 | `??` 空合并 | 通用（C#/Kotlin/JS） | `coalesce` 规则，左操作数为 null 才取右，短路 | 比 `?:`（falsy 触发）精确地区分「只有 null」 | 新 token `COALESCE`；优先级高于三目 `?:` 的首操作数边界、低于逻辑或 `||` |
+| 2 | `**` 幂运算 | Groovy / Python | `power` 规则，右结合（`2**3**2`=512）；左侧一元负号优先级更低（`-2**2`=`-(2**2)`），右侧允许一元（`2 ** -1`） | 省去 `pow(a,b)` 函数调用，数学表达自然 | 新 token `POW` + 指令 `POW` |
+| 3 | `+= -= *= /= %=` | Groovy / JS | `assignOp` 规则 + `ASSIGNMENT` 分支，索引/成员同样支持 | 累加/累乘写法紧凑，减少重复左值 | 仅 5 种算术复合；位运算未引入故无 `&=` 等 |
+| 4 | `and / or / not` | Lua / Python | 关键字 token `KW_AND/KW_OR/KW_NOT` 与 `&&/\|\|/!` 等同 | 可读性高，跨语言习惯兼容 | 需在 lexer 关键字区声明；`and/or` 保持返回操作数语义 |
+| 5 | `->` lambda | Groovy（`->` 闭包） | `x -> expr` 与 `(a,b) -> expr` 两种参数形态（`() -> expr` 零参亦支持） | 高阶函数传参一行搞定（`map(xs, x -> x*2)`） | 仅表达式体（无 block 体）；与 `fn` 声明互补 |
+| 6 | `in` 成员判定 | Python / SQL | `value in container` 比较层规则，支持 list/map/string/range | 条件判断直白（`k in m`、`"a" in s`） | 与 `for x in y` 共用关键字 `KW_IN`；新增 `IN` 指令 |
+| 7 | `${expr}` 插值 | JS 模板串 / Groovy GString | 与既有 `{expr}` 并存，双引号串内两种写法均可 | 熟悉度最高；与 `{expr}` 不冲突（`$` 只在紧跟 `{` 时触发） | 词法层仍整段收串，片段化在适配层（ZTokenizer） |
+| 8 | `for (x in y)` 括号可选 | 通用面试题式兼容 | `forStmt` 两条分支：带/不带括号均可 | 习惯 C 系或 Python 系都对 | 括号仅语法糖，无运行时成本 |
+
+## 3. 未吸收与理由
+
+| 候选语法 | 来源 | 不吸收理由 |
+|----------|------|-----------|
+| `=>` 箭头表达式 | C# / JS | 与 `->` 语义完全重复，加一套 token 只是增大 lexer 歧义面 |
+| `?.` 之外的安全索引 `?[` | Kotlin | 场景稀少（数组 null 已被 `?.`+`in` 覆盖），暂无需求 |
+| 管道 `\|>` | Elixir / JS | 方法式调用（`"a,b".split(",").join("-")`）已提供等价链式表达 |
+| `~=` 不等 | Lua | 已有 `!=`，不引入第二套不等号 |
+| `..` 拼接字符串 | Lua | 已有 `+` 拼接（与 Groovy/JS 一致），`..` 保留给区间 `1..5` |
+| `#` 长度前缀 | Lua | 已有 `len(x)` 与 `.size` 属性，`#` 易与注释冲突 |
+| 三元链式 `a ?: b ?: c` | 通用 | 已通过 `?:` 右结合与 `??` 链式覆盖（`a ?? b ?? 7`） |
+| 位运算 `& \| ^ << >>` | 通用 | 脚本层定位为数据/配置脚本，无位操作场景；若未来出现再按规则新增 |
+| 解构赋值 `a, b = ...` | Python | 语法歧义（与序列/元组）与编译复杂度不匹配当前需求 |
+| 块级 lambda `(x) -> { ... }` | Groovy | 表达式体已满足高阶函数；块体可用 `fn` 具名函数 |
+
+## 4. 吸收后的架构（G4 → Handler 枚举 → 指令枚举 → 优化 → VM）
+
+```
+源码
+  │ ZTokenizer           DynamicLexer + ZlangLexer.g4（关键字/多字符运算符/字符串整段）
+  ▼
+G4TreeParser + ZlangParser.g4   保留规则层级的语法树（节点类型=规则名）
+  │
+  ▼
+ZHandler 枚举（34 个常量）        每个语法规则一个 handler：compile(ZCompiler, ASTNode) 发射 ZOpcode
+  │  如 RANGE→MAKE_RANGE、COALESCE→DUP/JUMP_IF_NOT_NULL、LAMBDA→compileLambda+MAKE_CLOSURE
+  ▼
+ZChunk（code + constants + names）
+  │
+  ▼
+ZOptimizer 多趟不动点            常量折叠 → 分支化简 → 跳转线程化 → 死代码消除 → 窥孔
+  │  所有改写经 splice 同步重映射跳转目标（含 ITER_NEXT）
+  ▼
+ZVm 栈式虚拟机                     逐指令执行 ZOpcode（47 个枚举）；帧/词法链/闭包/异常行号
+  │  调试面：行断点（按行进入触发一次）、函数断点、单步回调、ZDebugFrame 快照
+  ▼
+执行结果
+```
+
+- 词法、语法均由 `.g4` 驱动：`ZlangLexer.g4`（23 个 `.g4` 之一）+ `ZlangParser.g4`；
+  新增语法点 = **改 g4 增规则 + 加 ZHandler 常量**，VM 指令集不变时无需改 `ZVm`。
+- 底层最小指令集完全枚举：`ZOpcode` 47 个，编码统一为 `(opcode, a, b, line)`；
+  `a` 为常量/名字池下标或跳转目标或计数，`b` 为调用参数个数，`line` 为源码行号（调试/报错定位）。
+- 优化可观察：`1 + 2 * 3` 被常量折叠成单条 `CONST 7`；`if false {...}` 死分支清除后结果不变。
+
+## 5. 断点调试面（2026-12-31 新增）
+
+| API | 说明 |
+|-----|------|
+| `ZLang.breakpoint(int line)` | 任意函数/主程序的源码行断点（通配） |
+| `ZLang.breakpoint(String fn, int line)` | 限定函数的源码行断点 |
+| `ZLang.onBreak(ZVm.DebugHook)` | 命中回调，返回 `false` 中止执行（抛 `调试器中止执行`） |
+| `ZLang.onStep(ZVm.StepHook)` | 每条指令执行前单步回调 |
+| `ZLang.lastBreakFrame()` | 最近一次命中时的 `ZDebugFrame`（变量/栈快照，定格在断点时刻） |
+| `ZLang.clearBreakpoints()` | 清空断点 |
+| `ZDebugFrame` | `line()/function()/depth()/pc()/has()/get()/variables()/stackTrace()/vm()` |
+
+断点绑定**源码行**（指令携带 `line`）：同一行只在进入该行时命中一次，循环回边/跳转落地后重新进入；
+常量折叠后原行号被保留，断点仍落在对应源码行。
+
+## 6. 测试守卫
+
+- `ZLangTest`（22）＋ `CrossEngineParityTest`（39 场景 zlang/groovy/lua 三引擎对拍）保持全绿；
+- `ZLangPipelineTest`（14）：管线/枚举指令/常量折叠/优化幂等/8 项语法糖/语法错误中文消息；
+- `ZLangDebugTest`（9）：行断点单次命中、函数断点变量与栈、循环多次命中、通配断点、单步、
+  中止执行、compile 保留断点、优化后行号绑定、lastBreakFrame/clearBreakpoints；
+- kernel：`G4TreeParserTest`（6）＋既有 118 个测试全绿，支撑 G4 语法树与失败行定位。

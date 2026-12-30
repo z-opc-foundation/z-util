@@ -34,14 +34,17 @@ public class ZTokenizer {
                 tokens.add(mapped);
             }
         }
-        tokens.add(new ZToken(ZTokenType.EOF, "", null, clean.isEmpty() ? 1 : clean.split("\n", -1).length));
+        // 不发射 EOF token：G4TreeParser 在输入耗尽处合成 EOF 终结符节点，
+        // 这样同一套 token 流既可用于 program（content EOF）也可用于 expression 子表达式解析
         return tokens;
     }
 
     // ---------------------------------------------------------------- kernel 映射
 
     private static ZToken map(com.zifang.util.dsl.token.Token t) {
-        switch (t.getTokenName()) {
+        String name = t.getTokenName();
+        switch (name) {
+            // 多字符运算符
             case "EQ":
                 return sym(ZTokenType.EQ, t);
             case "NEQ":
@@ -60,6 +63,56 @@ public class ZTokenizer {
                 return sym(ZTokenType.ELVIS, t);
             case "DOTQ":
                 return sym(ZTokenType.DOTQ, t);
+            case "COALESCE":
+                return sym(ZTokenType.COALESCE, t);
+            case "POW":
+                return sym(ZTokenType.POW, t);
+            case "PLUS_ASSIGN":
+                return sym(ZTokenType.PLUS_ASSIGN, t);
+            case "MINUS_ASSIGN":
+                return sym(ZTokenType.MINUS_ASSIGN, t);
+            case "STAR_ASSIGN":
+                return sym(ZTokenType.STAR_ASSIGN, t);
+            case "SLASH_ASSIGN":
+                return sym(ZTokenType.SLASH_ASSIGN, t);
+            case "PERCENT_ASSIGN":
+                return sym(ZTokenType.PERCENT_ASSIGN, t);
+            case "ARROW":
+                return sym(ZTokenType.ARROW, t);
+            // 关键字（词法层直接产出，终结符名即 KW_*）
+            case "KW_IF":
+                return sym(ZTokenType.KW_IF, t);
+            case "KW_ELIF":
+                return sym(ZTokenType.KW_ELIF, t);
+            case "KW_ELSE":
+                return sym(ZTokenType.KW_ELSE, t);
+            case "KW_WHILE":
+                return sym(ZTokenType.KW_WHILE, t);
+            case "KW_FOR":
+                return sym(ZTokenType.KW_FOR, t);
+            case "KW_IN":
+                return sym(ZTokenType.KW_IN, t);
+            case "KW_FN":
+                return sym(ZTokenType.KW_FN, t);
+            case "KW_RETURN":
+                return sym(ZTokenType.KW_RETURN, t);
+            case "KW_BREAK":
+                return sym(ZTokenType.KW_BREAK, t);
+            case "KW_CONTINUE":
+                return sym(ZTokenType.KW_CONTINUE, t);
+            case "KW_TRUE":
+                return sym(ZTokenType.KW_TRUE, t);
+            case "KW_FALSE":
+                return sym(ZTokenType.KW_FALSE, t);
+            case "KW_NULL":
+                return sym(ZTokenType.KW_NULL, t);
+            case "KW_AND":
+                return sym(ZTokenType.KW_AND, t);
+            case "KW_OR":
+                return sym(ZTokenType.KW_OR, t);
+            case "KW_NOT":
+                return sym(ZTokenType.KW_NOT, t);
+            // 单字符符号
             case "ASSIGN":
                 return sym(ZTokenType.ASSIGN, t);
             case "LT":
@@ -101,22 +154,24 @@ public class ZTokenizer {
             case "RBRACE":
                 return sym(ZTokenType.RBRACE, t);
             case "NEWLINE":
-                return new ZToken(ZTokenType.NEWLINE, "\\n", null, t.getLine());
+                return new ZToken(ZTokenType.NEWLINE, "\n", null, t.getLine(), t.getColumn(), name);
             case "INT":
-                return new ZToken(ZTokenType.INT, t.getText(), t.getText(), t.getLine());
+                return new ZToken(ZTokenType.INT, t.getText(), t.getText(), t.getLine(), t.getColumn(), name);
             case "DOUBLE":
-                return new ZToken(ZTokenType.DOUBLE, t.getText(), Double.valueOf(t.getText()), t.getLine());
+                return new ZToken(ZTokenType.DOUBLE, t.getText(), Double.valueOf(t.getText()), t.getLine(),
+                        t.getColumn(), name);
             case "DqString":
                 return mapDoubleQuoted(t);
             case "SqString":
                 return new ZToken(ZTokenType.STRING, unquoteSq(t.getText()),
-                        unquoteSq(t.getText()), t.getLine());
+                        unquoteSq(t.getText()), t.getLine(), t.getColumn(), name);
             case "IDENT": {
                 String text = t.getText();
+                // 词法层已按 KW_* 规则优先切出关键字；此处 keywordOf 仅兜底
                 ZTokenType keyword = keywordOf(text);
                 return keyword != null
-                        ? new ZToken(keyword, text, text, t.getLine())
-                        : new ZToken(ZTokenType.IDENT, text, text, t.getLine());
+                        ? new ZToken(keyword, text, text, t.getLine(), t.getColumn(), keyword.name())
+                        : new ZToken(ZTokenType.IDENT, text, text, t.getLine(), t.getColumn(), name);
             }
             default:
                 // AnyChar（容错产物，如未配对符号）交由解析层报错语境；空白丢弃
@@ -125,7 +180,7 @@ public class ZTokenizer {
     }
 
     private static ZToken sym(ZTokenType type, com.zifang.util.dsl.token.Token t) {
-        return new ZToken(type, t.getText(), t.getText(), t.getLine());
+        return new ZToken(type, t.getText(), t.getText(), t.getLine(), t.getColumn(), t.getTokenName());
     }
 
     /** 双引号串：含 { 即走插值片段化，否则普通 STRING */
@@ -134,7 +189,7 @@ public class ZTokenizer {
         String body = raw.substring(1, raw.length() - 1);
         if (!body.contains("{")) {
             String unescaped = unquoteDq(body, t.getLine());
-            return new ZToken(ZTokenType.STRING, unescaped, unescaped, t.getLine());
+            return new ZToken(ZTokenType.STRING, unescaped, unescaped, t.getLine(), t.getColumn(), "DqString");
         }
         java.util.List<Object> parts = new java.util.ArrayList<>();
         StringBuilder literal = new StringBuilder();
@@ -147,8 +202,13 @@ public class ZTokenizer {
                 literal.append(escapeOf(body.charAt(++i), t.getLine()));
                 continue;
             }
+            boolean dollarInterp = c == '$' && i + 1 < body.length() && body.charAt(i + 1) == '{';
+            if (dollarInterp) {
+                i++;
+                c = '{';
+            }
             if (c == '{') {
-                if (i + 1 < body.length() && body.charAt(i + 1) == '{') {
+                if (!dollarInterp && i + 1 < body.length() && body.charAt(i + 1) == '{') {
                     i++;
                     literal.append('{');
                     continue;
@@ -187,7 +247,7 @@ public class ZTokenizer {
         if (literal.length() > 0) {
             parts.add(literal.toString());
         }
-        return new ZToken(ZTokenType.INTERP_STRING, "", parts, t.getLine());
+        return new ZToken(ZTokenType.INTERP_STRING, "", parts, t.getLine(), t.getColumn(), "DqString");
     }
 
     private static String unquoteSq(String raw) {

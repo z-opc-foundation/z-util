@@ -146,7 +146,8 @@ public class G4FileParser {
         body = line.substring(sepIdx + (colon2Idx >= 0 && colon2Idx == sepIdx ? 2 : 1), semiIdx).trim();
 
         boolean isHidden = false;
-        int actionIdx = body.indexOf("->");
+        // 只在字面量与字符类之外识别 -> 动作，否则 '->' 这类词法字面量会被误当通道动作截断
+        int actionIdx = indexOfArrowOutsideLiteral(body);
         if (actionIdx >= 0) {
             String action = body.substring(actionIdx + 2).trim();
             if (action.contains("HIDDEN")) {
@@ -160,6 +161,36 @@ public class G4FileParser {
         G4Rule rule = new G4Rule(name, type, body, isFragment);
         rule.setHidden(isHidden);
         return rule;
+    }
+
+
+    /**
+     * 查找字面量（'...' / "..."）与字符类（[...]）之外的顶层 {@code ->} 位置，找不到返回 -1。
+     */
+    private static int indexOfArrowOutsideLiteral(String body) {
+        boolean inString = false;
+        char stringChar = 0;
+        boolean inCharClass = false;
+        for (int i = 0; i < body.length() - 1; i++) {
+            char ch = body.charAt(i);
+            if (!inString && !inCharClass && (ch == '\'' || ch == '"')) {
+                inString = true;
+                stringChar = ch;
+            } else if (inString && ch == '\\' && i + 1 < body.length()) {
+                i++;
+            } else if (inString && ch == stringChar) {
+                inString = false;
+            } else if (!inString && !inCharClass && ch == '[') {
+                inCharClass = true;
+            } else if (!inString && inCharClass && ch == '\\' && i + 1 < body.length()) {
+                i++;
+            } else if (!inString && inCharClass && ch == ']') {
+                inCharClass = false;
+            } else if (!inString && !inCharClass && ch == '-' && body.charAt(i + 1) == '>') {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**
