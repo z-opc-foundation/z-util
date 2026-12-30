@@ -35,10 +35,12 @@
             <artifactId>log4j-slf4j2-impl</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- https://mvnrepository.com/artifact/com.alibaba/druid -->
+        <!-- druid 降 test（2026-12-30）：默认数据源已切自研 ZPoolDataSource
+             （pattern-pool 之上）；druid 与 HikariCP 一样仅作对照基准依赖 -->
         <dependency>
             <groupId>com.alibaba</groupId>
             <artifactId>druid</artifactId>
+            <scope>test</scope>
         </dependency>
 
         <!-- jakarta.persistence-api 3.0.0（2026-10-30 SB3 火车，原 javax.persistence-api 2.2） -->

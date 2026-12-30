@@ -1,6 +1,7 @@
 package com.zifang.util.db.context;
 
-import com.alibaba.druid.pool.DruidDataSource;
+import com.zifang.util.db.pool.ZPoolConfig;
+import com.zifang.util.db.pool.ZPoolDataSource;
 import com.zifang.util.core.lang.exception.BusinessException;
 import com.zifang.util.db.dialect.H2Dialect;
 import com.zifang.util.db.dialect.MySqlDialect;
@@ -78,7 +79,7 @@ public class DataSourceRegistryTest {
 
     @Test
     public void rebindSwapsPoolAndKeepsDatabase() {
-        DruidDataSource first = (DruidDataSource) registry.register(h2("report", "reg_rebind"));
+        ZPoolDataSource first = (ZPoolDataSource) registry.register(h2("report", "reg_rebind"));
         try (java.sql.Connection conn = first.getConnection();
              java.sql.Statement st = conn.createStatement()) {
             st.execute("CREATE TABLE kept(id INT PRIMARY KEY)");
@@ -102,7 +103,7 @@ public class DataSourceRegistryTest {
 
     @Test
     public void unregisterClosesAndIsIdempotent() {
-        DruidDataSource pool = (DruidDataSource) registry.register(h2("report", "reg_unreg"));
+        ZPoolDataSource pool = (ZPoolDataSource) registry.register(h2("report", "reg_unreg"));
         assertTrue(registry.unregister("report"));
         assertTrue( pool.isClosed(), "注销应关闭连接池");
         assertFalse(registry.unregister("report"));
@@ -162,10 +163,11 @@ public class DataSourceRegistryTest {
     public void poolSpecAppliesAndFactoryAdapterResolves() {
         registry.poolSpec(PoolSpec.defaults().initialSize(1).minIdle(1).maxActive(3).keepAlive(false));
         assertEquals(3, registry.poolSpec().getMaxActive());
-        DruidDataSource pool = (DruidDataSource) registry.register(h2("report", "reg_spec"));
-        assertEquals(3, pool.getMaxActive());
-        assertEquals(1, pool.getInitialSize());
-        assertFalse(pool.isKeepAlive());
+        ZPoolDataSource pool = (ZPoolDataSource) registry.register(h2("report", "reg_spec"));
+        ZPoolConfig applied = pool.getPoolConfig();
+        assertEquals(3, applied.getMaximumPoolSize());
+        assertEquals(1, applied.getMinimumIdle());
+        assertEquals(0L, applied.getKeepaliveTime());
         assertEquals(MySqlDialect.ID, new MySqlDialect().id());
         DataSource viaFactory = registry.factoryFor("report").getDatasource();
         assertSame(pool, viaFactory);
@@ -207,8 +209,8 @@ public class DataSourceRegistryTest {
 
     @Test
     public void closeReleasesEverything() {
-        DruidDataSource a = (DruidDataSource) registry.register(h2("one", "reg_close"));
-        DruidDataSource b = (DruidDataSource) registry.register(h2("two", "reg_close2"));
+        ZPoolDataSource a = (ZPoolDataSource) registry.register(h2("one", "reg_close"));
+        ZPoolDataSource b = (ZPoolDataSource) registry.register(h2("two", "reg_close2"));
         registry.close();
         assertTrue(a.isClosed());
         assertTrue(b.isClosed());

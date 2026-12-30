@@ -1,7 +1,8 @@
 package com.zifang.util.db.test0;
 
-import com.alibaba.druid.pool.DruidDataSource;
 import com.zifang.util.db.context.DatasourceFactory;
+import com.zifang.util.db.pool.ZPoolConfig;
+import com.zifang.util.db.pool.ZPoolDataSource;
 
 import javax.sql.DataSource;
 
@@ -10,7 +11,7 @@ import javax.sql.DataSource;
  */
 public class MysqlDatasourceFactory implements DatasourceFactory {
 
-    private DruidDataSource dataSource = null;
+    private ZPoolDataSource dataSource = null;
 
     @Override
     /**
@@ -21,31 +22,24 @@ public class MysqlDatasourceFactory implements DatasourceFactory {
 
         try {
             if (dataSource == null) {
-                dataSource = new DruidDataSource();
+                ZPoolConfig cfg = new ZPoolConfig();
                 //设置连接参数
-                dataSource.setUrl("jdbc:mysql://47.104.173.209:3308/micro?useSSL=false&autoReconnect=true");
-                dataSource.setDriverClassName("com.mysql.jdbc.Driver");
-                dataSource.setUsername("micro");
-                dataSource.setPassword("123456");
-                //配置初始化大小、最小、最大
-                dataSource.setInitialSize(20);
-                dataSource.setMinIdle(10);
-                dataSource.setMaxActive(50);
+                cfg.setJdbcUrl("jdbc:mysql://47.104.173.209:3308/micro?useSSL=false&autoReconnect=true");
+                cfg.setDriverClassName("com.mysql.cj.jdbc.Driver");
+                cfg.setUsername("micro");
+                cfg.setPassword("123456");
+                cfg.setMinimumIdle(10);
+                cfg.setMaximumPoolSize(50);
                 //连接泄漏监测
-                dataSource.setRemoveAbandoned(true);
-                dataSource.setRemoveAbandonedTimeout(30);
+                cfg.setLeakDetectionThreshold(30_000L);
                 //配置获取连接等待超时的时间
-                dataSource.setMaxWait(20000);
+                cfg.setConnectionTimeout(20_000L);
                 //配置间隔多久才进行一次检测，检测需要关闭的空闲连接，单位是毫秒
-                dataSource.setTimeBetweenEvictionRunsMillis(20000);
+                cfg.setHousekeepingPeriodMs(20_000L);
                 //防止过期
-                dataSource.setValidationQuery("select 1 from dual");
-                dataSource.setTestWhileIdle(true);
-                dataSource.setTestOnBorrow(true);
-                dataSource.setLogAbandoned(true);
-                dataSource.setKeepAlive(true);
-
-                dataSource.setFilters("stat");
+                cfg.setConnectionTestQuery("select 1 from dual");
+                cfg.setKeepaliveTime(30_000L);
+                dataSource = new ZPoolDataSource(cfg);
             } else {
                 return dataSource;
             }

@@ -1,12 +1,13 @@
 package com.zifang.util.db.context;
 
-import com.alibaba.druid.pool.DruidDataSource;
 import com.zifang.util.core.lang.StringUtil;
 import com.zifang.util.core.lang.exception.BusinessException;
 import com.zifang.util.core.meta.BaseStatusCode;
 import com.zifang.util.db.dialect.Dialect;
 import com.zifang.util.db.dialect.Dialects;
 import com.zifang.util.db.meta.DataSourceDTO;
+import com.zifang.util.db.pool.ZPoolConfig;
+import com.zifang.util.db.pool.ZPoolDataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -167,7 +168,7 @@ public class DataSourceRegistry implements AutoCloseable {
         String provided = trimToNull(def.getJdbcUrl());
         Dialect dialect = provided == null ? Dialects.resolve(def.getDatasourceType()) : Dialects.forJdbcUrl(provided);
         String url = provided == null ? dialect.buildUrl(def) : provided;
-        DruidDataSource pool = buildPool(dialect, def, url, spec == null ? poolSpec : spec);
+        ZPoolDataSource pool = buildPool(dialect, def, url, spec == null ? poolSpec : spec);
         try (Connection conn = pool.getConnection();
              Statement st = conn.createStatement()) {
             st.execute(dialect.validationQuery());
@@ -194,32 +195,28 @@ public class DataSourceRegistry implements AutoCloseable {
         return code.trim();
     }
 
-    private static DruidDataSource buildPool(Dialect dialect, DataSourceDTO def, String url, PoolSpec spec) {
-        DruidDataSource pool = new DruidDataSource();
-        pool.setName(def.getDatasourceCode());
-        pool.setDriverClassName(dialect.driverClassName());
-        pool.setUrl(url);
-        pool.setUsername(def.getUserName());
-        pool.setPassword(def.getPw());
-        pool.setInitialSize(spec.getInitialSize());
-        pool.setMinIdle(spec.getMinIdle());
-        pool.setMaxActive(spec.getMaxActive());
-        pool.setMaxWait(spec.getMaxWaitMillis());
-        pool.setValidationQuery(dialect.validationQuery());
-        pool.setValidationQueryTimeout(spec.getValidationTimeoutMillis() / 1000);
-        pool.setTestOnBorrow(false);
-        pool.setTestOnReturn(false);
-        pool.setTestWhileIdle(true);
-        pool.setTimeBetweenEvictionRunsMillis(spec.getIdleCheckMillis());
-        pool.setMinEvictableIdleTimeMillis(spec.getMinEvictableMillis());
-        pool.setKeepAlive(spec.isKeepAlive());
-        return pool;
+    private static ZPoolDataSource buildPool(Dialect dialect, DataSourceDTO def, String url, PoolSpec spec) {
+        ZPoolConfig cfg = new ZPoolConfig();
+        cfg.setPoolName(def.getDatasourceCode());
+        cfg.setDriverClassName(dialect.driverClassName());
+        cfg.setJdbcUrl(url);
+        cfg.setUsername(def.getUserName());
+        cfg.setPassword(def.getPw());
+        cfg.setMinimumIdle(spec.getMinIdle());
+        cfg.setMaximumPoolSize(spec.getMaxActive());
+        cfg.setConnectionTimeout(spec.getMaxWaitMillis());
+        cfg.setConnectionTestQuery(dialect.validationQuery());
+        cfg.setValidationTimeout(spec.getValidationTimeoutMillis());
+        cfg.setHousekeepingPeriodMs(spec.getIdleCheckMillis());
+        cfg.setIdleTimeout(spec.getMinEvictableMillis());
+        cfg.setKeepaliveTime(spec.isKeepAlive() ? 30_000L : 0L);
+        // 完全懒建连（0=跳过初始化建连）：探活统一走 open() 的 validationQuery（与原 druid 口径一致）
+        cfg.setInitializationFailTimeout(0L);
+        return new ZPoolDataSource(cfg);
     }
 
     private static void closeQuietly(DataSource dataSource) {
-        if (dataSource instanceof DruidDataSource) {
-            ((DruidDataSource) dataSource).close();
-        } else if (dataSource instanceof AutoCloseable) {
+        if (dataSource instanceof AutoCloseable) {
             try {
                 ((AutoCloseable) dataSource).close();
             } catch (Exception e) {
