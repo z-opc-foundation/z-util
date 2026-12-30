@@ -1,15 +1,15 @@
-# github-api → okhttp 迁移路线图
+# github-api → 自研 GitHub REST 迁移路线图
 
 > z-util-devops-git 切换 GitHub REST 入口的工程级迁接表。
 >
-> **状态**：v0 切片已落地（commit `c40a3f33`），3 个端点真跑 okhttp；其余端点按本表勾选逐项收口。
+> **状态**：全部端点已落地（`[x]` 即实跑 + 测试绿）。底层先后走过 okhttp、现为 JDK 17 `java.net.http.HttpClient`（2026-12-30 OkHttp 全线退场，本层无第三方 HTTP 依赖）。
 > 勾选规则：`[x]` = 已实跑 + 测试绿；`[ ]` = 未实现。
 
 ---
 
 ## 一、动机
 
-`org.kohsuke:github-api`（hub4j）1.330 拖入的传递依赖树里，`commons-lang3 / okio / commons-codec / commons-io / jcabi-github / commons-compress` … 等 20+ 个 jar 长期位于 Dependabot HIGH 区。仓库**实测全 workspace 零代码消费方**（2026-10-01 扫 `com.zifang.util.devops` import 0 命中）。GitHub REST 本质只是「OAuth 头 + HTTP 调用 + JSON 解析」，本仓已有 okhttp + z-util-parser-json，自己实现一层更可控。
+`org.kohsuke:github-api`（hub4j）1.330 拖入的传递依赖树里，`commons-lang3 / okio / commons-codec / commons-io / jcabi-github / commons-compress` … 等 20+ 个 jar 长期位于 Dependabot HIGH 区。仓库**实测全 workspace 零代码消费方**（2026-10-01 扫 `com.zifang.util.devops` import 0 命中）。GitHub REST 本质只是「OAuth 头 + HTTP 调用 + JSON 解析」，本仓已有 z-util-parser-json 与 JDK `HttpClient`，自己实现一层更可控。
 
 ---
 
@@ -23,8 +23,8 @@
 
 地基：`com.zifang.util.devops.git.github.http.GithubHttpClient`
 - 构造：`(baseUrl, token)` —— Enterprise 走 `config.getApiUrl()`
-- 鉴权：`Authorization: token {token}` 拦截器；公共头 `Accept: application/vnd.github+json` + `X-GitHub-Api-Version: 2022-11-28`
-- 三个高层 method：`getJsonObject(path)` / `getJsonArray(path)` / `postJson(path, body)`
+- 鉴权：构造时固化 `Authorization: token {token}` 头（等价旧 interceptor）；公共头 `Accept: application/vnd.github+json` + `X-GitHub-Api-Version: 2022-11-28`
+- 高层 method：`getJsonObject(path)` / `getJsonArray(path)` / `postJson` / `patchJson` / `putJson` / `delete`
 - 非 2xx 一律抛 `GithubHttpException`（继承 `IOException`，与原 github-api 语义对齐）
 - 超时：连接 10s / 读取 30s
 
@@ -142,9 +142,6 @@ POJO（`com.zifang.util.devops.git.github.model`）：`Repository` / `User` / `B
 try (MockGithubServer mock = MockGithubServer.respondTo(
         "GET", "/repos/octocat/Hello-World",
         "{\"full_name\":\"octocat/Hello-World\", ...}", 200)) {
-    Repository r = mock.newClient()
-            .getJsonObject("/repos/octocat/Hello-World") is not how client is used;
-    // actually:
     Repository r = new RepositoryApiWrapper(mock.newClient(), "octocat", "Hello-World").get();
 }
 ```
@@ -163,5 +160,5 @@ try (MockGithubServer mock = MockGithubServer.respondTo(
 ## 七、与 z-util-devops-git 其它面的关系
 
 - 复用 `z-util-parser-json` 的 `JsonObject` / `JsonArray`，不引新 JSON 库
-- 复用 `okhttp3` —— 本仓 `z-util-devops-nexus` 已经在用同一版本（根 DM 管），零版本分叉
+- 底层用 JDK `HttpClient`（与 `z-util-http-core` / `z-util-devops-nexus` 同一套，零第三方 HTTP 依赖、零版本分叉）
 - 与 `git/operations/GitClient`（jgit 层）**职责分明**：jgit 管本地仓库 + 协议层 Git 操作；`github/` 包管 GitHub 平台 REST
