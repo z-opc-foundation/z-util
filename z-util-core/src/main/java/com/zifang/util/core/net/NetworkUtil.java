@@ -1,5 +1,9 @@
 package com.zifang.util.core.net;
 
+import org.slf4j.LoggerFactory;
+
+import org.slf4j.Logger;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.net.*;
@@ -14,6 +18,9 @@ import static com.zifang.util.core.Const.Symbol.MINUS;
  * 网络操作类
  */
 public class NetworkUtil {
+
+    private static final Logger log = LoggerFactory.getLogger(NetworkUtil.class);
+
 
     /**
      * 默认的localhost
@@ -102,7 +109,7 @@ public class NetworkUtil {
             // 取最后一个
             return ipList.get(ipList.size() - 1);
         } catch (SocketException e) {
-            e.printStackTrace();
+            log.warn("获取本地IP失败，回退到默认地址 {}", DEFAULT_LOCALHOST, e);
         }
         return DEFAULT_LOCALHOST;
     }
@@ -159,7 +166,7 @@ public class NetworkUtil {
                 }
             }
         } catch (SocketException e) {
-            e.printStackTrace();
+            log.warn("获取本地有效IPv4失败，回退到回环地址", e);
         }
         // 若未找到有效IP，返回回环地址作为 fallback
         return InetAddress.getLoopbackAddress().getHostAddress();

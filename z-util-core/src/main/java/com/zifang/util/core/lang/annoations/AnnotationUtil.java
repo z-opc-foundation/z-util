@@ -1,5 +1,9 @@
 package com.zifang.util.core.lang.annoations;
 
+import org.slf4j.LoggerFactory;
+
+import org.slf4j.Logger;
+
 
 import java.lang.annotation.*;
 import java.lang.reflect.AccessibleObject;
@@ -14,6 +18,9 @@ import java.lang.reflect.Method;
  * @author zifang
  */
 public class AnnotationUtil {
+
+    private static final Logger log = LoggerFactory.getLogger(AnnotationUtil.class);
+
 
     public static ElementType[] defaultElementTypes = new ElementType[]{
             ElementType.TYPE,
@@ -127,7 +134,7 @@ public class AnnotationUtil {
             method.setAccessible(true);
             return (T) method.invoke(annotation);
         } catch (NoSuchMethodException | InvocationTargetException | IllegalAccessException e) {
-            e.printStackTrace();
+            log.warn("读取注解属性 {} 失败", propertyName, e);
         }
         return null;
     }

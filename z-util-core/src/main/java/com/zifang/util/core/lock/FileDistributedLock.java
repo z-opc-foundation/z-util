@@ -98,6 +98,7 @@ public class FileDistributedLock implements DistributedLock {
             ch.write(buf);
             ch.truncate(bytes.length);
         } catch (IOException ignored) {
+            // token 写入失败不致命，锁的持有由文件本身保证
         }
     }
 }

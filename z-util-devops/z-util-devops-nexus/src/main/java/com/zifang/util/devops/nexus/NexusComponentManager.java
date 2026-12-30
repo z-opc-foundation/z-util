@@ -16,6 +16,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 /**
@@ -37,6 +39,8 @@ import java.util.stream.Collectors;
  * @version 1.0.0
  */
 public class NexusComponentManager {
+
+    private static final Logger LOG = Logger.getLogger(NexusComponentManager.class.getName());
 
     public static final String respository = "maven-releases";
     /**
@@ -200,14 +204,13 @@ public class NexusComponentManager {
                     //search(repository, groupId, artifactId, list, token);
                 }
             } else {
-                System.out.println(String.format("组件搜索出错，http响应代码：%d", status));
+                LOG.warning(String.format("组件搜索出错，http响应代码：%d", status));
             }
         } catch (IOException e) {
-            e.printStackTrace();
-            System.out.println("组件搜索出错，IO 异常：" + e.getMessage());
+            LOG.log(Level.WARNING, "组件搜索出错，IO 异常：" + e.getMessage(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            System.out.println("组件搜索被中断");
+            LOG.warning("组件搜索被中断");
         }
     }
 
@@ -225,16 +228,15 @@ public class NexusComponentManager {
             if (status == 204) {
                 successDeleteTotal++;
             } else {
-                System.out.println(String.format("组件【%s-%s-%s】删除失败，http响应代码：%d",
+                LOG.warning(String.format("组件【%s-%s-%s】删除失败，http响应代码：%d",
                         component.getRepository(), component.getGroup(), component.getName(), component.getVersion(), status));
             }
         } catch (IOException e) {
-            e.printStackTrace();
-            System.out.println(String.format("组件【%s-%s-%s】删除失败，IO 异常：%s",
-                    component.getRepository(), component.getGroup(), component.getName(), component.getVersion(), e.getMessage()));
+            LOG.log(Level.WARNING, String.format("组件【%s-%s-%s】删除失败，IO 异常：%s",
+                    component.getRepository(), component.getGroup(), component.getName(), component.getVersion(), e.getMessage()), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            System.out.println("组件删除被中断");
+            LOG.warning("组件删除被中断");
         }
     }
 
@@ -271,8 +273,6 @@ public class NexusComponentManager {
     public Boolean checkExistGav(String groupId, String artifactId, String version) {
 
         List<Component> list = search(respository);
-
-        System.out.print(list);
 
         List<Component> filted = list.stream()
                 .filter(e -> e.getGroup().equals(groupId) && e.getName().equals(artifactId) && e.getVersion().equals(version))

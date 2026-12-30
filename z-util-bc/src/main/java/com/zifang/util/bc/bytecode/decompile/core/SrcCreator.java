@@ -25,6 +25,8 @@ import java.util.Map.Entry;
 public class SrcCreator {
 
     private static final String INDENT = "\t\t";
+    private static final java.util.regex.Pattern TYPE_DESCRIPTOR_PATTERN =
+            java.util.regex.Pattern.compile("L([\\w/$]+);");
 
     /**
      * 根据 ClassFile 对象，生成 Java 源代码
@@ -90,8 +92,48 @@ public class SrcCreator {
      */
     private static Set<String> collectImports(ClassFile classFile) {
         Set<String> imports = new TreeSet<>();
-        // TODO: 分析字段类型，添加需要的导入
+        List<AbstractConstantPool> poolList = classFile.poolInfo.getPoolList();
+        String className = classFile.getClassName();
+        int lastSlash = className.lastIndexOf('/');
+        String currentPackage = lastSlash < 0 ? "" : className.substring(0, lastSlash).replace('/', '.');
+
+        for (int i = 0; i < classFile.fieldInfo.getFieldCount(); i++) {
+            FieldInfo fieldInfo = classFile.fieldInfo.getField(i);
+            collectDescriptorImports(getUtf8String(poolList, fieldInfo.getDescriptorIndex().value - 1),
+                    currentPackage, imports);
+        }
+        for (int i = 0; i < classFile.methodInfo.getMethodCount(); i++) {
+            MethodInfo methodInfo = classFile.methodInfo.getMethod(i);
+            collectDescriptorImports(getUtf8String(poolList, methodInfo.getDescriptorIndex().value - 1),
+                    currentPackage, imports);
+        }
         return imports;
+    }
+
+    /**
+     * 从 JVM 描述符中提取外部类型并登记导入。
+     */
+    private static void collectDescriptorImports(String descriptor, String currentPackage, Set<String> imports) {
+        if (descriptor == null || descriptor.isEmpty()) {
+            return;
+        }
+        java.util.regex.Matcher matcher = TYPE_DESCRIPTOR_PATTERN.matcher(descriptor);
+        while (matcher.find()) {
+            String internalName = matcher.group(1);
+            if (internalName.indexOf('$') >= 0) {
+                continue;
+            }
+            String qualified = internalName.replace('/', '.');
+            if (qualified.startsWith("java.lang.")) {
+                continue;
+            }
+            int dot = qualified.lastIndexOf('.');
+            String pkg = dot < 0 ? "" : qualified.substring(0, dot);
+            if (pkg.equals(currentPackage)) {
+                continue;
+            }
+            imports.add(qualified);
+        }
     }
 
     /**

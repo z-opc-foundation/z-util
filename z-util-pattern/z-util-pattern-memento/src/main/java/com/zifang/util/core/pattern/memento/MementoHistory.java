@@ -223,6 +223,7 @@ public class MementoHistory<T> {
             try {
                 listener.onEvent(event, fromState, toState);
             } catch (Exception ignored) {
+                // 监听器异常不影响历史记录主流程
             }
         }
     }

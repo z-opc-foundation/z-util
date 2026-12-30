@@ -6,6 +6,7 @@ import com.zifang.util.numpy.Shape;
 
 import java.util.List;
 import java.util.Random;
+import java.util.logging.Logger;
 
 /**
  * GAN (Generative Adversarial Network) implementation.
@@ -19,6 +20,8 @@ import java.util.Random;
  * 2. Train G: loss = -log(D(G(z))) (maximize D's error)
  */
 public class GAN {
+
+    private static final Logger LOG = Logger.getLogger(GAN.class.getName());
 
     private static final double EPSILON = 1e-12;
     private Module generator;
@@ -87,8 +90,8 @@ public class GAN {
                 if (batch % 100 == 0) {
                     double discLoss = computeDiscriminatorLoss(realBatch, noise);
                     double genLoss = computeGeneratorLoss(noise);
-                    System.out.printf("Epoch [%d/%d] Batch [%d/%d] Disc Loss: %.4f Gen Loss: %.4f%n",
-                            epoch + 1, epochs, batch + 1, numBatches, discLoss, genLoss);
+                    LOG.info(String.format("Epoch [%d/%d] Batch [%d/%d] Disc Loss: %.4f Gen Loss: %.4f",
+                            epoch + 1, epochs, batch + 1, numBatches, discLoss, genLoss));
                 }
             }
         }

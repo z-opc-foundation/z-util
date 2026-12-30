@@ -152,6 +152,7 @@ public class CommandParser<C extends CommandContext> {
                 return Long.parseLong(value);
             }
         } catch (NumberFormatException ignored) {
+            // 非数字字面量，按字符串/列表等后续格式继续解析
         }
 
         // 列表格式 [a,b,c]

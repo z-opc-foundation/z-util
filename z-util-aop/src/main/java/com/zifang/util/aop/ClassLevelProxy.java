@@ -5,6 +5,8 @@ import com.zifang.util.aop.aopgen.SourceProxyFactory;
 import com.zifang.util.aop.aspects.Aspect;
 
 import java.lang.reflect.Method;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -26,6 +28,8 @@ import java.util.concurrent.ConcurrentMap;
  * }</pre>
  */
 public final class ClassLevelProxy {
+
+    private static final Logger LOGGER = Logger.getLogger(ClassLevelProxy.class.getName());
 
     @SuppressWarnings("rawtypes")
     private static final ConcurrentMap<Class<? extends Advise>, Advise> ADVICE_CACHE = new ConcurrentHashMap<>();
@@ -90,7 +94,7 @@ public final class ClassLevelProxy {
                 Advise.Chain chain = () -> returnVal;
                 advise.around(target, method, args, chain);
             } catch (Throwable t) {
-                System.err.println("[ClassLevelProxy] advise threw: " + t);
+                LOGGER.log(Level.WARNING, "advise threw", t);
             }
             return true;
         }

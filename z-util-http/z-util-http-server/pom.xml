@@ -29,6 +29,12 @@
             <version>${revision}</version>
         </dependency>
 
+        <!-- slf4j-api 自报家门：main 中 HttpServerBuilder 直接使用 -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+
         <!-- test 域日志绑定：TraceContextHolder 写 MDC 需要 SLF4J 实现（无 Provider 时 NOP 不落 MDC） -->
         <dependency>
             <groupId>org.apache.logging.log4j</groupId>

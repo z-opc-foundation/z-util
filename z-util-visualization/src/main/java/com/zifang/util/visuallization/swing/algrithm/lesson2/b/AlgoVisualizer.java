@@ -47,7 +47,7 @@ public class AlgoVisualizer {
         int sceneWidth = 800;
         int sceneHeight = 800;
 
-        // TODO: 根据需要设置其他参数，初始化visualizer
+        // 创建并展示可视化窗口
         AlgoVisualizer visualizer = new AlgoVisualizer(sceneWidth, sceneHeight);
     }
 

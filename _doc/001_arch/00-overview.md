@@ -19,13 +19,13 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 **坐标与版本：** `io.github.yuku123:z-util:${revision}`（`packaging=pom`），根 POM
 `<properties><revision>1.2.23</revision>`。**本仓无 parent** —— 2026-10-03 起根 POM 不写
 `<parent>`、也不 import 外部 BOM，第三方版本全部由本仓根 POM 的 `<properties>` +
-`<dependencyManagement>`（120 条）自供，发布出去的根 pom 在 repo1 可被独立解析。
-根 DM 覆盖 **93** 条自家构件（90 个 jar + 3 个聚合 pom；`z-util-serialize-it` /
+`<dependencyManagement>`（124 条）自供，发布出去的根 pom 在 repo1 可被独立解析。
+根 DM 覆盖 **100** 条自家构件（90 个 jar + 10 个聚合 pom；`z-util-serialize-it` /
 `z-util-codegen-it` 为纯测试载体不发布、不进 DM，其余已发布 jar 均在其中）。
 
 **盘面实测：** 仓内共 **103** 个 `pom.xml`（根 1 + 模块 102），其中 **92** 个 `packaging=jar`、
 **10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **33** 个条目。
-受版本控制的 `.java` 共 **2,445** 个（`src/main/java` 下 1,648、`src/test/java` 下 797）。
+Java 源共 **2,433** 个（`src/main/java` 下 1,633、`src/test/java` 下 800）。
 
 ## 2. 模块架构
 
@@ -156,7 +156,7 @@ z-util/
 `z-util-strategy-admin` 的 `DecisionCenterHttpServer` 都基于 JDK `com.sun.net.httpserver.HttpServer`，
 **端口由调用方传入**，本仓不设默认端口。
 
-**上游第三方依赖（根 POM `<dependencyManagement>` 120 条自供）：** `log4j 2.26.1` / `slf4j 2.0.16`
+**上游第三方依赖（根 POM `<dependencyManagement>` 124 条自供）：** `log4j 2.26.1` / `slf4j 2.0.16`
 （配 `log4j-slf4j2-impl`）/ `junit 5.11.4` / `jol-core 0.17`（test）/ `org.eclipse.jgit 5.13.5` /
 `mysql-connector-j 26.7.0` / `jakarta.persistence-api 3.0.0` / `jakarta.inject-api 2.0.1` /
 `jakarta.annotation-api 2.1.1` / `jakarta.servlet-api 6.0.0`（provided）/ `jakarta.mail 2.0.1`；
@@ -174,9 +174,9 @@ ASM、POI / PDFBox、MyBatis、pinyin4j、github-api、kryo、JUnit4 / vintage-e
 
 ## 5. 技术特点
 
-1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，120 条
+1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，124 条
    `dependencyManagement` 全部自供；发布出去的根 pom 在 repo1 可被任何消费者独立解析。
-   DM 集合 = 已发布集合：93 条自家构件（90 jar + 3 聚合 pom），模块 POM 内第三方字面版本 0 处。
+   DM 集合 = 已发布集合：100 条自家构件（90 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
 2. **聚合件 10 个、jar 件 92 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
    `-codegen` / `-doc` / `-msg` / `-devops` / `-all` 只做模块编排，不产 jar。
 3. **自研优先的运行时栈**：HTTP 客户端（JDK HttpClient 封装）、JSON（`parser-json`）、连接池

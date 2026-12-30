@@ -1,5 +1,8 @@
 package com.zifang.util.monitor.thread.utility;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -13,6 +16,8 @@ import java.util.Date;
  * @author zifang
  */
 public final class DateUtils {
+
+    private static final Logger log = LoggerFactory.getLogger(DateUtils.class);
 
     /**
      * 默认日期格式：yyyy-MM-dd。
@@ -123,7 +128,7 @@ public final class DateUtils {
             SimpleDateFormat format = new SimpleDateFormat(formatStr);
             date = format.parse(dateStr);
         } catch (ParseException e) {
-            e.printStackTrace();
+            log.warn("日期解析失败: dateStr={}, format={}", dateStr, formatStr, e);
         }
         return date;
     }

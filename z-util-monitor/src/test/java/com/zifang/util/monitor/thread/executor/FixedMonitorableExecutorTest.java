@@ -97,6 +97,18 @@ public class FixedMonitorableExecutorTest {
 
     @Test
     /**
+     * testStatusTracksWorkerThreads方法。
+     */
+    public void testStatusTracksWorkerThreads() throws Exception {
+        executor.submit(() -> { }).get();
+        Status status = executor.status();
+        assertNotNull(status);
+        assertFalse(((com.zifang.util.monitor.thread.ThreadPoolStatus) status)
+                .getThreadStatusMap().isEmpty());
+    }
+
+    @Test
+    /**
      * testComponentName方法。
      */
     public void testComponentName() {

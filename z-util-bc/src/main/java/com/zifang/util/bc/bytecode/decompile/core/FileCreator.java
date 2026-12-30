@@ -1,5 +1,8 @@
 package com.zifang.util.bc.bytecode.decompile.core;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.*;
 
 /**
@@ -8,6 +11,8 @@ import java.io.*;
  * 将反编译后的Java源码写入文件。
  */
 public class FileCreator {
+
+    private static final Logger log = LoggerFactory.getLogger(FileCreator.class);
 
     /**
      * 源码写入到指定后缀的源文件中（使用当前目录）
@@ -45,17 +50,15 @@ public class FileCreator {
             bw.write(src);
             bw.flush();
         } catch (FileNotFoundException e) {
-            System.err.println("文件未找到: " + file.getAbsolutePath());
-            e.printStackTrace();
+            log.error("源文件写入失败，文件未找到: {}", file.getAbsolutePath(), e);
         } catch (IOException e) {
-            System.err.println("写入文件失败: " + file.getAbsolutePath());
-            e.printStackTrace();
+            log.error("源文件写入失败: {}", file.getAbsolutePath(), e);
         } finally {
             if (bw != null) {
                 try {
                     bw.close();
                 } catch (IOException e) {
-                    e.printStackTrace();
+                    log.warn("关闭源文件失败: {}", file.getAbsolutePath(), e);
                 }
             }
         }

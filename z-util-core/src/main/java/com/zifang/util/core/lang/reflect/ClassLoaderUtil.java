@@ -37,8 +37,7 @@ public class ClassLoaderUtil {
         try {
             theClass = Class.forName(className);
         } catch (ClassNotFoundException e) {
-            log.error("load class error:" + e.getMessage());
-            e.printStackTrace();
+            log.error("load class error:" + e.getMessage(), e);
         }
         return theClass;
     }

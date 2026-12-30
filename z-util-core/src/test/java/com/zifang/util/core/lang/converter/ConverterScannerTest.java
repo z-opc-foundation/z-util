@@ -1,9 +1,6 @@
 package com.zifang.util.core.lang.converter;
 
-import org.junit.jupiter.api.MethodOrderer;
-import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestMethodOrder;
 
 import com.zifang.util.core.lang.converter.fixture.YearMonthConverter;
 
@@ -16,28 +13,25 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * 注解 + 扫描驱动注册。
  *
- * 扫描器的去重记录是进程级的，测试间共享，因此固定方法顺序：
- * 唯一断言"首次扫描注册条数"的用例必须排在最前。
+ * 扫描器的去重记录是进程级的：每个用例先用 scan() 确保 fixture 已注册再断言各自关注的行为，
+ * 不依赖方法执行先后顺序。
  */
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ConverterScannerTest {
 
     private static final String FIXTURE_PACKAGE =
             "com.zifang.util.core.lang.converter.fixture";
 
     @Test
-    @Order(1)
     void 扫描注册类级与方法级转换器() {
-        int first = ConverterScanner.scan(FIXTURE_PACKAGE);
-        assertEquals(2, first);
-
+        ConverterScanner.scan(FIXTURE_PACKAGE);
         assertEquals(YearMonth.of(2024, 1), Converters.to("2024-01", YearMonth.class));
         assertEquals(Duration.ofMinutes(90), Converters.to("90m", Duration.class));
         assertEquals(Duration.ofHours(2), Converters.to("2h", Duration.class));
+        List<ConverterEntry<?, ?>> chain = Converters.registry().chain(String.class, YearMonth.class);
+        assertTrue(chain.stream().anyMatch(e -> e.getConverterType().endsWith("." + YearMonthConverter.class.getSimpleName())));
     }
 
     @Test
-    @Order(2)
     void 重复扫描幂等() {
         ConverterScanner.scan(FIXTURE_PACKAGE);
         assertEquals(0, ConverterScanner.scan(FIXTURE_PACKAGE));
@@ -49,7 +43,6 @@ class ConverterScannerTest {
     }
 
     @Test
-    @Order(3)
     void 未知简写走完整链路后失败() {
         ConverterScanner.scan(FIXTURE_PACKAGE);
         ConvertException e = assertThrows(ConvertException.class, () -> Converters.to("3d", Duration.class));
@@ -57,7 +50,6 @@ class ConverterScannerTest {
     }
 
     @Test
-    @Order(4)
     void 扫描出的转换器归属于声明的scope() {
         ConverterScanner.scan(FIXTURE_PACKAGE);
         ConverterScope fixture = Converters.scopes().stream()
@@ -65,5 +57,25 @@ class ConverterScannerTest {
                 .findFirst().orElse(null);
         assertTrue(fixture != null, "fixture scope 应已创建");
         assertTrue(Converters.describe().contains("fixture"));
+    }
+
+    @Test
+    void 扫描计数只统计本次新注册() {
+        assertEquals(1, ConverterScanner.registerClass(IsolatedConverter.class));
+        assertEquals(0, ConverterScanner.registerClass(IsolatedConverter.class));
+    }
+
+    private static final class IsolatedSource {
+    }
+
+    private static final class IsolatedTarget {
+    }
+
+    @Convert(scope = "scanner-isolated", from = IsolatedSource.class, to = IsolatedTarget.class)
+    static final class IsolatedConverter implements Converter<IsolatedSource, IsolatedTarget> {
+        @Override
+        public IsolatedTarget convert(IsolatedSource value, ConvertContext context) {
+            return new IsolatedTarget();
+        }
     }
 }

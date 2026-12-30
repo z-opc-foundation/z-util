@@ -8,6 +8,8 @@ import com.zifang.util.core.trace.TraceContext;
 import com.zifang.util.core.trace.TraceContextHolder;
 import com.zifang.util.core.trace.TraceIds;
 import com.zifang.util.http.base.define.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -30,6 +32,8 @@ import java.util.regex.Pattern;
  * 用于快速构建基于注解的HTTP服务器
  */
 public class HttpServerBuilder {
+
+    private static final Logger log = LoggerFactory.getLogger(HttpServerBuilder.class);
 
     private final List<Object> controllers = new ArrayList<>();
     private final Map<String, RouteHandler> routeHandlers = new ConcurrentHashMap<>();
@@ -100,7 +104,7 @@ public class HttpServerBuilder {
             // 启动服务器
             httpServer.start();
 
-            System.out.println("HTTP Server started on port " + port);
+            log.info("HTTP Server started on port {}", port);
 
             // 执行 afterRegister 回调（httpServer 已创建完毕）
             for (Runnable cb : postStartCallbacks) {
@@ -122,7 +126,7 @@ public class HttpServerBuilder {
     public void stop() {
         if (httpServer != null) {
             httpServer.stop(0);
-            System.out.println("HTTP Server stopped");
+            log.info("HTTP Server stopped");
         }
     }
 
@@ -224,7 +228,7 @@ public class HttpServerBuilder {
         routeHandlers.put(routeKey, handler);
         allHandlers.add(handler);
 
-        System.out.println("Registered route: " + routeKey);
+        log.info("Registered route: {}", routeKey);
     }
 
     /**
@@ -508,7 +512,7 @@ public class HttpServerBuilder {
                 os.write(bytes);
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            log.warn("写出响应失败", e);
         }
     }
 

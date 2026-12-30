@@ -1,6 +1,8 @@
 package com.zifang.util.http.parser.curl;
 
 import com.zifang.util.http.base.pojo.HttpRequestDefinition;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,6 +14,8 @@ import java.util.regex.Pattern;
  * 提供便捷的解析方法
  */
 public class CurlParserUtils {
+
+    private static final Logger log = LoggerFactory.getLogger(CurlParserUtils.class);
 
     // 匹配多个连续 cURL 命令的正则（以 curl 开头，直到下一个 curl 或结束）
     private static final Pattern MULTI_CURL_PATTERN = Pattern.compile(
@@ -51,7 +55,7 @@ public class CurlParserUtils {
                     definitions.add(CurlParser.parse(command));
                 } catch (Exception e) {
                     // 记录解析失败的命令，但继续处理其他命令
-                    System.err.println("Failed to parse cURL command: " + command.substring(0, Math.min(50, command.length())) + "...");
+                    log.warn("解析 cURL 命令失败，跳过改条命令: {}", command.substring(0, Math.min(50, command.length())) + "...", e);
                 }
             }
         }

@@ -303,8 +303,7 @@ public class WorkFlowApplicationContext {
             String json = FileContentUtil.readString(filePath);
             workflowConfiguration = JsonUtil.fromJson(json, WorkflowConfiguration.class);
         } catch (IOException e) {
-            log.error("解析文件出现问题:" + this.filePath);
-            e.printStackTrace();
+            log.error("解析文件出现问题:" + this.filePath, e);
         }
         initial();
     }

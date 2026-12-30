@@ -633,6 +633,7 @@ public class StateMachine<S, E, C> {
             try {
                 l.onTransitionBegin(from, to, event, context);
             } catch (RuntimeException ignored) {
+                // 监听器异常不影响状态机主流程
             }
         }
     }
@@ -643,6 +644,7 @@ public class StateMachine<S, E, C> {
                 l.onAction(from, to, event, context);
                 l.onTransitionEnd(from, to, event, context);
             } catch (RuntimeException ignored) {
+                // 监听器异常不影响状态机主流程
             }
         }
     }
@@ -652,6 +654,7 @@ public class StateMachine<S, E, C> {
             try {
                 l.onTransitionRefused(state, event, context, reason);
             } catch (RuntimeException ignored) {
+                // 监听器异常不影响状态机主流程
             }
         }
     }
@@ -661,6 +664,7 @@ public class StateMachine<S, E, C> {
             try {
                 l.onError(state, event, context, error);
             } catch (RuntimeException ignored) {
+                // 监听器异常不影响状态机主流程
             }
         }
     }
@@ -670,6 +674,7 @@ public class StateMachine<S, E, C> {
             try {
                 l.onStateMachineComplete(finalState, context);
             } catch (RuntimeException ignored) {
+                // 监听器异常不影响状态机主流程
             }
         }
     }

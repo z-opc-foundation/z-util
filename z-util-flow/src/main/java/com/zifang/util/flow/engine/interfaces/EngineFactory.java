@@ -2,6 +2,8 @@ package com.zifang.util.flow.engine.interfaces;
 
 import com.zifang.util.core.pattern.register.Register;
 import com.zifang.util.flow.config.Engine;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -15,6 +17,8 @@ import java.util.Map;
  * @see AbstractEngine
  */
 public class EngineFactory {
+
+    private static final Logger log = LoggerFactory.getLogger(EngineFactory.class);
 
     /**
      * 引擎实例缓存池（type -> 已初始化实例）
@@ -58,7 +62,7 @@ public class EngineFactory {
             abstractEngine.doInitial();
             engineCache.put(type, abstractEngine);
         } catch (InstantiationException | IllegalAccessException e) {
-            e.printStackTrace();
+            log.error("创建引擎实例失败: {}", type, e);
             return null;
         }
         return engineCache.get(type);

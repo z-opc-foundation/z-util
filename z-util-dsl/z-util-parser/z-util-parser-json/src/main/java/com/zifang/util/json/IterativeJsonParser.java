@@ -365,6 +365,7 @@ public final class IterativeJsonParser {
                                     break;
                                 }
                             } catch (NumberFormatException ignored) {
+                                // 非代理对，按单个码点处理
                             }
                         }
                         sb.append((char) cp);

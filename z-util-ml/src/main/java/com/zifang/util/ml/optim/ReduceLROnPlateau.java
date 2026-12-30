@@ -1,5 +1,7 @@
 package com.zifang.util.ml.optim;
 
+import java.util.logging.Logger;
+
 /**
  * Reduce learning rate on plateau scheduler.
  * <p>
@@ -17,6 +19,8 @@ package com.zifang.util.ml.optim;
  * - min_delta: minimum change to qualify as improvement
  */
 public class ReduceLROnPlateau implements LrScheduler {
+
+    private static final Logger LOG = Logger.getLogger(ReduceLROnPlateau.class.getName());
 
     private final Optimizer optimizer;
     private final double baseLearningRate;
@@ -111,12 +115,12 @@ public class ReduceLROnPlateau implements LrScheduler {
             }
             numBadEpochs = 0;
             if (verbose) {
-                System.out.println("Epoch " + epoch + ": metric improved to " + metric);
+                LOG.info("Epoch " + epoch + ": metric improved to " + metric);
             }
         } else {
             numBadEpochs++;
             if (verbose) {
-                System.out.println("Epoch " + epoch + ": metric did not improve (bad epochs: " + numBadEpochs + ")");
+                LOG.info("Epoch " + epoch + ": metric did not improve (bad epochs: " + numBadEpochs + ")");
             }
         }
 
@@ -138,7 +142,7 @@ public class ReduceLROnPlateau implements LrScheduler {
             if (newLr != oldLr) {
                 optimizer.setLearningRate(newLr);
                 if (verbose) {
-                    System.out.println("Epoch " + epoch + ": reducing learning rate from " + oldLr + " to " + newLr);
+                    LOG.info("Epoch " + epoch + ": reducing learning rate from " + oldLr + " to " + newLr);
                 }
             }
 

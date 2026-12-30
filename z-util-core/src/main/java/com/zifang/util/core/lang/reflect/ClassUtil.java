@@ -874,7 +874,7 @@ public class ClassUtil {
                 }
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            log.warn("读取 jar 类列表失败: {}", jarPath, e);
         }
         return myClassName;
     }

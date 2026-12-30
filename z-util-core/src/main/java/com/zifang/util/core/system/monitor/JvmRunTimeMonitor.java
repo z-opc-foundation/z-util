@@ -1,5 +1,9 @@
 package com.zifang.util.core.system.monitor;
 
+import org.slf4j.LoggerFactory;
+
+import org.slf4j.Logger;
+
 import com.sun.management.OperatingSystemMXBean;
 
 import java.lang.management.ManagementFactory;
@@ -9,6 +13,9 @@ import java.util.Objects;
  * JvmRunTimeMonitor类。
  */
 public class JvmRunTimeMonitor {
+
+    private static final Logger log = LoggerFactory.getLogger(JvmRunTimeMonitor.class);
+
 
     /**
      * 总的物理内存
@@ -24,8 +31,7 @@ public class JvmRunTimeMonitor {
             osmxb = (OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
             TotalMemorySize = osmxb.getTotalPhysicalMemorySize() / kb;
         } catch (Exception e) {
-            System.out.println("获取系统信息失败");
-            e.printStackTrace();
+            log.warn("获取系统信息失败", e);
         }
     }
 

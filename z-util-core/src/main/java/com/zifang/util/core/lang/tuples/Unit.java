@@ -1,5 +1,9 @@
 package com.zifang.util.core.lang.tuples;
 
+import org.slf4j.LoggerFactory;
+
+import org.slf4j.Logger;
+
 
 import com.zifang.util.core.lang.BeanUtil;
 
@@ -12,6 +16,9 @@ import java.util.Map;
  * @author zifang
  */
 public class Unit<A> {
+
+    private static final Logger log = LoggerFactory.getLogger(Unit.class);
+
 
     protected A a;
 
@@ -49,7 +56,7 @@ public class Unit<A> {
         try {
             return BeanUtil.beanToMap(this);
         } catch (IllegalAccessException | IntrospectionException | InvocationTargetException e) {
-            e.printStackTrace();
+            log.warn("Unit.toMap 失败，返回空 Map", e);
         }
         return new LinkedHashMap<>();
     }

@@ -88,8 +88,7 @@ public final class ProxyUtil {
         try {
             return newProxyInstance(ClassLoaderUtil.getContextClassLoader(), invocationHandler.newInstance(), interfaces);
         } catch (InstantiationException | IllegalAccessException e) {
-            e.printStackTrace();
+            throw new RuntimeException("proxy failed", e);
         }
-        throw new RuntimeException("proxy failed");
     }
 }

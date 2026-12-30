@@ -1,5 +1,9 @@
 package com.zifang.util.core.lang;
 
+import org.slf4j.LoggerFactory;
+
+import org.slf4j.Logger;
+
 import java.io.*;
 import java.util.Collection;
 import java.util.Map;
@@ -10,6 +14,9 @@ import java.util.function.Function;
  * ObjectUtil类。
  */
 public class ObjectUtil {
+
+    private static final Logger log = LoggerFactory.getLogger(ObjectUtil.class);
+
     /**
      * 采用对象的序列化完成对象的深克隆
      *
@@ -38,7 +45,7 @@ public class ObjectUtil {
             cloneObj = (T) ois.readObject();
             ois.close();
         } catch (Exception e) {
-            e.printStackTrace();
+            log.warn("对象深克隆失败，返回 null", e);
         }
         return cloneObj;
     }

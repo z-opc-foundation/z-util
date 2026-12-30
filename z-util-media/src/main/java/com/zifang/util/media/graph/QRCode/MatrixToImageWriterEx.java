@@ -10,6 +10,8 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * 二维码图片写入扩展类。
@@ -17,6 +19,8 @@ import java.io.OutputStream;
  * 可以将 Logo 图片嵌入到二维码中间。
  */
 public class MatrixToImageWriterEx {
+
+    private static final Logger LOGGER = Logger.getLogger(MatrixToImageWriterEx.class.getName());
 
     private static final MatrixToLogoImageConfig DEFAULT_CONFIG = new MatrixToLogoImageConfig();
 
@@ -81,7 +85,7 @@ public class MatrixToImageWriterEx {
             drawImage(logoPath, image, logoConfig);
             ImageIO.write(image, format, new File(imagePath));
         } catch (Exception e) {
-            e.printStackTrace();
+            LOGGER.log(Level.WARNING, "嵌入 Logo 并写入二维码图片失败: " + imagePath, e);
         }
     }
 

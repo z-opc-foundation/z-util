@@ -442,4 +442,69 @@ public class WTinyLfuCacheTest {
         cache.get("k");
         });
     }
+
+    @Test
+    public void testCustomExpiry_createPhaseUsedForFreshEntry() throws InterruptedException {
+        Expiry<String, String> createShort = new Expiry<String, String>() {
+            @Override
+            public Duration expireAfterCreate(String key, String value) {
+                return Duration.ofMillis(150);
+            }
+
+            @Override
+            public Duration expireAfterUpdate(String key, String value, long currentTimeNanos) {
+                return Duration.ofSeconds(10);
+            }
+
+            @Override
+            public Duration expireAfterRead(String key, String value, long currentTimeNanos) {
+                return Duration.ZERO;
+            }
+        };
+        Cache<String, String> c = CacheBuilder.<String, String>newBuilder()
+                .name("w-exp-create")
+                .algorithm(CacheBuilder.Algorithm.WTINYLFU)
+                .expireAfter(createShort)
+                .build();
+        try {
+            c.put("k", "v");
+            Thread.sleep(350);
+            assertNull(c.get("k"));
+        } finally {
+            c.shutdown();
+        }
+    }
+
+    @Test
+    public void testCustomExpiry_updatePhaseUsedAfterOverwrite() throws InterruptedException {
+        Expiry<String, String> updateShort = new Expiry<String, String>() {
+            @Override
+            public Duration expireAfterCreate(String key, String value) {
+                return Duration.ofSeconds(10);
+            }
+
+            @Override
+            public Duration expireAfterUpdate(String key, String value, long currentTimeNanos) {
+                return Duration.ofMillis(150);
+            }
+
+            @Override
+            public Duration expireAfterRead(String key, String value, long currentTimeNanos) {
+                return Duration.ZERO;
+            }
+        };
+        Cache<String, String> c = CacheBuilder.<String, String>newBuilder()
+                .name("w-exp-update")
+                .algorithm(CacheBuilder.Algorithm.WTINYLFU)
+                .expireAfter(updateShort)
+                .build();
+        try {
+            c.put("k", "v1");
+            c.put("k", "v2");
+            Thread.sleep(350);
+            assertNull(c.get("k"));
+        } finally {
+            c.shutdown();
+        }
+    }
 }

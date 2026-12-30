@@ -6,6 +6,8 @@ import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.security.NoSuchAlgorithmException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 序
@@ -71,6 +73,7 @@ import java.security.NoSuchAlgorithmException;
  * @date 2019年12月1日 下午4:49:20
  */
 public class HMAC {
+    private static final Logger log = LoggerFactory.getLogger(HMAC.class);
     /**
      * 定义加密方式
      * MAC算法可选以下多种算法
@@ -132,9 +135,9 @@ public class HMAC {
             key = generator.generateKey();
             str = encryptBase64(key.getEncoded());
         } catch (NoSuchAlgorithmException e) {
-            e.printStackTrace();
+            log.error("生成 HMAC 密钥失败，算法不可用: {}", KEY_MAC, e);
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("生成 HMAC 密钥失败", e);
         }
         return str;
     }
@@ -155,7 +158,7 @@ public class HMAC {
             mac.init(secretKey);
             bytes = mac.doFinal(data);
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("HMAC 计算失败", e);
         }
         return bytes;
     }

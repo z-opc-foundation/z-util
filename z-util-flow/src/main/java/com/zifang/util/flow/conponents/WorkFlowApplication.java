@@ -94,8 +94,14 @@ public class WorkFlowApplication {
         //从共享上下文池内得到缓存
         WorkFlowApplicationContext workFlowApplicationContext = workFlowContextMap.get(workFlowApplicationContextId);
 
-        //如果workflowNode传入已经有nodeId的情况下，就沿用
-        //@TODO 需要检查nodeId是否冲撞，一般都应该是系统生成的nodeId,而不是让用户对nodeId进行赋值
+        //如果workflowNode传入已经有nodeId的情况下，就沿用，但必须校验与已有节点不冲突
+        if (workflowNode.getNodeId() != null) {
+            for (WorkflowNode existing : workFlowApplicationContext.getWorkflowConfiguration().getWorkflowNodeList()) {
+                if (workflowNode.getNodeId().equals(existing.getNodeId())) {
+                    throw new IllegalArgumentException("节点ID冲突: " + workflowNode.getNodeId());
+                }
+            }
+        }
         String nodeId = workflowNode.getNodeId() == null ? workFlowApplicationContext.produceNodeId() : workflowNode.getNodeId();
 
         //上下文自行分配nodeID

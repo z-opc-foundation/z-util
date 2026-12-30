@@ -160,6 +160,7 @@ public class ExceptionUtil {
         try {
             callback.doOperate();
         } catch (Exception ignored) {
+            // 语义即忽略异常
         }
     }
 

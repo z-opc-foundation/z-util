@@ -165,6 +165,7 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
                 existing.writeNanos = System.nanoTime();
                 existing.accessNanos = existing.writeNanos;
                 existing.isNullSentinel = false;
+                existing.updated = true;
                 // 更新所在 LRU 区段
                 if (window.contains(key)) window.put(key, value);
                 else main.put(key, value);
@@ -373,10 +374,12 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
 
     private boolean isExpired(Node<K, V> n, boolean forRefresh) {
         long now = System.nanoTime();
-        // 自定义 Expiry 优先（与 MemoryCache 同口径：写后时长看 expireAfterUpdate、读后时长看 expireAfterRead；
-        // ZERO/负值/Null 表示该段不设限）
+        // 自定义 Expiry 优先（与 MemoryCache 同口径：首次写入看 expireAfterCreate、覆盖后看 expireAfterUpdate、
+        // 读后时长看 expireAfterRead；ZERO/负值/Null 表示该段不设限）
         if (expiry != null) {
-            Duration d = expiry.expireAfterUpdate(n.key, n.value, now);
+            Duration d = n.updated
+                    ? expiry.expireAfterUpdate(n.key, n.value, now)
+                    : expiry.expireAfterCreate(n.key, n.value);
             if (d != null && d.toNanos() > 0 && now - n.writeNanos >= d.toNanos()) return true;
             d = expiry.expireAfterRead(n.key, n.value, now);
             if (d != null && d.toNanos() > 0 && now - n.accessNanos >= d.toNanos()) return true;
@@ -406,6 +409,7 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
             try {
                 l.onRemoval(n);
             } catch (RuntimeException ignored) {
+                // 监听器异常不影响缓存主流程
             }
         }
     }
@@ -435,7 +439,7 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
                 }
             }
         } catch (RuntimeException ignored) {
-
+            // 定时清理异常不影响缓存可用性
         }
     }
 
@@ -450,5 +454,6 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
         volatile long writeNanos;
         volatile long accessNanos;
         volatile boolean isNullSentinel;
+        volatile boolean updated;
     }
 }

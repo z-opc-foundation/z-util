@@ -9,6 +9,8 @@ import com.zifang.util.monitor.exporter.HtmlExporter;
 import com.zifang.util.monitor.exporter.JsonExporter;
 import com.zifang.util.monitor.sampling.MetricDefinition;
 import com.zifang.util.monitor.sampling.Monitor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -51,6 +53,8 @@ import java.util.concurrent.Executors;
  * }</pre>
  */
 public class MonitorServer {
+
+    private static final Logger log = LoggerFactory.getLogger(MonitorServer.class);
 
     public static final int DEFAULT_PORT = 8849;
     /**
@@ -165,12 +169,12 @@ public class MonitorServer {
         httpServer.start();
         started = true;
 
-        System.out.println("MonitorServer started on http://localhost:" + port);
-        System.out.println("  - Web UI: http://localhost:" + port + "/");
-        System.out.println("  - JSON API: http://localhost:" + port + "/json");
-        System.out.println("  - Health: http://localhost:" + port + "/health");
+        log.info("MonitorServer started on http://localhost:{}", port);
+        log.info("  - Web UI: http://localhost:{}/", port);
+        log.info("  - JSON API: http://localhost:{}/json", port);
+        log.info("  - Health: http://localhost:{}/health", port);
         if (monitor != null) {
-            System.out.println("  - Trends: http://localhost:" + port + "/charts");
+            log.info("  - Trends: http://localhost:{}/charts", port);
         }
 
         return this;
@@ -185,7 +189,7 @@ public class MonitorServer {
         }
         httpServer.stop(0);
         started = false;
-        System.out.println("MonitorServer stopped");
+        log.info("MonitorServer stopped");
     }
 
     /**

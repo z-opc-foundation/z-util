@@ -90,6 +90,10 @@ public class FixedMonitorableExecutor extends ThreadPoolExecutor implements Moni
         this.status.getStartCount().getAndIncrement();
         this.status.getLastStartTime().getAndSet(TimeUtil.getMillisTimestamp());
         workerThreadTimeRecorder.set(this.status.getLastStartTime().get());
+        // 记录工作线程首次启动时间
+        Map<String, Object> threadStatus = this.status.getThreadStatusMap()
+                .computeIfAbsent(t, k -> new HashMap<>());
+        threadStatus.putIfAbsent(MonitorConstant.THREAD_START_TIME, TimeUtil.getMillisTimestamp());
         //线程状态执行前动作。
         taskStatusPreExecuteConfig(r);
     }
@@ -192,8 +196,22 @@ public class FixedMonitorableExecutor extends ThreadPoolExecutor implements Moni
      * @return 线程池状态。
      */
     private Status generateThreadStatus(Map<Thread, Map<String, Object>> threadStatusMap) {
-        //TODO generateThreadStatus empty body
-        return null;
+        long now = TimeUtil.getMillisTimestamp();
+        for (Map.Entry<Thread, Map<String, Object>> entry : threadStatusMap.entrySet()) {
+            Thread thread = entry.getKey();
+            if (thread == null) {
+                continue;
+            }
+            if (!thread.isAlive()) {
+                threadStatusMap.remove(thread);
+                continue;
+            }
+            Map<String, Object> threadStatus = entry.getValue();
+            if (threadStatus != null) {
+                threadStatus.putIfAbsent(MonitorConstant.THREAD_START_TIME, now);
+            }
+        }
+        return this.status;
     }
 
     /**

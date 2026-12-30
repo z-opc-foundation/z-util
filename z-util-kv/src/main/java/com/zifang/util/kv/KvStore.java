@@ -130,6 +130,7 @@ public final class KvStore implements AutoCloseable {
                     int n = Integer.parseInt(name.substring("MANIFEST-".length()));
                     max = Math.max(max, n);
                 } catch (NumberFormatException ignored) {
+                    // 非 MANIFEST-N 命名的文件跳过
                 }
             }
         }
@@ -1026,12 +1027,14 @@ public final class KvStore implements AutoCloseable {
                 try {
                     flushInternal();
                 } catch (RuntimeException ignored) {
+                    // 关闭阶段刷盘失败不阻断后续资源释放
                 }
             }
             for (SSTableReader r : readers.values()) {
                 try {
                     r.close();
                 } catch (IOException ignored) {
+                    // 关闭失败不阻断其余资源释放
                 }
             }
             readers.clear();
@@ -1039,6 +1042,7 @@ public final class KvStore implements AutoCloseable {
                 try {
                     wal.close();
                 } catch (IOException ignored) {
+                    // 关闭失败不阻断其余资源释放
                 }
             }
             snapshots.clear();

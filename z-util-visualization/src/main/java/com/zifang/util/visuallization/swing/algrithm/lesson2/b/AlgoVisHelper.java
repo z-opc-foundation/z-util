@@ -187,7 +187,7 @@ public class AlgoVisHelper {
         try {
             Thread.sleep(t);
         } catch (InterruptedException e) {
-            System.out.println("Error sleeping");
+            Thread.currentThread().interrupt();
         }
     }
 

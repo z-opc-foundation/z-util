@@ -3,6 +3,8 @@ package com.zifang.util.aop.proxy;
 import com.zifang.util.aop.aspects.Aspect;
 
 import java.io.Serializable;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * 代理工厂<br>
@@ -10,6 +12,7 @@ import java.io.Serializable;
  */
 public abstract class ProxyFactory implements Serializable {
     private static final long serialVersionUID = 1L;
+    private static final Logger LOGGER = Logger.getLogger(ProxyFactory.class.getName());
 
     /**
      * 创建代理对象
@@ -23,7 +26,7 @@ public abstract class ProxyFactory implements Serializable {
         try {
             return createProxy(target, aspectClass.newInstance());
         } catch (InstantiationException | IllegalAccessException e) {
-            e.printStackTrace();
+            LOGGER.log(Level.WARNING, "创建代理失败: " + aspectClass.getName(), e);
         }
         return null;
     }

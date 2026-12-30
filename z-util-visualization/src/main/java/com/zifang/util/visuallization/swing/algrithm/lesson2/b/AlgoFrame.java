@@ -108,8 +108,7 @@ public class AlgoFrame extends JFrame {
             hints.put(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
             g2d.addRenderingHints(hints);
 
-            // 具体绘制
-            // TODO： 绘制自己的数据data
+            // 子类在此绘制自己的数据
         }
 
         @Override

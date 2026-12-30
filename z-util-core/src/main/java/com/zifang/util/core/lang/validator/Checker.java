@@ -24,7 +24,7 @@ public class Checker {
             sdf.parse(date);
             return true;
         } catch (ParseException e) {
-            e.printStackTrace();
+            // 日期格式不匹配属于正常判定路径，直接返回 false
         }
         return false;
     }

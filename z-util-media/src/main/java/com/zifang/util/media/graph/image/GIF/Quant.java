@@ -475,7 +475,8 @@ public class Quant {
                     p[1] -= (a * (p[1] - g)) / alpharadbias;
                     p[2] -= (a * (p[2] - r)) / alpharadbias;
                 } catch (Exception e) {
-                } // prevents 1.3 miscompilation
+                    // prevents 1.3 miscompilation
+                }
             }
             if (k > lo) {
                 p = network[k--];
@@ -484,6 +485,7 @@ public class Quant {
                     p[1] -= (a * (p[1] - g)) / alpharadbias;
                     p[2] -= (a * (p[2] - r)) / alpharadbias;
                 } catch (Exception e) {
+                    // 量化抖动不影响主流程
                 }
             }
         }

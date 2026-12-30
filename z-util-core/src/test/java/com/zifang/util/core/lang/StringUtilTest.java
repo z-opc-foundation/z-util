@@ -632,6 +632,10 @@ public class StringUtilTest {
      * hasPrefix方法。
      */
     public void hasPrefix() {
+        assertEquals("abc", StringUtil.hasPrefix("abcdef", "abcxyz"));
+        assertEquals("", StringUtil.hasPrefix("abc", "xyz"));
+        assertEquals("abc", StringUtil.hasPrefix("abc", "abc"));
+        assertNull(StringUtil.hasPrefix(null, "abc"));
     }
 
     @Test
@@ -639,6 +643,10 @@ public class StringUtilTest {
      * hasSuffix方法。
      */
     public void hasSuffix() {
+        assertEquals("def", StringUtil.hasSuffix("abcdef", "xyzdef"));
+        assertEquals("", StringUtil.hasSuffix("abc", "xyz"));
+        assertEquals("abc", StringUtil.hasSuffix("abc", "abc"));
+        assertNull(StringUtil.hasSuffix("abc", null));
     }
 
     @Test

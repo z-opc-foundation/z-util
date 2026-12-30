@@ -107,6 +107,7 @@ public class CacheManager {
                 ((Cache<?, ?>) entry.getValue()).invalidateAll();
                 ((Cache<?, ?>) entry.getValue()).shutdown();
             } catch (RuntimeException ignored) {
+                // 单个缓存清理失败不影响其它缓存
             }
         }
         caches.clear();

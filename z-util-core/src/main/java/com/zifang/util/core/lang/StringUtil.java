@@ -1690,16 +1690,30 @@ public class StringUtil {
      * 返回俩个字符串共同的前缀
      */
     public static String hasPrefix(String str1, String str2) {
-        //@TODO-字符串方法实现
-        return null;
+        if (str1 == null || str2 == null) {
+            return null;
+        }
+        int len = Math.min(str1.length(), str2.length());
+        int i = 0;
+        while (i < len && str1.charAt(i) == str2.charAt(i)) {
+            i++;
+        }
+        return str1.substring(0, i);
     }
 
     /**
      * 返回俩个字符串共同的后缀
      */
     public static String hasSuffix(String str1, String str2) {
-        //TODO-字符串方法实现
-        return null;
+        if (str1 == null || str2 == null) {
+            return null;
+        }
+        int len = Math.min(str1.length(), str2.length());
+        int i = 0;
+        while (i < len && str1.charAt(str1.length() - 1 - i) == str2.charAt(str2.length() - 1 - i)) {
+            i++;
+        }
+        return str1.substring(str1.length() - i);
     }
 
     /**

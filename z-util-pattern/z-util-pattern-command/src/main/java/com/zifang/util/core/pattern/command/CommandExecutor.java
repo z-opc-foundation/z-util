@@ -107,6 +107,7 @@ public class CommandExecutor<C extends CommandContext> {
             try {
                 listener.onBeforeExecute(command, context);
             } catch (Exception ignored) {
+                // 监听器异常不影响命令执行主流程
             }
         }
     }
@@ -116,6 +117,7 @@ public class CommandExecutor<C extends CommandContext> {
             try {
                 listener.onAfterExecute(command, context, duration, error);
             } catch (Exception ignored) {
+                // 监听器异常不影响命令执行主流程
             }
         }
     }
@@ -125,6 +127,7 @@ public class CommandExecutor<C extends CommandContext> {
             try {
                 listener.onError(command, context, error, duration);
             } catch (Exception ignored) {
+                // 监听器异常不影响命令执行主流程
             }
         }
     }

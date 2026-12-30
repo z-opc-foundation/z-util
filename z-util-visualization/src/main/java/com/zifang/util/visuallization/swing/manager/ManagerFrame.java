@@ -68,12 +68,10 @@ public class ManagerFrame extends JFrame {
                         Object[] obj = path.getPath();//以Object数组的形式返回该路径中所有节点的对象
                         for (int j = 0; j < obj.length; j++) {
                             DefaultMutableTreeNode node = (DefaultMutableTreeNode) obj[j];// 获得节点
-                            System.out.print(node.getUserObject());
                             JPanel jPanel = new JPanel();
                             jPanel.add(new JButton(node.getUserObject().toString()));
                             mainSplitPane.setRightComponent(jPanel);
                         }
-                        System.out.println();
                     }
                 }
             }

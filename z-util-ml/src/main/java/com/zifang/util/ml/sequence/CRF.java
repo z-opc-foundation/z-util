@@ -3,6 +3,7 @@ package com.zifang.util.ml.sequence;
 import com.zifang.util.numpy.NdArray;
 
 import java.util.function.BiFunction;
+import java.util.logging.Logger;
 
 /**
  * Linear-chain Conditional Random Field (CRF) for sequence labeling.
@@ -15,6 +16,8 @@ import java.util.function.BiFunction;
  * Inference uses Viterbi algorithm for best tag sequence.
  */
 public class CRF {
+
+    private static final Logger LOG = Logger.getLogger(CRF.class.getName());
 
     private int nTags;
     private int nFeatures;
@@ -414,7 +417,7 @@ public class CRF {
             // Print progress occasionally
             if ((iter + 1) % 100 == 0 || iter == 0) {
                 double ll = score(features, labels);
-                System.out.println("Iteration " + (iter + 1) + ", Log-likelihood: " + ll);
+                LOG.info("Iteration " + (iter + 1) + ", Log-likelihood: " + ll);
             }
         }
     }

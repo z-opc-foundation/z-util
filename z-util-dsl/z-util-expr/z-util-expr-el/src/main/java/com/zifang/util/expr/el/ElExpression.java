@@ -334,23 +334,31 @@ public final class ElExpression {
             if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
                 try { return m.invoke(target); } catch (java.lang.reflect.InvocationTargetException | IllegalAccessException ite) { if (ite.getCause() instanceof RuntimeException) throw (RuntimeException) ite.getCause(); }
             }
-        } catch (NoSuchMethodException ignored) {}
+        } catch (NoSuchMethodException ignored) {
+            // 无该 getter，尝试 isXxx
+        }
         try {
             java.lang.reflect.Method m = cls.getMethod(isser);
             if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())
                     && (m.getReturnType() == boolean.class || m.getReturnType() == Boolean.class)) {
                 try { return m.invoke(target); } catch (java.lang.reflect.InvocationTargetException | IllegalAccessException ite) { if (ite.getCause() instanceof RuntimeException) throw (RuntimeException) ite.getCause(); }
             }
-        } catch (NoSuchMethodException ignored) {}
+        } catch (NoSuchMethodException ignored) {
+            // 无该 isXxx，尝试字段直取
+        }
         try {
             java.lang.reflect.Field f = cls.getField(name);
             return f.get(target);
-        } catch (NoSuchFieldException | IllegalAccessException ignored) {}
+        } catch (NoSuchFieldException | IllegalAccessException ignored) {
+            // 无公开字段，尝试 declared 字段
+        }
         try {
             java.lang.reflect.Field f = cls.getDeclaredField(name);
             f.setAccessible(true);
             return f.get(target);
-        } catch (NoSuchFieldException | IllegalAccessException ignored) {}
+        } catch (NoSuchFieldException | IllegalAccessException ignored) {
+            // 无 declared 字段，按属性不存在上报
+        }
         throw new ElException("Property '" + name + "' not found on " + cls.getSimpleName());
     }
 
@@ -383,7 +391,9 @@ public final class ElExpression {
                 Throwable cause = e.getCause();
                 if (cause instanceof RuntimeException) throw (RuntimeException) cause;
                 throw new ElException("Method " + name + " threw: " + cause.getMessage(), cause);
-            } catch (IllegalAccessException ignored) {}
+            } catch (IllegalAccessException ignored) {
+                // 该方法不可访问，继续尝试其它重载
+            }
         }
         throw new ElException("Method '" + name + "(" + args.size() + " args)' not found on " + cls.getSimpleName());
     }

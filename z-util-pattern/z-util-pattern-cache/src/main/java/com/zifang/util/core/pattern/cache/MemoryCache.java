@@ -242,15 +242,15 @@ public class MemoryCache<K, V> implements Cache<K, V> {
             }
             // 缺失或已过期
             if (recordStats) stats.recordMiss();
+            if (n != null) {
+                // 已过期，移除（后续加载按新条目处理）
+                data.remove(key);
+                approximateSize.decrementAndGet();
+                fireRemoval(key, n.value, expireAfterWriteNanos > 0
+                        ? RemovalListener.RemovalCause.EXPIRED
+                        : RemovalListener.RemovalCause.ACCESS_EXPIRED);
+            }
             if (loader == null) {
-                if (n != null) {
-                    // 已过期，移除
-                    data.remove(key);
-                    approximateSize.decrementAndGet();
-                    fireRemoval(key, n.value, expireAfterWriteNanos > 0
-                            ? RemovalListener.RemovalCause.EXPIRED
-                            : RemovalListener.RemovalCause.ACCESS_EXPIRED);
-                }
                 return null;
             }
             // 加载
@@ -306,6 +306,7 @@ public class MemoryCache<K, V> implements Cache<K, V> {
             old.writeNanos = System.nanoTime();
             old.accessNanos = old.writeNanos;
             old.isNullSentinel = false;
+            old.updated = true;
             // accessOrder=true，重复 put 会把节点移到队尾（重新标记为最近使用）
             // 但要显式触发——get 会触发，put 不一定。这里手动 remove+put 强制刷新位置
             data.remove(key);
@@ -339,7 +340,9 @@ public class MemoryCache<K, V> implements Cache<K, V> {
         // 自定义 Expiry 优先
         if (expiry != null) {
             long now = System.nanoTime();
-            java.time.Duration d = expiry.expireAfterUpdate(n.key, n.value, now);
+            java.time.Duration d = n.updated
+                    ? expiry.expireAfterUpdate(n.key, n.value, now)
+                    : expiry.expireAfterCreate(n.key, n.value);
             if (d != null && d.toNanos() > 0 && now - n.writeNanos >= d.toNanos()) return true;
             d = expiry.expireAfterRead(n.key, n.value, now);
             if (d != null && d.toNanos() > 0 && now - n.accessNanos >= d.toNanos()) return true;
@@ -411,5 +414,6 @@ public class MemoryCache<K, V> implements Cache<K, V> {
         volatile long writeNanos;
         volatile long accessNanos;
         volatile boolean isNullSentinel;
+        volatile boolean updated;
     }
 }

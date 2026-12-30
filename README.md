@@ -286,7 +286,7 @@ codegen-core / codegen-bean / codegen-mapper / codegen-service / codegen-meta / 
 doc-define / doc-txt / doc-docx / doc-doc / doc-epub / doc-pdf / doc-xlsx / doc-pptx /
 doc-ole / doc-xls / doc-rtf / kv / strategy-center / strategy-admin）。
 `z-util-cache`（已降 `z-util-pattern-cache`）、`z-util-ioc`、`z-util-aop`、`z-util-validation`（已降 `z-util-pattern-validation`）与各 `serialize-*`、`codegen-it`、其余 `parser-*` /
-`expr-*` 子模块**不在** `z-util-all` 里 —— 引这些要么显式写版本，要么直接用根 `z-util` POM 的 DM（那里覆盖 **93** 个自家构件，其中 jar 件 **90** 个、聚合 pom 件 3 个（2026-12-30 补齐 http-core/proxy/server、doc-html、expr-zlang 五件漏登））。
+`expr-*` 子模块**不在** `z-util-all` 里 —— 引这些要么显式写版本，要么直接用根 `z-util` POM 的 DM（那里覆盖 **100** 个自家构件，其中 jar 件 **90** 个、聚合 pom 件 10 个（2026-12-30 补齐 http-core/proxy/server、doc-html、expr-zlang 五件漏登；同日补登 dsl / expr / parser / pattern / codegen / doc / msg 七个聚合 pom 件，DM 集合 = 已发布集合））。
 
 ### 本地构建
 
@@ -330,8 +330,8 @@ mvn test -pl z-util-pattern/z-util-pattern-cache -am
 mvn test -Dtest=JsonUtilTest -pl z-util-parser/z-util-parser-json
 ```
 
-- 规模（2026-12-30 实测）：主源 **1648** 个 `.java`、测试 **797** 个 `.java`；
-  `z-util-core`(232)、`z-util-dsl`(91)、`z-util-ml`(76)、`z-util-bc`(69)、`z-util-jdbc`(37) 占了大头（按测试文件数）。
+- 规模（2026-12-30 实测）：主源 **1633** 个 `.java`、测试 **800** 个 `.java`；
+  `z-util-core`(232)、`z-util-dsl`(91)、`z-util-ml`(76)、`z-util-bc`(68)、`z-util-jdbc`(37) 占了大头（按测试文件数）。
   `@Disabled` 共 5 处，全部是有理由的：需 MySQL 连接（`z-util-jdbc` 2 处）、故意触发 OOM / StackOverflow 的 JVM 作业（`z-util-core` 2 处）、Lambda 泛型擦除作业（`z-util-core` 1 处）。
 - surefire `argLine` 只留 `-Xss4m`（无 `--add-opens`）：项目口径是 Java 17（`compile.version=17`），全量 `mvn test` 需在 JDK 17 上跑。
 - 部分用例碰外部世界，离线或无凭据环境会红：`z-util-http`（真实出网）、`z-util-devops`（GitHub API / docker 命令）、

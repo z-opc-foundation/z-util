@@ -125,6 +125,7 @@ public class TransactionInterceptor implements Aspect {
                 try {
                     if (Class.forName(rollbackForName).isAssignableFrom(exClass)) return true;
                 } catch (ClassNotFoundException ignored) {
+                    // 配置的异常类不存在，跳过该项
                 }
             }
             return false;

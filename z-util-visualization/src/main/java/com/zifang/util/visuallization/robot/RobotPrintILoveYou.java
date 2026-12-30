@@ -39,7 +39,7 @@ public class RobotPrintILoveYou {
             try {
                 Runtime.getRuntime().exec("notepad");
             } catch (IOException e) {
-// TODO Auto-generated catch block
+                // 记事本启动失败不阻断后续输入演示
                 e.printStackTrace();
             }
 //创建机器人
