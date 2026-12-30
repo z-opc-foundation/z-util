@@ -49,7 +49,7 @@ public class JdkInterceptor implements InvocationHandler, Serializable {
         final Object target = this.target;
         final Aspect aspect = this.aspect;
 
-        // 开始前回调，返回 false 则跳过目标方法，也不调用 after
+        // 开始前回调：true 放行；false 拦截，跳过目标方法且不调用 after（返回 null）
         if (!aspect.before(target, method, args)) {
             return null;
         }
@@ -59,7 +59,7 @@ public class JdkInterceptor implements InvocationHandler, Serializable {
             method.setAccessible(true);
             result = method.invoke(Modifier.isStatic(method.getModifiers()) ? null : target, args);
         } catch (InvocationTargetException e) {
-            // 总是抛出原始异常（afterException 返回值只影响 after() 是否调用）
+            // 异常路径：通知 afterException 后始终重抛原始异常，不调用 after
             aspect.afterException(target, method, args, e.getTargetException());
             throw e;
         } catch (IllegalAccessException e) {
@@ -67,7 +67,7 @@ public class JdkInterceptor implements InvocationHandler, Serializable {
             throw e;
         }
 
-        // 结束执行回调
+        // 结束回调：true 放行返回值；false 抑制返回值（返回 null）
         if (aspect.after(target, method, args, result)) {
             return result;
         }

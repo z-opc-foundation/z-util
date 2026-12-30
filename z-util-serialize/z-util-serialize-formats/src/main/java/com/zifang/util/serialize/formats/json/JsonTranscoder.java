@@ -4,6 +4,7 @@ import com.zifang.util.json.JsonUtil;
 import com.zifang.util.json.model.JsonArray;
 import com.zifang.util.json.model.JsonObject;
 import com.zifang.util.serialize.annotation.ZMessage;
+import com.zifang.util.serialize.core.DefaultValueParser;
 import com.zifang.util.serialize.core.SchemaRegistry;
 
 import java.io.IOException;
@@ -12,9 +13,11 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * JSON 互转器：将 {@code @ZMessage} 对象转为人类可读 JSON，反之亦然。
@@ -120,11 +123,22 @@ public final class JsonTranscoder {
         }
         try {
             T instance = messageClass.getDeclaredConstructor().newInstance();
+            Set<Integer> presentFieldIds = new HashSet<>();
             for (SchemaRegistry.FieldDescriptor fd : schema.getFields()) {
                 if (!fd.getRemoved().isEmpty()) continue;
-                if (!obj.containsKey(String.valueOf(fd.getId()))) continue;
-                Object v = decodeValue(obj.get(String.valueOf(fd.getId())), fd.getJavaType(), fd.getElementType());
+                String key = String.valueOf(fd.getId());
+                if (!obj.containsKey(key)) continue;
+                presentFieldIds.add(fd.getId());
+                Object v = decodeValue(obj.get(key), fd.getJavaType(), fd.getElementType());
                 if (v == null) continue;
+                fd.getField().set(instance, v);
+            }
+            for (SchemaRegistry.FieldDescriptor fd : schema.getFields()) {
+                if (!fd.getRemoved().isEmpty()) continue;
+                if (presentFieldIds.contains(fd.getId())) continue;
+                if (!DefaultValueParser.hasDefault(fd)) continue;
+                Object v = DefaultValueParser.parse(fd);
+                if (v == null && fd.getJavaType().isPrimitive()) continue;
                 fd.getField().set(instance, v);
             }
             return instance;

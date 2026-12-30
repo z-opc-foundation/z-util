@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import java.util.Arrays;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 /**
  * VennOpTest类。
  */
@@ -20,11 +22,11 @@ public class VennOpTest {
 
         Venn<String> venn = new Venn<>(l1, l2);
 
-        assert venn.unionCount() == 5;
-        assert venn.union().size() == 5;
-        assert venn.intersection().size() == 2;
-        assert venn.intersectionCount() == 2;
-        assert venn.intersectionLeft().size() == 2;
-        assert venn.intersectionRight().size() == 1;
+        assertEquals(5, venn.unionCount());
+        assertEquals(5, venn.union().size());
+        assertEquals(2, venn.intersection().size());
+        assertEquals(2, venn.intersectionCount());
+        assertEquals(2, venn.intersectionLeft().size());
+        assertEquals(1, venn.intersectionRight().size());
     }
 }

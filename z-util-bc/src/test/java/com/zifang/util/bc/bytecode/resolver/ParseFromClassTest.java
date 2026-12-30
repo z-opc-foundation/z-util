@@ -41,12 +41,16 @@ public class ParseFromClassTest {
     }
 
     @Test
-    public void primitiveRejected() {
-        try {
-            ByteCodeResolver.parseFromClass(int.class);
-            throw new AssertionError("应拒绝基本类型");
-        } catch (RuntimeException expected) {
-            assertNotNull(expected.getMessage());
-        }
+    public void primitiveAndArrayHaveSyntheticModels() {
+        ClassFile primitive = ByteCodeResolver.parseFromClass(int.class);
+        assertEquals("int", primitive.getClassName());
+        assertEquals("java/lang/Object", primitive.getSuperClassName());
+        assertEquals(0, primitive.getMethodCount());
+
+        ClassFile primitiveArray = ByteCodeResolver.parseFromClass(int[].class);
+        assertEquals("[I", primitiveArray.getClassName());
+
+        ClassFile objectArray = ByteCodeResolver.parseFromClass(String[].class);
+        assertEquals("[Ljava/lang/String;", objectArray.getClassName());
     }
 }

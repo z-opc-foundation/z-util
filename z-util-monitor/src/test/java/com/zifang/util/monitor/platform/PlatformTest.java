@@ -34,6 +34,9 @@ class PlatformTest {
         } else if (os.contains("mac") || os.contains("darwin")) {
             assertTrue(Platform.host() instanceof MacHostProbe);
             assertTrue(Platform.net() instanceof MacNetProbe);
+        } else if (os.contains("win")) {
+            assertTrue(Platform.host() instanceof WindowsHostProbe);
+            assertTrue(Platform.net() instanceof WindowsNetProbe);
         } else {
             assertTrue(Platform.host() instanceof NoopHostProbe);
             assertTrue(Platform.net() instanceof NoopNetProbe);

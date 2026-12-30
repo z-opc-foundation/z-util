@@ -128,13 +128,14 @@ public class HttpDefinitionSolver implements IDefinitionSolver {
         // 得到根路径
         String basicPath = AnnotationUtil.getAnnotationValue(target, RestController.class);
 
-        // 解析 HTTP 方法和路径，支持 @GetMapping/@PostMapping/@PutMapping/@DeleteMapping/@RequestMapping
+        // 解析 HTTP 方法和路径，支持 @GetMapping/@PostMapping/@PutMapping/@PatchMapping/@DeleteMapping/@RequestMapping
         RequestMethod requestMethod = null;
         String requestPath = null;
 
         GetMapping getMapping = method.getAnnotation(GetMapping.class);
         PostMapping postMapping = method.getAnnotation(PostMapping.class);
         PutMapping putMapping = method.getAnnotation(PutMapping.class);
+        PatchMapping patchMapping = method.getAnnotation(PatchMapping.class);
         DeleteMapping deleteMapping = method.getAnnotation(DeleteMapping.class);
         RequestMapping requestMapping = method.getAnnotation(RequestMapping.class);
 
@@ -147,6 +148,9 @@ public class HttpDefinitionSolver implements IDefinitionSolver {
         } else if (putMapping != null) {
             requestMethod = RequestMethod.PUT;
             requestPath = putMapping.value();
+        } else if (patchMapping != null) {
+            requestMethod = RequestMethod.PATCH;
+            requestPath = patchMapping.value();
         } else if (deleteMapping != null) {
             requestMethod = RequestMethod.DELETE;
             requestPath = deleteMapping.value();

@@ -5,6 +5,11 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
 
 /**
  * ProxyUtilTest类。
@@ -16,21 +21,33 @@ public class ProxyUtilTest {
      * proxy方法。
      */
     public void proxy() {
-        A a = ProxyUtil.proxy(new A(), new CustomerAspect());
+        A target = new A();
+        CustomerAspect aspect = new CustomerAspect();
+        A a = ProxyUtil.proxy(target, aspect);
+        assertNotNull(a);
+        assertNotSame(target, a);
         a.ex();
+        assertEquals(1, A.exCount);
+        assertEquals(1, aspect.beforeCount);
+        assertSame(target, aspect.lastTarget);
     }
 }
 
 class A {
+    static int exCount;
+
     /**
      * ex方法。
      */
     public void ex() {
-        System.out.println("this is ex");
+        exCount++;
     }
 }
 
 class CustomerAspect implements Aspect {
+
+    int beforeCount;
+    Object lastTarget;
 
     @Override
     /**
@@ -41,7 +58,8 @@ class CustomerAspect implements Aspect {
      * @return boolean类型返回值
      */
     public boolean before(Object target, Method method, Object[] args) {
-        System.out.println("before");
+        beforeCount++;
+        lastTarget = target;
         return true;
     }
 

@@ -3,6 +3,7 @@ package com.zifang.util.doc.docx;
 import com.zifang.util.doc.DocBlock;
 import com.zifang.util.doc.DocDocument;
 import com.zifang.util.doc.DocFormat;
+import com.zifang.util.doc.DocParseException;
 import com.zifang.util.doc.DocSpan;
 import org.junit.jupiter.api.Test;
 
@@ -16,6 +17,8 @@ import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DocxDocReaderTest {
@@ -172,6 +175,25 @@ class DocxDocReaderTest {
         assertEquals("李四", doc.getMeta().getCreator());
         assertEquals("主题词", doc.getMeta().getSubject());
         assertEquals(2024, doc.getMeta().getCreationDate().getYear());
+    }
+
+    @Test
+    void malformedXmlThrowsDocParseExceptionWithCause() throws Exception {
+        byte[] docx = zip(Map.of(
+                "[Content_Types].xml", xml("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"),
+                "word/document.xml", xml("<?xml version=\"1.0\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>")));
+        DocParseException e = assertThrows(DocParseException.class, () -> reader.read(docx));
+        assertTrue(e.getMessage().contains("XML 解析失败"));
+        assertNotNull(e.getCause());
+    }
+
+    @Test
+    void malformedOptionalXmlPartAlsoFailsLoud() throws Exception {
+        byte[] docx = zip(Map.of(
+                "[Content_Types].xml", xml("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"),
+                "word/document.xml", xml("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body/></w:document>"),
+                "word/styles.xml", xml("<w:styles><w:style>")));
+        assertThrows(DocParseException.class, () -> reader.read(docx));
     }
 
     private String xml(String s) {

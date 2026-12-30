@@ -4,6 +4,10 @@ import com.zifang.util.bc.bytecode.model.ClassFile;
 import com.zifang.util.bc.bytecode.model.constantpool.*;
 import com.zifang.util.bc.bytecode.model.attribute.AbstractAttribute;
 import com.zifang.util.bc.bytecode.model.attribute.AttributeFactory;
+import com.zifang.util.bc.bytecode.model.constantpool.AbstractConstantPool;
+import com.zifang.util.bc.bytecode.model.constantpool.ConstantPoolInfo;
+import com.zifang.util.bc.bytecode.model.inter.InterfaceIndex;
+import com.zifang.util.bc.bytecode.writer.ConstantPoolBuilder;
 import com.zifang.util.bc.bytecode.model.field.FieldTable;
 import com.zifang.util.bc.bytecode.model.inter.InterfaceIndex;
 import com.zifang.util.bc.bytecode.model.method.MethodTable;
@@ -90,19 +94,57 @@ public class ByteCodeResolver {
             throw new RuntimeException("clazz 不能为 null");
         }
         if (clazz.isPrimitive() || clazz.isArray()) {
-            throw new RuntimeException("不支持基本类型与数组: " + clazz.getName());
+            // 基本类型与数组没有独立 class 文件，生成同构的最小 ClassFile 模型，
+            // 让上层按统一模型读取类名/父类，而不是把调用方挡在异常上
+            String internalName = clazz.getName().replace('.', '/');
+            return syntheticClassFile(internalName, 0x0001 | 0x0010 | 0x0400);
         }
-        String resource = clazz.getSimpleName() + ".class";
-        try (InputStream is = clazz.getResourceAsStream(resource)) {
-            if (is == null) {
-                throw new RuntimeException("类字节码资源未找到: " + clazz.getName() + " -> " + resource);
-            }
-            return new ByteCodeResolver(is).parse();
+        String resource = clazz.getName().replace('.', '/') + ".class";
+        InputStream is = clazz.getResourceAsStream("/" + resource);
+        if (is == null) {
+            ClassLoader loader = clazz.getClassLoader();
+            is = loader == null
+                    ? ClassLoader.getSystemResourceAsStream(resource)
+                    : loader.getResourceAsStream(resource);
+        }
+        if (is == null) {
+            is = clazz.getResourceAsStream(clazz.getSimpleName() + ".class");
+        }
+        if (is == null) {
+            throw new RuntimeException("类字节码资源未找到: " + clazz.getName() + " -> " + resource);
+        }
+        try (InputStream in = is) {
+            return new ByteCodeResolver(in).parse();
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
             throw new RuntimeException("解析类字节码失败: " + clazz.getName(), e);
         }
+    }
+
+    /**
+     * 为无 class 文件的基本类型/数组构造最小模型（仅类名、父类与常量池）。
+     */
+    private static ClassFile syntheticClassFile(String internalName, int accessFlags) {
+        ConstantPoolBuilder poolBuilder = new ConstantPoolBuilder();
+        int thisIndex = poolBuilder.clazz(internalName);
+        int superIndex = poolBuilder.clazz("java/lang/Object");
+        List<AbstractConstantPool> pool = poolBuilder.build();
+
+        ClassFile classFile = new ClassFile();
+        classFile.magic = new U4(0xCAFEBABE);
+        classFile.minorVersion = new U2(0);
+        classFile.majorVersion = new U2(52);
+        classFile.constantPoolSize = new U2(poolBuilder.constantPoolCount());
+        classFile.poolInfo = new ConstantPoolInfo((short) poolBuilder.constantPoolCount());
+        classFile.poolInfo.setPoolList(pool);
+        classFile.accessFlag = new U2(accessFlags);
+        classFile.classIndex = new U2(thisIndex);
+        classFile.superClassIndex = new U2(superIndex);
+        classFile.interfaceIndex = new InterfaceIndex();
+        classFile.fieldInfo = new FieldTable(new java.io.ByteArrayInputStream(new byte[0]), pool, 0);
+        classFile.methodInfo = new MethodTable(new java.io.ByteArrayInputStream(new byte[0]), pool, 0);
+        return classFile;
     }
 
     /**

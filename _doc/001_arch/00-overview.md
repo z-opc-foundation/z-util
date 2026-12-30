@@ -25,7 +25,7 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 
 **盘面实测：** 仓内共 **103** 个 `pom.xml`（根 1 + 模块 102），其中 **92** 个 `packaging=jar`、
 **10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **33** 个条目。
-Java 源共 **2,433** 个（`src/main/java` 下 1,633、`src/test/java` 下 800）。
+Java 源共 **2,462** 个（`src/main/java` 下 1,642、`src/test/java` 下 820）。
 
 ## 2. 模块架构
 

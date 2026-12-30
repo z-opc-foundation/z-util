@@ -6,8 +6,13 @@ import com.zifang.util.core.pattern.composite.tree.LeafWrapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * LeafTest类。
@@ -28,8 +33,19 @@ public class LeafTest {
 
         ILeaf tree = LeafHelper.treeify(leafWrappers); // 生成树 获得根结点
 
-        bfsVisit(tree, ""); // 广度优先
+        assertNotNull(tree);
+        assertTrue(tree.isRoot());
+        assertEquals("AA", tree.getName());
+        assertEquals(9, tree.getSubtreeSize());
+        assertEquals(4, tree.getSubtreeHeight());
+        assertEquals(2, tree.getChildCount());
+        List<String> childNames = tree.getSubLeaves().stream()
+                .map(ILeaf::getName)
+                .sorted()
+                .collect(Collectors.toList());
+        assertEquals(Arrays.asList("BB", "CC"), childNames);
 
+        bfsVisit(tree, ""); // 广度优先
     }
 
     private void bfsVisit(ILeaf root, String str) {

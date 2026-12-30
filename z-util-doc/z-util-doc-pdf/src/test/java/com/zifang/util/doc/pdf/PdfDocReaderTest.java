@@ -58,9 +58,17 @@ class PdfDocReaderTest {
 
     @Test
     void encryptedPdfRejected() {
-        // 带 /Encrypt 的 trailer → 直接拒绝
+        // 带 /Encrypt 的 trailer → 明确拒绝并说明能力边界
         byte[] fake = "%PDF-1.4\n%%EOF".getBytes();
-        assertThrows(Exception.class, () -> reader.read(fake));
+        com.zifang.util.doc.DocParseException notPdf = assertThrows(
+                com.zifang.util.doc.DocParseException.class, () -> reader.read(fake));
+        assertTrue(notPdf.getMessage().contains("startxref"), notPdf.getMessage());
+
+        com.zifang.util.doc.DocParseException encrypted = assertThrows(
+                com.zifang.util.doc.DocParseException.class, () -> reader.read(TestPdfs.encrypted()));
+        assertTrue(encrypted.getMessage().contains("encrypted PDF"), encrypted.getMessage());
+        assertTrue(encrypted.getMessage().contains("/Encrypt"), encrypted.getMessage());
+        assertTrue(encrypted.getMessage().contains("未加密"), encrypted.getMessage());
     }
 
     @Test

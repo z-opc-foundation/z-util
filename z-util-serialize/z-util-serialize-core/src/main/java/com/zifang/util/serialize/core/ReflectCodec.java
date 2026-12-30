@@ -8,8 +8,10 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 基于 {@link SchemaRegistry} 元数据的反射编解码器。
@@ -211,7 +213,8 @@ public final class ReflectCodec implements Codec {
 
     private void readMessage(ZInput in, Object message,
                              SchemaRegistry.SchemaDescriptor schema) throws IOException {
-        // 简化：循环至 EOF（如果流是字节流），否则按 length-delimited body 读取
+        Set<Integer> seenFieldIds = new HashSet<>();
+        // 消息体本身是自描述的 tag-value 序列，使用 ZInput 的单字节预读判断结束（不依赖 mark）
         while (in.hasMore()) {
             int tag = in.readTag();
             int fieldId = ZInput.fieldId(tag);
@@ -222,13 +225,40 @@ public final class ReflectCodec implements Codec {
                 skipUnknown(in, wireType);
                 continue;
             }
+            seenFieldIds.add(fieldId);
             readField(in, message, fd, wireType);
+        }
+        applyDefaults(message, schema, seenFieldIds);
+    }
+
+    private void applyDefaults(Object message, SchemaRegistry.SchemaDescriptor schema,
+                               Set<Integer> seenFieldIds) throws IOException {
+        for (SchemaRegistry.FieldDescriptor fd : schema.getFields()) {
+            if (fd.getRemoved() != null && !fd.getRemoved().isEmpty()) {
+                continue;
+            }
+            if (seenFieldIds.contains(fd.getId())) {
+                continue;
+            }
+            if (!DefaultValueParser.hasDefault(fd)) {
+                continue;
+            }
+            Object value = DefaultValueParser.parse(fd);
+            if (value == null && fd.getJavaType().isPrimitive()) {
+                // 原始类型无法赋 null，保留 Java 字段默认值
+                continue;
+            }
+            try {
+                fd.getField().set(message, value);
+            } catch (IllegalAccessException | IllegalArgumentException e) {
+                throw new IOException("Cannot apply defaultValue to field " + fd.getName(), e);
+            }
         }
     }
 
     private void skipUnknown(ZInput in, int wireType) throws IOException {
         switch (wireType) {
-            case WireType.VARINT:          in.readVarInt(); break;
+            case WireType.VARINT:          in.readVarLong(); break;
             case WireType.FIXED64:         in.readFixed64(); break;
             case WireType.FIXED32:         in.readFixed32(); break;
             case WireType.LENGTH_DELIMITED: in.skipLengthDelimited(); break;
@@ -362,7 +392,7 @@ public final class ReflectCodec implements Codec {
             ByteArrayInputStream bais = new ByteArrayInputStream(entryBytes);
             ZInput nested = new ZInput(bais);
             Object key = null, value = null;
-            while (bais.available() > 0) {
+            while (nested.hasMore()) {
                 int entryTag = nested.readTag();
                 int entryFieldId = ZInput.fieldId(entryTag);
                 int entryWireType = ZInput.wireTypeOf(entryTag);

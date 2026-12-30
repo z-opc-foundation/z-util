@@ -2,6 +2,9 @@ package com.zifang.util.monitor.thread.alarm;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
 /**
  * AlarmServiceTest类。
  */
@@ -13,10 +16,13 @@ public class AlarmServiceTest {
      */
     public void testLogAlarmServiceAlarm() {
         AlarmService alarmService = new LogAlarmService();
+        assertNotNull(alarmService);
         // Should not throw exception
-        alarmService.alarm("test message");
-        alarmService.alarm();
-        alarmService.alarm("arg1", "arg2", "arg3");
+        assertDoesNotThrow(() -> {
+            alarmService.alarm("test message");
+            alarmService.alarm();
+            alarmService.alarm("arg1", "arg2", "arg3");
+        });
     }
 
     @Test
@@ -26,6 +32,6 @@ public class AlarmServiceTest {
     public void testLogAlarmServiceAlarmWithNull() {
         AlarmService alarmService = new LogAlarmService();
         // Should not throw exception
-        alarmService.alarm((Object[]) null);
+        assertDoesNotThrow(() -> alarmService.alarm((Object[]) null));
     }
 }

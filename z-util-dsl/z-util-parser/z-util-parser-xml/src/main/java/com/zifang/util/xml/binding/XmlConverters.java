@@ -3,7 +3,16 @@ package com.zifang.util.xml.binding;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Date;
+import java.util.List;
 
 /**
  * XML 文本 ↔ Java 类型双向转换。
@@ -78,13 +87,78 @@ final class XmlConverters {
             throw new XmlBindingException("无法将 '" + trimmed + "' 转换为枚举 " + targetType.getSimpleName());
         }
 
-        // Date
+        // Date：支持 ISO-8601（含时区/偏移）、常见日期时间与日期格式；无时区输入按 UTC 解释
         if (targetType == Date.class) {
-            throw new XmlBindingException("Date 类型转换暂不支持，请使用 java.time 类型");
+            return parseDate(trimmed);
         }
 
         // 未知类型：返回文本（让调用方决定）
         return trimmed;
+    }
+
+    private static final List<DateTimeFormatter> LOCAL_DATE_TIME_FORMATS = List.of(
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"),
+            DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss"),
+            DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss.SSS"),
+            DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm"),
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
+    );
+
+    private static final List<DateTimeFormatter> LOCAL_DATE_FORMATS = List.of(
+            DateTimeFormatter.ofPattern("yyyy/MM/dd"),
+            DateTimeFormatter.ofPattern("yyyy.MM.dd"),
+            DateTimeFormatter.ofPattern("yyyyMMdd")
+    );
+
+    private static Date parseDate(String s) {
+        try {
+            return Date.from(OffsetDateTime.parse(s).toInstant());
+        } catch (DateTimeParseException ignored) {
+            // 尝试其他格式
+        }
+        try {
+            return Date.from(ZonedDateTime.parse(s).toInstant());
+        } catch (DateTimeParseException ignored) {
+            // 尝试其他格式
+        }
+        try {
+            return Date.from(Instant.parse(s));
+        } catch (DateTimeParseException ignored) {
+            // 尝试其他格式
+        }
+        try {
+            return Date.from(LocalDateTime.parse(s).toInstant(ZoneOffset.UTC));
+        } catch (DateTimeParseException ignored) {
+            // 尝试其他格式
+        }
+        try {
+            return Date.from(LocalDate.parse(s).atStartOfDay().toInstant(ZoneOffset.UTC));
+        } catch (DateTimeParseException ignored) {
+            // 尝试其他格式
+        }
+        for (DateTimeFormatter fmt : LOCAL_DATE_TIME_FORMATS) {
+            try {
+                return Date.from(LocalDateTime.parse(s, fmt).toInstant(ZoneOffset.UTC));
+            } catch (DateTimeParseException ignored) {
+                // 继续下一个格式
+            }
+        }
+        for (DateTimeFormatter fmt : LOCAL_DATE_FORMATS) {
+            try {
+                return Date.from(LocalDate.parse(s, fmt).atStartOfDay().toInstant(ZoneOffset.UTC));
+            } catch (DateTimeParseException ignored) {
+                // 继续下一个格式
+            }
+        }
+        try {
+            return Date.from(ZonedDateTime.parse(s, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant());
+        } catch (DateTimeParseException ignored) {
+            // 所有格式均失败
+        }
+        throw new XmlBindingException("无法将 '" + s + "' 转换为 Date（支持 ISO-8601、"
+                + "yyyy-MM-dd HH:mm:ss、yyyy/MM/dd 等常见日期格式）");
     }
 
     private static boolean parseBoolean(String s) {

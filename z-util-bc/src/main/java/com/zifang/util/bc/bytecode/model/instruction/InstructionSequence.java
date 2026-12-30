@@ -66,7 +66,7 @@ public class InstructionSequence {
             // wide：紧随其后的被修饰操作码决定是 u2 还是 u2+u4
             int widened = code[pc + 1] & 0xFF;
             operandOffset = pc + 2;
-            operandSize = (widened == Opcodes.IINC || widened == Opcodes.RET) ? 4 : 2;
+            operandSize = widened == Opcodes.IINC ? 4 : 2;
         }
         return new Instruction(code, pc, opcode, operandOffset, operandSize,
                 operandOffset + operandSize);

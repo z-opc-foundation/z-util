@@ -55,7 +55,7 @@ final class Exec {
                 process.destroyForcibly();
             }
             return java.util.Collections.emptyList();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             if (process != null) {
                 process.destroyForcibly();
             }

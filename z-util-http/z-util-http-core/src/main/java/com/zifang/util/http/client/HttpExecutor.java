@@ -38,8 +38,10 @@ import java.util.function.Consumer;
  * 连接复用内建），不再依赖 OkHttp。OkHttp 有而 JDK 没有的部分由本类补齐：
  * <ul>
  *   <li>read/write 级超时 —— JDK 只有 connectTimeout（client 级）与请求整体
- *       timeout：本类把 readTimeout 映射为请求级总超时，writeTimeout 无对应项
- *       （JDK 不支持写超时，参数保留、仅用于边界校验）</li>
+ *       timeout：本类把 readTimeout 映射为请求级总超时；JDK 没有独立的写阶段超时，
+ *       writeTimeout 对"携带请求体"的请求通过请求级 timeout 取
+ *       {@code min(readTimeout, writeTimeout)} 生效（写阶段被纳入总预算），
+ *       无 body 的请求只受 readTimeout 约束</li>
  *   <li>SSE —— JDK 无 EventSource：{@link #sendSse} 基于
  *       {@code BodyHandlers.ofInputStream()} + 自研 {@link SseParser}
  *       （规范级：增量字节/半帧/UTF-8 边界/多行 data/心跳注释/id-retry 状态）</li>
@@ -64,15 +66,23 @@ public class HttpExecutor {
     /** 每请求总超时（OkHttp readTimeout 的近似映射）；null 表示用 JDK 默认（无限） */
     private final Duration requestTimeout;
 
+    /**
+     * 写超时（仅对携带请求体的请求生效）。JDK HttpClient 无分阶段写超时，
+     * 这里以请求级 timeout 取 min(readTimeout, writeTimeout) 的方式近似落地。
+     */
+    private final Duration writeTimeout;
+
     public HttpExecutor() {
         this.client = DEFAULT_CLIENT;
         this.requestTimeout = Duration.ofSeconds(60);
+        this.writeTimeout = null;
     }
 
     /**
      * 自定义超时构造 - 分钟级 SSE 长流等场景用。
      * connectTimeout 进 client；readTimeout 映射为请求级总超时；
-     * writeTimeout JDK 不支持，参数保留做边界校验。
+     * writeTimeout 对携带请求体的调用与 readTimeout 取较小值作为请求级超时
+     * （JDK HttpClient 只支持请求级整体超时，没有独立写阶段超时）。
      */
     public HttpExecutor(long connectTimeout, long readTimeout, long writeTimeout, TimeUnit unit) {
         if (connectTimeout <= 0 || readTimeout <= 0 || writeTimeout <= 0) {
@@ -80,6 +90,20 @@ public class HttpExecutor {
         }
         this.client = buildClient(connectTimeout, readTimeout, writeTimeout, unit);
         this.requestTimeout = Duration.ofMillis(unit.toMillis(readTimeout));
+        this.writeTimeout = Duration.ofMillis(unit.toMillis(writeTimeout));
+    }
+
+    /**
+     * 计算请求级 timeout：无 body 用 readTimeout；有 body 时叠加 writeTimeout（取较小值）。
+     */
+    private Duration effectiveTimeout(boolean carriesBody) {
+        if (!carriesBody || writeTimeout == null) {
+            return requestTimeout;
+        }
+        if (requestTimeout == null) {
+            return writeTimeout;
+        }
+        return requestTimeout.compareTo(writeTimeout) <= 0 ? requestTimeout : writeTimeout;
     }
 
     private static HttpClient buildClient(long connectTimeout, long readTimeout, long writeTimeout, TimeUnit unit) {
@@ -242,7 +266,7 @@ public class HttpExecutor {
             HttpRequest.Builder rb = HttpRequest.newBuilder()
                     .uri(URI.create(def.getHttpRequestLine().getUrl()))
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                    .timeout(requestTimeout)
+                    .timeout(effectiveTimeout(true))
                     .POST(HttpRequest.BodyPublishers.ofByteArray(body));
             if (def.getHttpRequestHeader() != null) {
                 for (Map.Entry<String, String> e : def.getHttpRequestHeader().entrySet()) {
@@ -273,9 +297,6 @@ public class HttpExecutor {
         String method = m == null ? "GET" : m.name();
 
         HttpRequest.Builder rb = HttpRequest.newBuilder().uri(URI.create(url));
-        if (requestTimeout != null) {
-            rb.timeout(requestTimeout);
-        }
 
         boolean bodyMethod = "POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method)
                 || "PATCH".equalsIgnoreCase(method) || "DELETE".equalsIgnoreCase(method);
@@ -309,6 +330,10 @@ public class HttpExecutor {
             }
         } else {
             rb.method(method, HttpRequest.BodyPublishers.noBody());
+        }
+        Duration timeout = effectiveTimeout(payload != null && payload.length > 0);
+        if (timeout != null) {
+            rb.timeout(timeout);
         }
         return rb.build();
     }

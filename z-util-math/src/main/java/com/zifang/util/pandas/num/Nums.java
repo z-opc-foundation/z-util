@@ -375,27 +375,26 @@ public class Nums {
     }
 
     /**
-     * 按形状把 {@code objs} 摊进一维或二维数组
+     * 按形状把 {@code objs} 摊进任意维度的嵌套 double 数组（C 顺序）。
      */
     private static Object toArray(int[] shape, Object[] objs) {
-        if (shape.length == 1) {
-            double[] arr = new double[shape[0]];
-            for (int i = 0; i < arr.length; i++) {
-                arr[i] = requireNumber(objs[i]);
+        Object arr = java.lang.reflect.Array.newInstance(double.class, shape);
+        int[] cursor = {0};
+        fillShape(arr, shape, 0, objs, cursor);
+        return arr;
+    }
+
+    private static void fillShape(Object current, int[] shape, int dim, Object[] objs, int[] cursor) {
+        int length = shape[dim];
+        if (dim == shape.length - 1) {
+            for (int i = 0; i < length; i++) {
+                java.lang.reflect.Array.setDouble(current, i, requireNumber(objs[cursor[0]++]));
             }
-            return arr;
+            return;
         }
-        if (shape.length == 2) {
-            double[][] arr = new double[shape[0]][shape[1]];
-            int k = 0;
-            for (int r = 0; r < shape[0]; r++) {
-                for (int c = 0; c < shape[1]; c++) {
-                    arr[r][c] = requireNumber(objs[k++]);
-                }
-            }
-            return arr;
+        for (int i = 0; i < length; i++) {
+            fillShape(java.lang.reflect.Array.get(current, i), shape, dim + 1, objs, cursor);
         }
-        throw new UnsupportedOperationException("只支持一维与二维，收到 " + shape.length + " 维");
     }
 
     private static double requireNumber(Object o) {

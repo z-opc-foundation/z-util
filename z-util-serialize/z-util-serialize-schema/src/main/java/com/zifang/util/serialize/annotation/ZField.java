@@ -71,8 +71,13 @@ public @interface ZField {
     boolean packed() default false;
 
     /**
-     * 默认值（字符串）。
-     * <p>支持："0", "false", ""(空字符串), "null"。复杂类型不支持。</p>
+     * 字段缺省时（读旧消息未包含该字段）填充的默认值。
+     * <p>
+     * 注解默认空串表示“未声明默认值”，此时保持 Java 字段默认值（0/false/null）。
+     * 显式声明支持：数字、布尔、字符、字符串（带引号可表示空串 {@code "\"\""} 与转义）、
+     * 枚举名/序号、数组 {@code [1,2]}、Collection {@code [a,b]}、Map {@code {k:v}}、
+     * 以及嵌套 {@code @ZMessage} 对象 {@code {1:10, 2:"x"}}；{@code null} 表示显式 null。
+     * </p>
      */
     String defaultValue() default "";
 }

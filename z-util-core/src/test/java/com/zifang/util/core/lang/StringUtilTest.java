@@ -548,9 +548,9 @@ public class StringUtilTest {
      * rightPad方法。
      */
     public void rightPad() {
-        assert StringUtil.rightPad("2", "0", 2).equals("20");
-        assert StringUtil.rightPad("12", "0", 2).equals("12");
-        assert StringUtil.rightPad("012", "0", 2).equals("012");
+        assertEquals("20", StringUtil.rightPad("2", "0", 2));
+        assertEquals("12", StringUtil.rightPad("12", "0", 2));
+        assertEquals("012", StringUtil.rightPad("012", "0", 2));
     }
 
     @Test
@@ -558,9 +558,9 @@ public class StringUtilTest {
      * leftPad方法。
      */
     public void leftPad() {
-        assert StringUtil.leftPad("2", 2, "0").equals("02");
-        assert StringUtil.leftPad("12", 2, "0").equals("12");
-        assert StringUtil.leftPad("012", 2, "0").equals("012");
+        assertEquals("02", StringUtil.leftPad("2", 2, "0"));
+        assertEquals("12", StringUtil.leftPad("12", 2, "0"));
+        assertEquals("012", StringUtil.leftPad("012", 2, "0"));
     }
 
     @Test
@@ -568,8 +568,8 @@ public class StringUtilTest {
      * repeat方法。
      */
     public void repeat() {
-        assert StringUtil.repeat("2", 2).equals("22");
-        assert StringUtil.repeat("-2", 2).equals("-2-2");
+        assertEquals("22", StringUtil.repeat("2", 2));
+        assertEquals("-2-2", StringUtil.repeat("-2", 2));
     }
 
     @Test
@@ -600,7 +600,7 @@ public class StringUtilTest {
      */
     public void replaceTest() {
 
-        assert "%s".equals(StringUtil.replace("{}",
+        assertEquals("%s", StringUtil.replace("{}",
                 "\\{\\}",
                 "%s", false));
 
@@ -696,8 +696,8 @@ public class StringUtilTest {
      * testBase64Decode方法。
      */
     public void testBase64Decode() {
-        assert StringUtil.base64Decode("aGVsbG8=").equals("hello");
-        assert StringUtil.base64Encode("hello").equals("aGVsbG8=");
+        assertEquals("hello", StringUtil.base64Decode("aGVsbG8="));
+        assertEquals("aGVsbG8=", StringUtil.base64Encode("hello"));
     }
 
     @Test
@@ -706,10 +706,10 @@ public class StringUtilTest {
      */
     public void testBinDecode() {
 
-        assert StringUtil.binEncode("\0\1").equals("00000000000000000000000000000001");
-        assert StringUtil.binDecode("00000000000000000000000000000001").equals("\0\1");
-        assert StringUtil.decEncode("\0\1").equals("0000000001");
-        assert StringUtil.decDecode("0000000001").equals("\0\1");
+        assertEquals("00000000000000000000000000000001", StringUtil.binEncode("\0\1"));
+        assertEquals("\0\1", StringUtil.binDecode("00000000000000000000000000000001"));
+        assertEquals("0000000001", StringUtil.decEncode("\0\1"));
+        assertEquals("\0\1", StringUtil.decDecode("0000000001"));
 //      assert StringUtil.hexDecode("0110100001100101011011000110110001101111").equals("hello");
 
     }

@@ -291,7 +291,7 @@ public final class ShardingRouter {
         if (strategy.getType() == ShardingStrategyConfiguration.Type.COMPLEX) {
             Map<String, List<Object>> columnValues = new LinkedHashMap<String, List<Object>>();
             for (String col : columns) {
-                List<Object> vals = rowValues.get(col);
+                List<Object> vals = caseInsensitiveGet(rowValues, col);
                 if (vals != null && !vals.isEmpty()) {
                     columnValues.put(col, vals);
                 }
@@ -302,12 +302,28 @@ public final class ShardingRouter {
         }
         List<ShardingValue> values = new ArrayList<ShardingValue>();
         for (String col : columns) {
-            List<Object> vals = rowValues.get(col);
+            List<Object> vals = caseInsensitiveGet(rowValues, col);
             if (vals != null && !vals.isEmpty() && !vals.contains(SqlStatement.UNRESOLVED)) {
                 values.add(ShardingValue.ofValues(col, vals));
             }
         }
         return values;
+    }
+
+    private static List<Object> caseInsensitiveGet(Map<String, List<Object>> rowValues, String column) {
+        if (rowValues == null || column == null) {
+            return null;
+        }
+        List<Object> direct = rowValues.get(column);
+        if (direct != null) {
+            return direct;
+        }
+        for (Map.Entry<String, List<Object>> e : rowValues.entrySet()) {
+            if (e.getKey() != null && e.getKey().equalsIgnoreCase(column)) {
+                return e.getValue();
+            }
+        }
+        return null;
     }
 
     private static final String HINT_COLUMN = "#hint";

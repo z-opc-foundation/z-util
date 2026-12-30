@@ -12,12 +12,29 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.NavigableSet;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.Queue;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /**
  * Mapper 接口动态代理（对标 MyBatis MapperProxy）。
@@ -85,6 +102,19 @@ public class MapperProxy implements InvocationHandler {
             Object one = sqlSession.selectOne(statementId, parameter);
             return Optional.ofNullable(one);
         }
+        if (returnType == OptionalInt.class || returnType == OptionalLong.class || returnType == OptionalDouble.class) {
+            Object one = sqlSession.selectOne(statementId, parameter);
+            if (one == null) {
+                if (returnType == OptionalInt.class) return OptionalInt.empty();
+                if (returnType == OptionalLong.class) return OptionalLong.empty();
+                return OptionalDouble.empty();
+            }
+            double d = one instanceof Number ? ((Number) one).doubleValue()
+                    : Double.parseDouble(String.valueOf(one));
+            if (returnType == OptionalInt.class) return OptionalInt.of((int) d);
+            if (returnType == OptionalLong.class) return OptionalLong.of((long) d);
+            return OptionalDouble.of(d);
+        }
         if (returnType.isArray()) {
             List<Object> list = sqlSession.selectList(statementId, parameter,
                     rowBounds == null ? RowBounds.DEFAULT : rowBounds);
@@ -96,17 +126,37 @@ public class MapperProxy implements InvocationHandler {
         if (Collection.class.isAssignableFrom(returnType)) {
             List<Object> list = sqlSession.selectList(statementId, parameter,
                     rowBounds == null ? RowBounds.DEFAULT : rowBounds);
-            if (Set.class.isAssignableFrom(returnType)) return new LinkedHashSet<>(list);
-            if (returnType.isInterface() || returnType.isAssignableFrom(ArrayList.class)) {
-                return new ArrayList<>(list);
-            }
-            throw new PersistenceException("不支持的集合返回类型: " + returnType.getName());
+            return adaptCollection(returnType, list, statementId);
+        }
+        if (Iterable.class.isAssignableFrom(returnType)) {
+            List<Object> list = sqlSession.selectList(statementId, parameter,
+                    rowBounds == null ? RowBounds.DEFAULT : rowBounds);
+            return new ArrayList<>(list);
+        }
+        if (Iterator.class.isAssignableFrom(returnType)) {
+            List<Object> list = sqlSession.selectList(statementId, parameter,
+                    rowBounds == null ? RowBounds.DEFAULT : rowBounds);
+            return list.iterator();
+        }
+        if (Stream.class.isAssignableFrom(returnType)) {
+            List<Object> list = sqlSession.selectList(statementId, parameter,
+                    rowBounds == null ? RowBounds.DEFAULT : rowBounds);
+            return list.stream();
         }
         if (Map.class.isAssignableFrom(returnType)) {
             if (mapKey != null && !mapKey.isEmpty()) {
-                return executeSelectMap(statementId, parameter, mapKey);
+                Map result = executeSelectMap(statementId, parameter, mapKey);
+                return adaptMap(returnType, result);
             }
-            return sqlSession.selectOne(statementId, parameter);
+            Object one = sqlSession.selectOne(statementId, parameter);
+            if (one == null) return null;
+            if (one instanceof Map) {
+                if (returnType.isInstance(one)) return one;
+                return adaptMap(returnType, (Map) one);
+            }
+            if (returnType.isInstance(one)) return one;
+            throw new PersistenceException("期望 Map 返回类型，实际返回 " + one.getClass().getName()
+                    + " [" + statementId + "]");
         }
         List<Object> rows = sqlSession.selectList(statementId, parameter,
                 rowBounds == null ? RowBounds.DEFAULT : rowBounds);
@@ -117,6 +167,95 @@ public class MapperProxy implements InvocationHandler {
         Object value = rows.get(0);
         if (value == null) return defaultReturnValue(returnType);
         return adaptScalarResult(returnType, value);
+    }
+
+    private Object adaptCollection(Class<?> returnType, List<Object> list, String statementId) {
+        if (returnType.isInterface()) {
+            if (SortedSet.class.isAssignableFrom(returnType) || NavigableSet.class.isAssignableFrom(returnType)) {
+                try {
+                    return new TreeSet<>(list);
+                } catch (ClassCastException e) {
+                    // 元素不可比较时退化为按字符串排序的 TreeSet，保证 SortedSet 返回类型可构造
+                    TreeSet<Object> fallback = new TreeSet<>(Comparator.comparing(String::valueOf));
+                    fallback.addAll(list);
+                    return fallback;
+                }
+            }
+            if (Set.class.isAssignableFrom(returnType)) {
+                return new LinkedHashSet<>(list);
+            }
+            if (Deque.class.isAssignableFrom(returnType) || Queue.class.isAssignableFrom(returnType)) {
+                return new LinkedList<>(list);
+            }
+            if (List.class.isAssignableFrom(returnType) || Collection.class.isAssignableFrom(returnType)
+                    || Iterable.class.isAssignableFrom(returnType)) {
+                return new ArrayList<>(list);
+            }
+            if (returnType.isAssignableFrom(ArrayList.class)) {
+                return new ArrayList<>(list);
+            }
+            throw new PersistenceException("不支持的集合返回类型: " + returnType.getName() + " [" + statementId + "]");
+        }
+        try {
+            java.lang.reflect.Constructor<?> ctor = returnType.getConstructor();
+            Object instance = ctor.newInstance();
+            if (!(instance instanceof Collection)) {
+                throw new PersistenceException("返回类型不是 Collection: " + returnType.getName());
+            }
+            @SuppressWarnings("unchecked")
+            Collection<Object> collection = (Collection<Object>) instance;
+            try {
+                collection.addAll(list);
+            } catch (ClassCastException e) {
+                if (instance instanceof SortedSet) {
+                    TreeSet<Object> fallback = new TreeSet<>(Comparator.comparing(String::valueOf));
+                    fallback.addAll(list);
+                    return fallback;
+                }
+                throw new PersistenceException("集合元素类型不可比较: " + returnType.getName()
+                        + " [" + statementId + "]", e);
+            }
+            return collection;
+        } catch (PersistenceException e) {
+            throw e;
+        } catch (ReflectiveOperationException e) {
+            throw new PersistenceException("无法实例化集合返回类型 " + returnType.getName()
+                    + "（需要 public 无参构造器） [" + statementId + "]", e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map adaptMap(Class<?> returnType, Map source) {
+        if (returnType.isInstance(source)) {
+            return source;
+        }
+        Map result;
+        if (returnType.isInterface()) {
+            if (SortedMap.class.isAssignableFrom(returnType) || NavigableMap.class.isAssignableFrom(returnType)) {
+                result = new TreeMap<>();
+            } else if (returnType.isAssignableFrom(LinkedHashMap.class)) {
+                return source;
+            } else if (returnType.isAssignableFrom(HashMap.class)) {
+                result = new HashMap<>();
+            } else {
+                result = new LinkedHashMap<>();
+            }
+        } else {
+            try {
+                java.lang.reflect.Constructor<?> ctor = returnType.getConstructor();
+                Object instance = ctor.newInstance();
+                if (!(instance instanceof Map)) {
+                    throw new PersistenceException("返回类型不是 Map: " + returnType.getName());
+                }
+                result = (Map) instance;
+            } catch (PersistenceException e) {
+                throw e;
+            } catch (ReflectiveOperationException e) {
+                throw new PersistenceException("无法实例化 Map 返回类型 " + returnType.getName(), e);
+            }
+        }
+        result.putAll(source);
+        return result;
     }
 
     private Object adaptScalarResult(Class<?> returnType, Object value) {

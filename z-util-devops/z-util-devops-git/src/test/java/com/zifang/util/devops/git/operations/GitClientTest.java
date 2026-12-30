@@ -1,12 +1,14 @@
 package com.zifang.util.devops.git.operations;
 
 import com.zifang.util.devops.git.operations.core.*;
+import org.eclipse.jgit.api.PullResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,6 +26,7 @@ public class GitClientTest {
 
     private File workDir;
     private GitRepository repo;
+    private final List<File> extraDirs = new ArrayList<>();
 
     private static File createTempDir(String prefix) throws Exception {
         File dir = File.createTempFile(prefix, "");
@@ -73,6 +76,10 @@ public class GitClientTest {
      */
     public void tearDown() throws Exception {
         deleteRecursive(workDir);
+        for (File dir : extraDirs) {
+            deleteRecursive(dir);
+        }
+        extraDirs.clear();
     }
 
     @Test
@@ -228,10 +235,108 @@ public class GitClientTest {
         assertTrue(list.isSuccess());
         assertEquals(2, list.getData().size());
 
+        for (GitTag tag : list.getData()) {
+            if ("v0.1".equals(tag.getName())) {
+                assertEquals(GitTag.Type.LIGHTWEIGHT, tag.getType());
+                assertNull(tag.getMessage());
+            } else if ("v0.2".equals(tag.getName())) {
+                assertEquals(GitTag.Type.ANNOTATED, tag.getType());
+                assertEquals("second release", tag.getMessage());
+            } else {
+                fail("意外 tag: " + tag.getName());
+            }
+        }
+
         // 删除
         GitResult<Void> del = GitClient.tagDelete(repo, "v0.1");
         assertTrue(del.isSuccess());
         assertEquals(1, GitClient.tagList(repo).getData().size());
+    }
+
+    @Test
+    /**
+     * pull 显式指定 remote/branch：branch 参数必须生效，而不是只依赖 upstream 配置。
+     */
+    public void testPullSpecifiedBranchHonored() throws Exception {
+        File remoteDir = createTempDir("git-remote-pull");
+        extraDirs.add(remoteDir);
+        GitResult<GitRepository> initR = GitClient.init(remoteDir);
+        assertTrue(initR.isSuccess(), "remote init 失败: " + initR.getMessage());
+        GitRepository remote = initR.getData();
+        GitAuthor me = new GitAuthor("tester", "tester@example.com");
+
+        writeFile(new File(remoteDir, "base.txt"), "base\n");
+        assertTrue(GitClient.add(remote, "base.txt").isSuccess());
+        assertTrue(GitClient.commit(remote, me, "base commit").isSuccess());
+        String defaultBranch = GitClient.currentBranch(remote).getData();
+        assertNotNull(defaultBranch);
+
+        assertTrue(GitClient.branchCreate(remote, "feature").isSuccess());
+        assertTrue(GitClient.checkout(remote, "feature").isSuccess());
+        writeFile(new File(remoteDir, "feature.txt"), "feature\n");
+        assertTrue(GitClient.add(remote, "feature.txt").isSuccess());
+        assertTrue(GitClient.commit(remote, me, "feature commit").isSuccess());
+        // 远端切回默认分支，使 clone 默认检出默认分支（不包含 feature commit）
+        assertTrue(GitClient.checkout(remote, defaultBranch).isSuccess());
+
+        File cloneParent = createTempDir("git-clone-parent");
+        extraDirs.add(cloneParent);
+        File cloneDir = new File(cloneParent, "repo");
+        GitResult<GitRepository> cloneR = GitClient.clone(remoteDir.getAbsolutePath(), cloneDir);
+        assertTrue(cloneR.isSuccess(), "clone 失败: " + cloneR.getMessage());
+        GitRepository cloneRepo = cloneR.getData();
+        assertFalse(commitMessages(cloneRepo).contains("feature commit"));
+
+        GitResult<PullResult> pullR = GitClient.pull(cloneRepo, "origin", "feature");
+        assertTrue(pullR.isSuccess(), "pull 失败: " + pullR.getMessage());
+        assertNotNull(pullR.getData());
+        assertNotNull(pullR.getData().getFetchResult());
+        assertTrue(commitMessages(cloneRepo).contains("feature commit"),
+                "pull 应合并指定 branch 的提交: " + commitMessages(cloneRepo));
+        assertTrue(new File(cloneDir, "feature.txt").exists());
+    }
+
+    @Test
+    /**
+     * pull 未指定 branch 时保持按 upstream 配置拉取。
+     */
+    public void testPullDefaultUpstream() throws Exception {
+        File remoteDir = createTempDir("git-remote-upstream");
+        extraDirs.add(remoteDir);
+        GitResult<GitRepository> initR = GitClient.init(remoteDir);
+        assertTrue(initR.isSuccess(), "remote init 失败: " + initR.getMessage());
+        GitRepository remote = initR.getData();
+        GitAuthor me = new GitAuthor("tester", "tester@example.com");
+
+        writeFile(new File(remoteDir, "a.txt"), "A\n");
+        assertTrue(GitClient.add(remote, "a.txt").isSuccess());
+        assertTrue(GitClient.commit(remote, me, "first").isSuccess());
+
+        File cloneParent = createTempDir("git-clone-upstream-parent");
+        extraDirs.add(cloneParent);
+        File cloneDir = new File(cloneParent, "repo");
+        GitResult<GitRepository> cloneR = GitClient.clone(remoteDir.getAbsolutePath(), cloneDir);
+        assertTrue(cloneR.isSuccess(), "clone 失败: " + cloneR.getMessage());
+        GitRepository cloneRepo = cloneR.getData();
+
+        writeFile(new File(remoteDir, "b.txt"), "B\n");
+        assertTrue(GitClient.add(remote, "b.txt").isSuccess());
+        assertTrue(GitClient.commit(remote, me, "second").isSuccess());
+
+        GitResult<PullResult> pullR = GitClient.pull(cloneRepo, "origin", null);
+        assertTrue(pullR.isSuccess(), "pull 失败: " + pullR.getMessage());
+        assertTrue(commitMessages(cloneRepo).contains("second"),
+                "pull 应合并 upstream 分支新提交: " + commitMessages(cloneRepo));
+    }
+
+    private List<String> commitMessages(GitRepository repository) {
+        GitResult<List<GitCommit>> log = GitClient.log(repository, 20);
+        assertTrue(log.isSuccess(), "log 失败: " + log.getMessage());
+        List<String> messages = new ArrayList<>();
+        for (GitCommit c : log.getData()) {
+            messages.add(c.getShortMessage());
+        }
+        return messages;
     }
 
     @Test

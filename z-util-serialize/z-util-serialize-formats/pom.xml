@@ -10,7 +10,7 @@
     <artifactId>z-util-serialize-formats</artifactId>
     <packaging>jar</packaging>
     <name>z-util :: serialize :: formats</name>
-    <description>interoperable transcoders: JSON, MsgPack, Protobuf</description>
+    <description>JSON transcoder for @ZMessage schema objects</description>
     <dependencies>
         <dependency>
             <groupId>io.github.yuku123</groupId>

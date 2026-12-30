@@ -58,11 +58,25 @@ public class MacHostProbe implements HostProbe {
 
     @Override
     public int openFileDescriptorCount() {
-        return unixOsMXBean == null ? -1 : (int) unixOsMXBean.getOpenFileDescriptorCount();
+        if (unixOsMXBean == null) {
+            return -1;
+        }
+        try {
+            return (int) unixOsMXBean.getOpenFileDescriptorCount();
+        } catch (Throwable e) {
+            return -1;
+        }
     }
 
     @Override
     public long fileDescriptorLimit() {
-        return unixOsMXBean == null ? -1 : unixOsMXBean.getMaxFileDescriptorCount();
+        if (unixOsMXBean == null) {
+            return -1;
+        }
+        try {
+            return unixOsMXBean.getMaxFileDescriptorCount();
+        } catch (Throwable e) {
+            return -1;
+        }
     }
 }

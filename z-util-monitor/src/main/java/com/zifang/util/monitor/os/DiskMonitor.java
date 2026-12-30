@@ -4,7 +4,6 @@ import com.zifang.util.monitor.sampling.MetricDefinition;
 import com.zifang.util.monitor.sampling.MetricsSampler;
 import com.zifang.util.monitor.sampling.SampleSink;
 
-import java.io.IOException;
 import java.nio.file.FileStore;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
@@ -49,7 +48,19 @@ public class DiskMonitor implements MetricsSampler {
     }
 
     static String sanitize(String name) {
+        if (name == null) {
+            return "unknown";
+        }
         return name.replaceAll("[^a-zA-Z0-9]", "_");
+    }
+
+    private static String storeName(FileStore store) {
+        try {
+            String name = store.name();
+            return name == null || name.isEmpty() ? "unknown" : name;
+        } catch (Throwable e) {
+            return "unknown";
+        }
     }
 
     private List<MetricDefinition> buildDefinitions() {
@@ -57,15 +68,16 @@ public class DiskMonitor implements MetricsSampler {
         list.add(new MetricDefinition("disk.count", MetricDefinition.Category.DISK, "count",
                 MetricDefinition.Type.GAUGE, "已挂载文件系统数"));
         for (FileStore store : fileStores) {
-            String prefix = "disk." + sanitize(store.name());
+            String name = storeName(store);
+            String prefix = "disk." + sanitize(name);
             list.add(new MetricDefinition(prefix + ".total", MetricDefinition.Category.DISK, "bytes",
-                    MetricDefinition.Type.GAUGE, "文件系统 " + store.name() + " 总容量"));
+                    MetricDefinition.Type.GAUGE, "文件系统 " + name + " 总容量"));
             list.add(new MetricDefinition(prefix + ".free", MetricDefinition.Category.DISK, "bytes",
-                    MetricDefinition.Type.GAUGE, "文件系统 " + store.name() + " 可用容量"));
+                    MetricDefinition.Type.GAUGE, "文件系统 " + name + " 可用容量"));
             list.add(new MetricDefinition(prefix + ".used", MetricDefinition.Category.DISK, "bytes",
-                    MetricDefinition.Type.GAUGE, "文件系统 " + store.name() + " 已用容量"));
+                    MetricDefinition.Type.GAUGE, "文件系统 " + name + " 已用容量"));
             list.add(new MetricDefinition(prefix + ".used.percent", MetricDefinition.Category.DISK, "percent",
-                    MetricDefinition.Type.GAUGE, "文件系统 " + store.name() + " 使用率"));
+                    MetricDefinition.Type.GAUGE, "文件系统 " + name + " 使用率"));
         }
         return list;
     }
@@ -84,13 +96,13 @@ public class DiskMonitor implements MetricsSampler {
     public void sample(SampleSink sink) {
         sink.put("disk.count", fileStores.size());
         for (FileStore store : fileStores) {
-            String prefix = "disk." + sanitize(store.name());
+            String prefix = "disk." + sanitize(storeName(store));
             long total;
             long usable;
             try {
                 total = store.getTotalSpace();
                 usable = store.getUsableSpace();
-            } catch (IOException e) {
+            } catch (Throwable e) {
                 continue;
             }
             if (total <= 0) {

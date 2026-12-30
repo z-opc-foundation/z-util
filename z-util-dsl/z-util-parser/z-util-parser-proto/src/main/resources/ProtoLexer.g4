@@ -19,6 +19,7 @@ GT: '>';
 EQUALS: '=';
 COMMA: ',';
 DOT: '.';
+COLON: ':';
 // 关键字
 SYNTAX: 'syntax';
 PACKAGE: 'package';

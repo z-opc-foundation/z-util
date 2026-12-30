@@ -50,11 +50,7 @@ public class SimpleASTNodeTest {
         node.addChild(new SimpleASTNode(ASTNodeType.IntLiteral, "1"));
 
         List<ASTNode> children = node.getChildren();
-        try {
-            children.clear();
-        } catch (UnsupportedOperationException e) {
-            assert true;
-        }
+        assertThrows(UnsupportedOperationException.class, children::clear);
     }
 
     @Test

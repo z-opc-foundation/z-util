@@ -49,23 +49,21 @@ public class ByteCodeParserImplTest {
 
     @Test
     /**
-     * testParseBytecodeThrowsUnsupported方法。
+     * 非法字节码应有明确解析异常。
      */
-    public void testParseBytecodeThrowsUnsupported() {
-        UnsupportedOperationException ex = assertThrows(UnsupportedOperationException.class, () -> {
-        ByteCodeParserImpl parser = new ByteCodeParserImpl();
-        parser.parse(new byte[]{0x00});
-        });
+    public void testParseInvalidBytecodeFails() {
+        assertThrows(RuntimeException.class, () -> new ByteCodeParserImpl().parse(new byte[]{0x00}));
     }
 
     @Test
     /**
-     * testParseClassThrowsUnsupported方法。
+     * 解析 JDK 类应得到真实类元数据。
      */
-    public void testParseClassThrowsUnsupported() {
-        UnsupportedOperationException ex = assertThrows(UnsupportedOperationException.class, () -> {
-        ByteCodeParserImpl parser = new ByteCodeParserImpl();
-        parser.parse(String.class);
-        });
+    public void testParseClassReturnsMetadata() {
+        com.zifang.util.bc.source.generator.info.ClassInfo info =
+                new ByteCodeParserImpl().parse(String.class);
+        assertEquals("java.lang", info.getPackageName());
+        assertEquals("String", info.getSimpleClassName());
+        assertTrue(info.getMethods().stream().anyMatch(m -> "length".equals(m.getMethodName())));
     }
 }

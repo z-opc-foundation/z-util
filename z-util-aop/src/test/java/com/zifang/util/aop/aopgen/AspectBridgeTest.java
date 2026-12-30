@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 把既有的 {@link com.zifang.util.aop.aspects.Aspect} 抽象接上
  * SourceProxyFactory 的字节码代理链路——端到端验证 "aop 模块的切面可以直接复用
- * 我们造的字节码代理"。
+ * 我们造的字节码代理"，并钉住 before/after 布尔返回值语义。
  */
 public class AspectBridgeTest {
 
@@ -31,6 +31,44 @@ public class AspectBridgeTest {
         assertEquals(Arrays.asList("echo", "len", "run"), aspect.beforeLog);
         assertEquals(Arrays.asList("echo=echo:hi", "len=3", "run=null"), aspect.afterLog);
         assertEquals(0, aspect.afterExceptionLog.size());
+    }
+
+    @Test
+    public void beforeFalseBlocksTargetAndAfter() {
+        CountingAspect aspect = new CountingAspect();
+        EchoService target = new EchoService();
+        EchoService proxy = SourceProxyFactory.proxy(target, new AspectToHookAdapter(aspect, target) {
+            @Override
+            public boolean before(String method, Object[] args) {
+                super.before(method, args);
+                return false;
+            }
+        });
+
+        org.junit.jupiter.api.Assertions.assertNull(proxy.echo("hi"));
+        assertEquals(0, proxy.len("abc"));
+        assertEquals(java.util.Arrays.asList("echo", "len"), aspect.beforeLog);
+        assertEquals(0, aspect.afterLog.size());
+        assertEquals(0, aspect.afterExceptionLog.size());
+    }
+
+    @Test
+    public void afterFalseSuppressesTargetResult() {
+        CountingAspect aspect = new CountingAspect();
+        EchoService target = new EchoService();
+        EchoService proxy = SourceProxyFactory.proxy(target, new AspectToHookAdapter(aspect, target) {
+            @Override
+            public boolean after(String method, Object result) {
+                super.after(method, result);
+                return false;
+            }
+        });
+
+        org.junit.jupiter.api.Assertions.assertNull(proxy.echo("hi"));
+        assertEquals(0, proxy.len("abc"));
+        proxy.run();
+        assertEquals(java.util.Arrays.asList("echo", "len", "run"), aspect.beforeLog);
+        assertEquals(java.util.Arrays.asList("echo=echo:hi", "len=3", "run=null"), aspect.afterLog);
     }
 
     @Test

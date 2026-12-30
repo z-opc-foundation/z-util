@@ -10,7 +10,9 @@ package com.zifang.util.monitor.platform;
  *   <li>Linux → {@link LinuxHostProbe} / {@link LinuxNetProbe}（读 {@code /proc}）；</li>
  *   <li>macOS → {@link MacHostProbe} / {@link MacNetProbe}（{@code UnixOperatingSystemMXBean}
  *       + {@code sysctl} / {@code netstat}）；</li>
- *   <li>其余（含 Windows）→ 降级实现，所有读数返回 -1 / 空 Map，对应指标不产出。</li>
+ *   <li>Windows → {@link WindowsHostProbe} / {@link WindowsNetProbe}（PowerShell 取
+ *       开机时长/句柄数/网卡统计/TCP 状态；文件描述符无软上限返回 -1）；</li>
+ *   <li>其余未知平台 → 降级实现，所有读数返回 -1 / 空 Map，对应指标不产出。</li>
  * </ul>
  * <p>
  * 探针都无状态，实例按平台缓存一份。
@@ -56,6 +58,9 @@ public final class Platform {
         if (os.contains("mac") || os.contains("darwin")) {
             return new MacHostProbe();
         }
+        if (os.contains("win")) {
+            return new WindowsHostProbe();
+        }
         return new NoopHostProbe();
     }
 
@@ -66,6 +71,9 @@ public final class Platform {
         }
         if (os.contains("mac") || os.contains("darwin")) {
             return new MacNetProbe();
+        }
+        if (os.contains("win")) {
+            return new WindowsNetProbe();
         }
         return new NoopNetProbe();
     }

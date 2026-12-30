@@ -1,5 +1,6 @@
 package com.zifang.util.pandas;
 
+import com.zifang.util.pandas.io.CSVReader;
 import com.zifang.util.pandas.num.Index;
 
 import java.util.*;
@@ -125,27 +126,14 @@ public class DataFrame {
      * @return static DataFrame类型返回值
      */
     public static DataFrame fromCSV(String csvContent) {
-        // 简化实现
-        String[] lines = csvContent.split("\n");
-        if (lines.length < 2) return new DataFrame();
-
-        String[] headers = lines[0].split(",");
-        List<Map<String, Object>> records = new ArrayList<>();
-
-        for (int i = 1; i < lines.length; i++) {
-            String[] values = lines[i].split(",");
-            Map<String, Object> record = new HashMap<>();
-            for (int j = 0; j < headers.length && j < values.length; j++) {
-                try {
-                    record.put(headers[j], Double.parseDouble(values[j]));
-                } catch (NumberFormatException e) {
-                    record.put(headers[j], values[j]);
-                }
-            }
-            records.add(record);
+        if (csvContent == null || csvContent.trim().isEmpty()) {
+            return new DataFrame();
         }
-
-        return new DataFrame(records);
+        try {
+            return CSVReader.builder().hasHeader(true).readFromString(csvContent);
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("解析 CSV 失败: " + e.getMessage(), e);
+        }
     }
 
     // ==================== 列操作 ====================
@@ -161,61 +149,175 @@ public class DataFrame {
      * @return static DataFrame类型返回值
      */
     public static DataFrame merge(DataFrame left, DataFrame right, String leftOn, String rightOn, String how) {
-        // 简化实现：inner join
+        if (left == null || right == null) {
+            throw new IllegalArgumentException("merge 的 left/right 不能为空");
+        }
+        String mode = normalizeJoinHow(how);
         Series leftSeries = left.get(leftOn);
         Series rightSeries = right.get(rightOn);
-
-        Map<Double, List<Integer>> leftMap = new HashMap<>();
-        double[] leftValues = leftSeries.toArray();
-        for (int i = 0; i < leftValues.length; i++) {
-            leftMap.computeIfAbsent(leftValues[i], k -> new ArrayList<>()).add(i);
+        if (leftSeries == null) {
+            throw new IllegalArgumentException("Column not found: " + leftOn);
         }
-
-        List<String> newIndex = new ArrayList<>();
-        Map<String, List<Double>> resultData = new LinkedHashMap<>();
-
-        // 初始化列
-        for (String col : left.columnNames) {
-            resultData.put(col, new ArrayList<>());
+        if (rightSeries == null) {
+            throw new IllegalArgumentException("Column not found: " + rightOn);
         }
-        for (String col : right.columnNames) {
-            if (!resultData.containsKey(col)) {
-                resultData.put(col, new ArrayList<>());
+        double[] leftKeys = leftSeries.toArray();
+        double[] rightKeys = rightSeries.toArray();
+        Map<Double, List<Integer>> leftMap = new LinkedHashMap<>();
+        for (int i = 0; i < leftKeys.length; i++) {
+            if (!Double.isNaN(leftKeys[i])) {
+                leftMap.computeIfAbsent(leftKeys[i], k -> new ArrayList<>()).add(i);
+            }
+        }
+        Map<Double, List<Integer>> rightMap = new LinkedHashMap<>();
+        for (int i = 0; i < rightKeys.length; i++) {
+            if (!Double.isNaN(rightKeys[i])) {
+                rightMap.computeIfAbsent(rightKeys[i], k -> new ArrayList<>()).add(i);
             }
         }
 
-        double[] rightValues = rightSeries.toArray();
-        for (int i = 0; i < rightValues.length; i++) {
-            List<Integer> matches = leftMap.get(rightValues[i]);
-            if (matches != null) {
-                for (int leftIdx : matches) {
-                    newIndex.add(left.index.get(leftIdx) + "_" + right.index.get(i));
+        List<String> resultColumns = new ArrayList<>(left.columnNames);
+        Set<String> usedNames = new LinkedHashSet<>(resultColumns);
+        List<String> rightResultNames = new ArrayList<>();
+        List<String> rightSourceNames = new ArrayList<>();
+        boolean sharedKeyColumn = leftOn != null && leftOn.equals(rightOn) && usedNames.contains(rightOn);
+        for (String rcol : right.columnNames) {
+            if (sharedKeyColumn && rcol.equals(rightOn)) {
+                continue;
+            }
+            String name = uniqueColumnName(rcol, usedNames);
+            usedNames.add(name);
+            rightSourceNames.add(rcol);
+            rightResultNames.add(name);
+        }
 
-                    for (String col : left.columnNames) {
-                        resultData.get(col).add(left.get(col).toArray()[leftIdx]);
+        List<int[]> pairs = new ArrayList<>();
+        boolean[] rightMatched = new boolean[rightKeys.length];
+        if (mode.equals("right")) {
+            for (int ri = 0; ri < rightKeys.length; ri++) {
+                List<Integer> matches = rightMap.containsKey(rightKeys[ri]) ? leftMap.get(rightKeys[ri]) : null;
+                if (matches != null && !matches.isEmpty()) {
+                    for (int li : matches) {
+                        pairs.add(new int[]{li, ri});
+                        rightMatched[ri] = true;
                     }
-                    for (String col : right.columnNames) {
-                        double val = right.get(col).toArray()[i];
-                        if (resultData.containsKey(col) && resultData.get(col).size() < resultData.get(left.columnNames.get(0)).size()) {
-                            resultData.get(col).add(val);
-                        } else if (!resultData.containsKey(col)) {
-                            resultData.get(col).add(val);
-                        }
+                } else {
+                    pairs.add(new int[]{-1, ri});
+                }
+            }
+        } else {
+            for (int li = 0; li < leftKeys.length; li++) {
+                List<Integer> matches = leftMap.containsKey(leftKeys[li]) ? rightMap.get(leftKeys[li]) : null;
+                if (matches != null && !matches.isEmpty()) {
+                    for (int ri : matches) {
+                        pairs.add(new int[]{li, ri});
+                        rightMatched[ri] = true;
+                    }
+                } else if (mode.equals("left") || mode.equals("outer")) {
+                    pairs.add(new int[]{li, -1});
+                }
+            }
+            if (mode.equals("outer")) {
+                for (int ri = 0; ri < rightKeys.length; ri++) {
+                    if (!rightMatched[ri]) {
+                        pairs.add(new int[]{-1, ri});
                     }
                 }
             }
         }
 
-        Map<String, double[]> finalData = new LinkedHashMap<>();
-        for (Map.Entry<String, List<Double>> entry : resultData.entrySet()) {
-            double[] arr = new double[entry.getValue().size()];
-            for (int i = 0; i < entry.getValue().size(); i++) {
-                arr[i] = entry.getValue().get(i);
-            }
-            finalData.put(entry.getKey(), arr);
+        Map<String, List<Double>> out = new LinkedHashMap<>();
+        for (String col : resultColumns) {
+            out.put(col, new ArrayList<>());
         }
+        for (String name : rightResultNames) {
+            out.put(name, new ArrayList<>());
+        }
+        String[] labels = new String[pairs.size()];
+        for (int p = 0; p < pairs.size(); p++) {
+            int li = pairs.get(p)[0];
+            int ri = pairs.get(p)[1];
+            for (String col : left.columnNames) {
+                double val;
+                if (li >= 0) {
+                    val = left.get(col).toArray()[li];
+                } else if (ri >= 0 && sharedKeyColumn && col.equals(leftOn)) {
+                    val = rightKeys[ri];
+                } else {
+                    val = Double.NaN;
+                }
+                out.get(col).add(val);
+            }
+            for (int k = 0; k < rightResultNames.size(); k++) {
+                double val = ri >= 0 ? right.get(rightSourceNames.get(k)).toArray()[ri] : Double.NaN;
+                out.get(rightResultNames.get(k)).add(val);
+            }
+            if (li >= 0 && ri >= 0) {
+                labels[p] = left.index.get(li) + "_" + right.index.get(ri);
+            } else if (li >= 0) {
+                labels[p] = left.index.get(li);
+            } else {
+                labels[p] = right.index.get(ri);
+            }
+        }
+        return dataframeFromLists(out, labels);
+    }
 
-        return new DataFrame(finalData, newIndex.toArray(new String[0]));
+    private static String normalizeJoinHow(String how) {
+        String mode = how == null || how.trim().isEmpty() ? "inner" : how.trim().toLowerCase(Locale.ROOT);
+        if (mode.equals("full") || mode.equals("full_outer") || mode.equals("fullouter")) {
+            mode = "outer";
+        }
+        if (!mode.equals("inner") && !mode.equals("left") && !mode.equals("right") && !mode.equals("outer")) {
+            throw new IllegalArgumentException("不支持的连接类型: " + how + "（支持 inner/left/right/outer）");
+        }
+        return mode;
+    }
+
+    private static String uniqueColumnName(String base, Set<String> used) {
+        if (!used.contains(base)) {
+            return base;
+        }
+        String candidate = base + "_right";
+        int n = 2;
+        while (used.contains(candidate)) {
+            candidate = base + "_right" + n;
+            n++;
+        }
+        return candidate;
+    }
+
+    private static DataFrame dataframeFromLists(Map<String, List<Double>> columns, String[] labels) {
+        Map<String, double[]> data = new LinkedHashMap<>();
+        for (Map.Entry<String, List<Double>> entry : columns.entrySet()) {
+            List<Double> list = entry.getValue();
+            double[] arr = new double[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                arr[i] = list.get(i);
+            }
+            data.put(entry.getKey(), arr);
+        }
+        return new DataFrame(data, labels);
+    }
+
+    /**
+     * 按行下标选择行（保持顺序与非连续行），供 filter/dropna/dropDuplicates/query 复用。
+     */
+    private DataFrame selectRows(List<Integer> rowIndices) {
+        Map<String, double[]> newData = new LinkedHashMap<>();
+        for (String col : this.columnNames) {
+            double[] values = this.columns.get(col).toArray();
+            double[] selected = new double[rowIndices.size()];
+            for (int i = 0; i < rowIndices.size(); i++) {
+                selected[i] = values[rowIndices.get(i)];
+            }
+            newData.put(col, selected);
+        }
+        String[] labels = new String[rowIndices.size()];
+        for (int i = 0; i < rowIndices.size(); i++) {
+            labels[i] = this.index.get(rowIndices.get(i));
+        }
+        return new DataFrame(newData, labels);
     }
 
     /**
@@ -255,7 +357,9 @@ public class DataFrame {
     public DataFrame addColumn(String name, double[] data) {
         Series series = new Series(data, this.index, name, null);
         this.columns.put(name, series);
-        this.columnNames.add(name);
+        if (!this.columnNames.contains(name)) {
+            this.columnNames.add(name);
+        }
         return this;
     }
 
@@ -442,19 +546,16 @@ public class DataFrame {
         if (target == null) {
             throw new IllegalArgumentException("Column not found: " + column);
         }
-
         List<Integer> matchingRows = new ArrayList<>();
         double[] values = target.toArray();
         for (int i = 0; i < values.length; i++) {
-            Series rowSeries = new Series(new double[]{values[i]}, this.index, column, null);
-            if (condition.apply(rowSeries)) {
+            Series rowSeries = new Series(new double[]{values[i]},
+                    Index.of(new String[]{this.index.get(i)}), column, null);
+            if (Boolean.TRUE.equals(condition.apply(rowSeries))) {
                 matchingRows.add(i);
             }
         }
-
-        int start = matchingRows.isEmpty() ? 0 : matchingRows.get(0);
-        int end = matchingRows.isEmpty() ? 0 : matchingRows.get(matchingRows.size() - 1) + 1;
-        return this.slice(start, end);
+        return this.selectRows(matchingRows);
     }
 
     // ==================== 排序 ====================
@@ -466,8 +567,26 @@ public class DataFrame {
      * @return DataFrame类型返回值
      */
     public DataFrame query(String expression) {
-        // 简化实现 - 实际应该解析表达式
-        return this;
+        if (expression == null || expression.trim().isEmpty()) {
+            throw new IllegalArgumentException("query 表达式不能为空");
+        }
+        QueryExpr expr = new QueryParser(expression).parse();
+        List<Integer> matchingRows = new ArrayList<>();
+        Map<String, double[]> cache = new LinkedHashMap<>();
+        for (String col : this.columnNames) {
+            cache.put(col, this.columns.get(col).toArray());
+        }
+        for (int i = 0; i < this.nRows(); i++) {
+            Map<String, Double> row = new HashMap<>();
+            for (String col : this.columnNames) {
+                row.put(col, cache.get(col)[i]);
+            }
+            double result = expr.eval(row);
+            if (result != 0.0 && !Double.isNaN(result)) {
+                matchingRows.add(i);
+            }
+        }
+        return this.selectRows(matchingRows);
     }
 
     /**
@@ -708,33 +827,20 @@ public class DataFrame {
      * @return DataFrame类型返回值
      */
     public DataFrame dropna() {
-        // 找出包含 NaN 的行
-        boolean[] hasNaN = new boolean[this.nRows()];
-        for (String col : this.columnNames) {
-            Series series = this.columns.get(col);
-            double[] values = series.toArray();
-            for (int i = 0; i < values.length; i++) {
-                if (Double.isNaN(values[i])) {
-                    hasNaN[i] = true;
+        List<Integer> keepRows = new ArrayList<>();
+        for (int i = 0; i < this.nRows(); i++) {
+            boolean hasNaN = false;
+            for (String col : this.columnNames) {
+                if (Double.isNaN(this.columns.get(col).toArray()[i])) {
+                    hasNaN = true;
+                    break;
                 }
             }
-        }
-
-        // 保留不包含 NaN 的行
-        List<Integer> keepRows = new ArrayList<>();
-        for (int i = 0; i < hasNaN.length; i++) {
-            if (!hasNaN[i]) {
+            if (!hasNaN) {
                 keepRows.add(i);
             }
         }
-
-        if (keepRows.isEmpty()) {
-            return new DataFrame();
-        }
-
-        int start = keepRows.get(0);
-        int end = keepRows.get(keepRows.size() - 1) + 1;
-        return this.slice(start, end);
+        return this.selectRows(keepRows);
     }
 
     /**
@@ -789,28 +895,7 @@ public class DataFrame {
      * @return DataFrame类型返回值
      */
     public DataFrame dropDuplicates() {
-        // 简化实现：基于所有列去重
-        Set<List<Double>> seen = new LinkedHashSet<>();
-        List<Integer> keepRows = new ArrayList<>();
-
-        for (int i = 0; i < this.nRows(); i++) {
-            List<Double> row = new ArrayList<>();
-            for (String col : this.columnNames) {
-                row.add(this.columns.get(col).toArray()[i]);
-            }
-            if (!seen.contains(row)) {
-                seen.add(row);
-                keepRows.add(i);
-            }
-        }
-
-        if (keepRows.isEmpty()) {
-            return new DataFrame();
-        }
-
-        int start = keepRows.get(0);
-        int end = keepRows.get(keepRows.size() - 1) + 1;
-        return this.slice(start, end);
+        return dropDuplicates(this.columnNames.toArray(new String[0]));
     }
 
     // ==================== 分组聚合 ====================
@@ -822,13 +907,18 @@ public class DataFrame {
      * @return DataFrame类型返回值
      */
     public DataFrame dropDuplicates(String... columns) {
-        // 基于指定列去重
+        List<String> keys = (columns == null || columns.length == 0)
+                ? this.columnNames : Arrays.asList(columns);
+        for (String col : keys) {
+            if (!this.columns.containsKey(col)) {
+                throw new IllegalArgumentException("Column not found: " + col);
+            }
+        }
         Set<List<Double>> seen = new LinkedHashSet<>();
         List<Integer> keepRows = new ArrayList<>();
-
         for (int i = 0; i < this.nRows(); i++) {
             List<Double> row = new ArrayList<>();
-            for (String col : columns) {
+            for (String col : keys) {
                 row.add(this.columns.get(col).toArray()[i]);
             }
             if (!seen.contains(row)) {
@@ -836,14 +926,7 @@ public class DataFrame {
                 keepRows.add(i);
             }
         }
-
-        if (keepRows.isEmpty()) {
-            return new DataFrame();
-        }
-
-        int start = keepRows.get(0);
-        int end = keepRows.get(keepRows.size() - 1) + 1;
-        return this.slice(start, end);
+        return this.selectRows(keepRows);
     }
 
     /**
@@ -866,8 +949,90 @@ public class DataFrame {
      * @return DataFrame类型返回值
      */
     public DataFrame join(DataFrame other, String how) {
-        // 简化实现：基于索引连接
-        return merge(this, other, this.index.toArray()[0], other.index.toArray()[0], how);
+        if (other == null) {
+            throw new IllegalArgumentException("join 的 other 不能为空");
+        }
+        String mode = normalizeJoinHow(how);
+        Map<String, List<Integer>> leftMap = new LinkedHashMap<>();
+        for (int i = 0; i < this.nRows(); i++) {
+            leftMap.computeIfAbsent(this.index.get(i), k -> new ArrayList<>()).add(i);
+        }
+        Map<String, List<Integer>> rightMap = new LinkedHashMap<>();
+        for (int i = 0; i < other.nRows(); i++) {
+            rightMap.computeIfAbsent(other.index.get(i), k -> new ArrayList<>()).add(i);
+        }
+
+        Set<String> usedNames = new LinkedHashSet<>(this.columnNames);
+        List<String> rightResultNames = new ArrayList<>();
+        List<String> rightSourceNames = new ArrayList<>();
+        for (String rcol : other.columnNames) {
+            String name = uniqueColumnName(rcol, usedNames);
+            usedNames.add(name);
+            rightSourceNames.add(rcol);
+            rightResultNames.add(name);
+        }
+
+        List<int[]> pairs = new ArrayList<>();
+        boolean[] rightMatched = new boolean[other.nRows()];
+        if (mode.equals("right")) {
+            for (int ri = 0; ri < other.nRows(); ri++) {
+                List<Integer> matches = leftMap.get(other.index.get(ri));
+                if (matches != null && !matches.isEmpty()) {
+                    for (int li : matches) {
+                        pairs.add(new int[]{li, ri});
+                        rightMatched[ri] = true;
+                    }
+                } else {
+                    pairs.add(new int[]{-1, ri});
+                }
+            }
+        } else {
+            for (int li = 0; li < this.nRows(); li++) {
+                List<Integer> matches = rightMap.get(this.index.get(li));
+                if (matches != null && !matches.isEmpty()) {
+                    for (int ri : matches) {
+                        pairs.add(new int[]{li, ri});
+                        rightMatched[ri] = true;
+                    }
+                } else if (mode.equals("left") || mode.equals("outer")) {
+                    pairs.add(new int[]{li, -1});
+                }
+            }
+            if (mode.equals("outer")) {
+                for (int ri = 0; ri < other.nRows(); ri++) {
+                    if (!rightMatched[ri]) {
+                        pairs.add(new int[]{-1, ri});
+                    }
+                }
+            }
+        }
+
+        Map<String, List<Double>> out = new LinkedHashMap<>();
+        for (String col : this.columnNames) {
+            out.put(col, new ArrayList<>());
+        }
+        for (String name : rightResultNames) {
+            out.put(name, new ArrayList<>());
+        }
+        String[] labels = new String[pairs.size()];
+        for (int p = 0; p < pairs.size(); p++) {
+            int li = pairs.get(p)[0];
+            int ri = pairs.get(p)[1];
+            for (String col : this.columnNames) {
+                double val = li >= 0 ? this.get(col).toArray()[li] : Double.NaN;
+                out.get(col).add(val);
+            }
+            for (int k = 0; k < rightResultNames.size(); k++) {
+                double val = ri >= 0 ? other.get(rightSourceNames.get(k)).toArray()[ri] : Double.NaN;
+                out.get(rightResultNames.get(k)).add(val);
+            }
+            if (li >= 0) {
+                labels[p] = this.index.get(li);
+            } else {
+                labels[p] = other.index.get(ri);
+            }
+        }
+        return dataframeFromLists(out, labels);
     }
 
     /**
@@ -1124,6 +1289,301 @@ public class DataFrame {
             }
 
             return new DataFrame(resultData, groupKeys.toArray(new String[0]));
+        }
+    }
+
+    // ==================== query 表达式解析 ====================
+
+    private interface QueryExpr {
+        double eval(Map<String, Double> row);
+    }
+
+    private static final class QueryParser {
+        private final List<String> tokens;
+        private int pos;
+
+        QueryParser(String expression) {
+            this.tokens = tokenize(expression);
+            this.pos = 0;
+        }
+
+        QueryExpr parse() {
+            if (tokens.isEmpty()) {
+                throw new IllegalArgumentException("query 表达式不能为空");
+            }
+            QueryExpr expr = parseOr();
+            if (pos != tokens.size()) {
+                throw new IllegalArgumentException("query 表达式存在无法解析的内容: " + tokens.get(pos));
+            }
+            return expr;
+        }
+
+        private static List<String> tokenize(String expression) {
+            List<String> result = new ArrayList<>();
+            int i = 0;
+            int n = expression.length();
+            while (i < n) {
+                char c = expression.charAt(i);
+                if (Character.isWhitespace(c)) {
+                    i++;
+                    continue;
+                }
+                if (c == '\'' || c == '"') {
+                    char quote = c;
+                    i++;
+                    StringBuilder sb = new StringBuilder();
+                    // 用带引号前缀的 token 标记字符串
+                    sb.append(quote);
+                    while (i < n && expression.charAt(i) != quote) {
+                        char ch = expression.charAt(i++);
+                        if (ch == '\\' && i < n) {
+                            ch = expression.charAt(i++);
+                        }
+                        sb.append(ch);
+                    }
+                    if (i >= n) {
+                        throw new IllegalArgumentException("query 字符串字面量缺少结束引号");
+                    }
+                    i++;
+                    result.add(sb.toString());
+                    continue;
+                }
+                if (Character.isDigit(c) || (c == '.' && i + 1 < n && Character.isDigit(expression.charAt(i + 1)))) {
+                    int start = i++;
+                    while (i < n) {
+                        char ch = expression.charAt(i);
+                        if (Character.isDigit(ch) || ch == '.' || ch == 'e' || ch == 'E'
+                                || ((ch == '+' || ch == '-') && i > start && (expression.charAt(i - 1) == 'e' || expression.charAt(i - 1) == 'E'))) {
+                            i++;
+                        } else {
+                            break;
+                        }
+                    }
+                    result.add(expression.substring(start, i));
+                    continue;
+                }
+                if (Character.isLetter(c) || c == '_' || c == '$') {
+                    int start = i++;
+                    while (i < n) {
+                        char ch = expression.charAt(i);
+                        if (Character.isLetterOrDigit(ch) || ch == '_' || ch == '$' || ch == '.') {
+                            i++;
+                        } else {
+                            break;
+                        }
+                    }
+                    result.add(expression.substring(start, i));
+                    continue;
+                }
+                if (i + 1 < n) {
+                    String two = expression.substring(i, i + 2);
+                    if (two.equals("==") || two.equals("!=") || two.equals(">=") || two.equals("<=")
+                            || two.equals("&&") || two.equals("||")) {
+                        result.add(two);
+                        i += 2;
+                        continue;
+                    }
+                }
+                if ("+-*/%><=!()&|".indexOf(c) >= 0) {
+                    result.add(String.valueOf(c));
+                    i++;
+                    continue;
+                }
+                throw new IllegalArgumentException("query 表达式包含非法字符: " + c);
+            }
+            return result;
+        }
+
+        private boolean match(String... candidates) {
+            if (pos >= tokens.size()) {
+                return false;
+            }
+            String token = tokens.get(pos);
+            for (String candidate : candidates) {
+                if (token.equals(candidate) || (Character.isLetter(candidate.charAt(0)) && token.equalsIgnoreCase(candidate))) {
+                    pos++;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private String peek() {
+            return pos < tokens.size() ? tokens.get(pos) : null;
+        }
+
+        private QueryExpr parseOr() {
+            QueryExpr left = parseAnd();
+            while (match("or", "||", "|")) {
+                QueryExpr l = left;
+                QueryExpr r = parseAnd();
+                left = row -> {
+                    boolean lv = truthy(l.eval(row));
+                    boolean rv = truthy(r.eval(row));
+                    return (lv || rv) ? 1.0 : 0.0;
+                };
+            }
+            return left;
+        }
+
+        private QueryExpr parseAnd() {
+            QueryExpr left = parseComparison();
+            while (match("and", "&&", "&")) {
+                QueryExpr l = left;
+                QueryExpr r = parseComparison();
+                left = row -> {
+                    boolean lv = truthy(l.eval(row));
+                    boolean rv = truthy(r.eval(row));
+                    return (lv && rv) ? 1.0 : 0.0;
+                };
+            }
+            return left;
+        }
+
+        private QueryExpr parseComparison() {
+            QueryExpr left = parseAdditive();
+            while (pos < tokens.size()) {
+                String op = tokens.get(pos);
+                if (!(op.equals("==") || op.equals("!=") || op.equals(">=") || op.equals("<=")
+                        || op.equals(">") || op.equals("<") || op.equals("="))) {
+                    break;
+                }
+                pos++;
+                QueryExpr l = left;
+                QueryExpr r = parseAdditive();
+                if (op.equals("==") || op.equals("=")) {
+                    left = row -> l.eval(row) == r.eval(row) ? 1.0 : 0.0;
+                } else if (op.equals("!=")) {
+                    left = row -> l.eval(row) != r.eval(row) ? 1.0 : 0.0;
+                } else if (op.equals(">=")) {
+                    left = row -> l.eval(row) >= r.eval(row) ? 1.0 : 0.0;
+                } else if (op.equals("<=")) {
+                    left = row -> l.eval(row) <= r.eval(row) ? 1.0 : 0.0;
+                } else if (op.equals(">")) {
+                    left = row -> l.eval(row) > r.eval(row) ? 1.0 : 0.0;
+                } else {
+                    left = row -> l.eval(row) < r.eval(row) ? 1.0 : 0.0;
+                }
+            }
+            return left;
+        }
+
+        private QueryExpr parseAdditive() {
+            QueryExpr left = parseMultiplicative();
+            while (pos < tokens.size()) {
+                String op = tokens.get(pos);
+                if (!op.equals("+") && !op.equals("-")) {
+                    break;
+                }
+                pos++;
+                QueryExpr l = left;
+                QueryExpr r = parseMultiplicative();
+                if (op.equals("+")) {
+                    left = row -> l.eval(row) + r.eval(row);
+                } else {
+                    left = row -> l.eval(row) - r.eval(row);
+                }
+            }
+            return left;
+        }
+
+        private QueryExpr parseMultiplicative() {
+            QueryExpr left = parseUnary();
+            while (pos < tokens.size()) {
+                String op = tokens.get(pos);
+                if (!op.equals("*") && !op.equals("/") && !op.equals("%")) {
+                    break;
+                }
+                pos++;
+                QueryExpr l = left;
+                QueryExpr r = parseUnary();
+                if (op.equals("*")) {
+                    left = row -> l.eval(row) * r.eval(row);
+                } else if (op.equals("/")) {
+                    left = row -> l.eval(row) / r.eval(row);
+                } else {
+                    left = row -> l.eval(row) % r.eval(row);
+                }
+            }
+            return left;
+        }
+
+        private QueryExpr parseUnary() {
+            if (match("!")) {
+                QueryExpr operand = parseUnary();
+                return row -> truthy(operand.eval(row)) ? 0.0 : 1.0;
+            }
+            if (match("not")) {
+                QueryExpr operand = parseUnary();
+                return row -> truthy(operand.eval(row)) ? 0.0 : 1.0;
+            }
+            if (match("-")) {
+                QueryExpr operand = parseUnary();
+                return row -> -operand.eval(row);
+            }
+            if (match("+")) {
+                return parseUnary();
+            }
+            return parsePrimary();
+        }
+
+        private QueryExpr parsePrimary() {
+            if (pos >= tokens.size()) {
+                throw new IllegalArgumentException("query 表达式不完整");
+            }
+            String token = tokens.get(pos++);
+            if (token.equals("(")) {
+                QueryExpr expr = parseOr();
+                if (pos >= tokens.size() || !tokens.get(pos).equals(")")) {
+                    throw new IllegalArgumentException("query 表达式缺少右括号");
+                }
+                pos++;
+                return expr;
+            }
+            if (!token.isEmpty() && (token.charAt(0) == '\'' || token.charAt(0) == '"')) {
+                String value = token.substring(1);
+                double num;
+                try {
+                    num = Double.parseDouble(value);
+                } catch (NumberFormatException e) {
+                    num = value.equalsIgnoreCase("true") ? 1.0 : (value.equalsIgnoreCase("false") ? 0.0 : Double.NaN);
+                }
+                final double v = num;
+                return row -> v;
+            }
+            if (token.equalsIgnoreCase("true")) {
+                return row -> 1.0;
+            }
+            if (token.equalsIgnoreCase("false")) {
+                return row -> 0.0;
+            }
+            if (token.equalsIgnoreCase("null") || token.equalsIgnoreCase("nan")) {
+                return row -> Double.NaN;
+            }
+            try {
+                double number = Double.parseDouble(token);
+                return row -> number;
+            } catch (NumberFormatException ignored) {
+                // identifier (column)
+            }
+            final String column = token;
+            return row -> {
+                Double value = row.get(column);
+                if (value == null) {
+                    // 大小写不敏感回退
+                    for (Map.Entry<String, Double> entry : row.entrySet()) {
+                        if (entry.getKey().equalsIgnoreCase(column)) {
+                            return entry.getValue();
+                        }
+                    }
+                    throw new IllegalArgumentException("Column not found in query: " + column);
+                }
+                return value;
+            };
+        }
+
+        private static boolean truthy(double value) {
+            return value != 0.0 && !Double.isNaN(value);
         }
     }
 }

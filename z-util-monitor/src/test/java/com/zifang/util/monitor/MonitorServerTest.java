@@ -102,6 +102,12 @@ class MonitorServerTest {
 
             String json = fetch("/json");
             assertTrue(json.contains("\"metrics\""));
+
+            String prometheus = fetch("/prometheus");
+            assertTrue(prometheus.contains("# TYPE jvm_memory_heap_used gauge"), prometheus);
+            assertTrue(prometheus.contains("# HELP jvm_memory_heap_used"), prometheus);
+            assertTrue(prometheus.contains("jvm_memory_heap_used{category=\"jvm\"}"), prometheus);
+            assertTrue(prometheus.contains("jvm_thread_count{category=\"thread\"}"), prometheus);
         } finally {
             server.stop();
             CURRENT_PORT = 0;

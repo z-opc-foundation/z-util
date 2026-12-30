@@ -7,7 +7,14 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 动态G4解析器测试
@@ -21,6 +28,11 @@ public class DynamicG4Test {
     public void testParseG4File() throws Exception {
         String g4Path = "src/main/resources/g4/JSParser.g4";
         String content = new String(Files.readAllBytes(Paths.get(g4Path)));
+
+        assertNotNull(content);
+        assertFalse(content.isEmpty());
+        assertTrue(content.contains("lexer grammar"));
+        assertTrue(content.contains("Identifier"));
 
         System.out.println("=== G4文件内容预览 ===");
         System.out.println(content.substring(0, Math.min(500, content.length())) + "...");
@@ -47,6 +59,14 @@ public class DynamicG4Test {
         lexer.setInput(jsCode);
         List<Token> tokens = lexer.tokenize();
 
+        assertNotNull(tokens);
+        assertFalse(tokens.isEmpty());
+        assertEquals("var", tokens.get(0).getText());
+        assertEquals("Var", tokens.get(0).getTokenName());
+        assertTrue(tokens.stream().anyMatch(t -> "age".equals(t.getText()) && "Identifier".equals(t.getTokenName())));
+        assertTrue(tokens.stream().anyMatch(t -> "if".equals(t.getText()) && "If".equals(t.getTokenName())));
+        assertTrue(tokens.stream().anyMatch(t -> "true".equals(t.getText()) && "True".equals(t.getTokenName())));
+
         System.out.println("=== Token列表 ===");
         System.out.printf("%-20s %-15s %-10s %-10s%n", "TEXT", "TYPE", "LINE", "COLUMN");
         System.out.println("----------------------------------------------------");
@@ -68,6 +88,13 @@ public class DynamicG4Test {
         lexer.loadG4(g4Content);
         lexer.setInput("var x = 100;");
         List<Token> tokens = lexer.tokenize();
+
+        assertNotNull(tokens);
+        assertEquals(Arrays.asList("Var", "Identifier", "Assign", "IntLiteral", "SemiColon"),
+                tokens.stream().map(Token::getTokenName).collect(Collectors.toList()));
+        // 直接按文本核对关键 token
+        assertEquals("var", tokens.get(0).getText());
+        assertEquals("100", tokens.get(3).getText());
 
         System.out.println("=== 词法分析结果 ===");
         for (Token token : tokens) {
@@ -99,6 +126,8 @@ public class DynamicG4Test {
             System.out.println("代码: " + sample);
             lexer.setInput(sample);
             List<Token> tokens = lexer.tokenize();
+            assertNotNull(tokens);
+            assertFalse(tokens.isEmpty(), "样本应至少产出一个 token: " + sample);
             for (Token token : tokens) {
                 System.out.printf("  %s [%s] @%d:%d%n",
                         token.getText(), token.getTokenName(), token.getLine(), token.getColumn());

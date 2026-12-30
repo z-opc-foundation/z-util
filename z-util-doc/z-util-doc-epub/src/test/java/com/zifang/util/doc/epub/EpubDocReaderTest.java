@@ -3,6 +3,7 @@ package com.zifang.util.doc.epub;
 import com.zifang.util.doc.DocBlock;
 import com.zifang.util.doc.DocDocument;
 import com.zifang.util.doc.DocFormat;
+import com.zifang.util.doc.DocParseException;
 import com.zifang.util.doc.DocSpan;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,8 @@ import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EpubDocReaderTest {
@@ -87,6 +90,52 @@ class EpubDocReaderTest {
             }
         }
         return out.toByteArray();
+    }
+
+    private byte[] zip(Map<String, ?> entries) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(out)) {
+            for (var e : entries.entrySet()) {
+                zip.putNextEntry(new ZipEntry(e.getKey()));
+                if (e.getValue() instanceof byte[] b) {
+                    zip.write(b);
+                } else {
+                    zip.write(((String) e.getValue()).getBytes(StandardCharsets.UTF_8));
+                }
+                zip.closeEntry();
+            }
+        }
+        return out.toByteArray();
+    }
+
+    @Test
+    void malformedContainerXmlThrowsDocParseExceptionWithCause() throws Exception {
+        byte[] bad = zip(Map.of(
+                "mimetype", "application/epub+zip",
+                "META-INF/container.xml", "<container><rootfiles>"));
+        DocParseException e = assertThrows(DocParseException.class, () -> reader.read(bad));
+        assertTrue(e.getMessage().contains("XML 解析失败"));
+        assertNotNull(e.getCause());
+    }
+
+    @Test
+    void malformedChapterXhtmlThrowsDocParseException() throws Exception {
+        byte[] bad = zip(Map.of(
+                "mimetype", "application/epub+zip",
+                "META-INF/container.xml", """
+                        <?xml version="1.0"?>
+                        <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                          <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                        </container>""",
+                "OEBPS/content.opf", """
+                        <?xml version="1.0"?>
+                        <package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+                          <metadata/>
+                          <manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest>
+                          <spine><itemref idref="ch1"/></spine>
+                        </package>""",
+                "OEBPS/ch1.xhtml", "<html><body><p>broken"));
+        assertThrows(DocParseException.class, () -> reader.read(bad));
     }
 
     @Test

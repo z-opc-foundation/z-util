@@ -161,21 +161,42 @@ public class SourceProxyFactory {
         sb.append("    @Override\n");
         sb.append("    public ").append(ret.getCanonicalName()).append(" ").append(m.getName())
                 .append("(").append(params).append(") {\n");
-        sb.append("        hook.before(\"").append(m.getName()).append("\", new Object[]{").append(args).append("});\n");
+        sb.append("        if (!hook.before(\"").append(m.getName()).append("\", new Object[]{").append(args).append("})) {\n");
+        sb.append("            ").append(defaultReturn(ret)).append("\n");
+        sb.append("        }\n");
         sb.append("        try {\n");
         if (ret == void.class) {
             sb.append("            super.").append(m.getName()).append("(").append(args).append(");\n");
             sb.append("            hook.after(\"").append(m.getName()).append("\", null);\n");
         } else {
             sb.append("            ").append(ret.getCanonicalName()).append(" r = super.").append(m.getName()).append("(").append(args).append(");\n");
-            sb.append("            hook.after(\"").append(m.getName()).append("\", r);\n");
-            sb.append("            return r;\n");
+            sb.append("            if (hook.after(\"").append(m.getName()).append("\", r)) {\n");
+            sb.append("                return r;\n");
+            sb.append("            }\n");
+            sb.append("            ").append(defaultReturn(ret)).append("\n");
         }
         sb.append("        } catch (Throwable t) {\n");
         sb.append("            hook.afterException(\"").append(m.getName()).append("\", t);\n");
         sb.append("            throw t;\n");
         sb.append("        }\n");
         sb.append("    }\n\n");
+    }
+
+    /**
+     * 拦截/抑制返回值时的默认返回语句：引用类型返回 null，基本类型返回零值。
+     */
+    private static String defaultReturn(Class<?> ret) {
+        if (ret == void.class) return "return;";
+        if (!ret.isPrimitive()) return "return null;";
+        if (ret == boolean.class) return "return false;";
+        if (ret == char.class) return "return (char) 0;";
+        if (ret == byte.class) return "return (byte) 0;";
+        if (ret == short.class) return "return (short) 0;";
+        if (ret == int.class) return "return 0;";
+        if (ret == long.class) return "return 0L;";
+        if (ret == float.class) return "return 0F;";
+        if (ret == double.class) return "return 0D;";
+        return "return null;";
     }
 
     /**

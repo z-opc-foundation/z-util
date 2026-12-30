@@ -18,7 +18,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Iterator;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.stream.Stream;
 
 /**
  * Mapper 接口注解解析：同时识别自有注解（com.zifang.util.db.define.*）与
@@ -261,7 +266,11 @@ public class MapperAnnotationParser {
             Type inner = firstTypeArg(type);
             return toClass(inner, Map.class);
         }
-        if (Collection.class.isAssignableFrom(raw)) {
+        if (raw == OptionalInt.class) return Integer.class;
+        if (raw == OptionalLong.class) return Long.class;
+        if (raw == OptionalDouble.class) return Double.class;
+        if (Collection.class.isAssignableFrom(raw) || Iterable.class.isAssignableFrom(raw)
+                || Iterator.class.isAssignableFrom(raw) || Stream.class.isAssignableFrom(raw)) {
             Type inner = firstTypeArg(type);
             return toClass(inner, Map.class);
         }

@@ -1,6 +1,7 @@
 package com.zifang.util.ml.ga;
 
 import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 个体 - 代表种群中的单个成员
@@ -72,12 +73,45 @@ public class Individual {
     }
 
     /**
-     * 随机初始化个体的基因
-     *
-     * @throws UnsupportedOperationException 子类未实现此方法时抛出
+     * 随机初始化个体的基因。
+     * <p>
+     * 默认按染色体中已出现的基因类型生成同类型随机值：{@link Boolean} 取随机布尔，
+     * {@link Double}/{@link Float} 取 [0,1) 随机小数，整数类型取 0/1；若染色体为空或
+     * 全是 null，则默认生成 0/1 整数基因（与 {@link BinaryGenotype} 的默认语义一致）。
+     * 子类如有更具体的基因域（如范围整数、字符等）应覆写本方法。
+     * </p>
      */
     public void randomize() {
-        throw new UnsupportedOperationException("Subclass must implement randomize()");
+        Class<?> geneType = detectGeneType();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        for (int i = 0; i < chromosome.length; i++) {
+            Object existing = chromosome[i];
+            Class<?> type = existing != null ? existing.getClass() : geneType;
+            if (type == Boolean.class) {
+                chromosome[i] = random.nextBoolean();
+            } else if (type == Double.class) {
+                chromosome[i] = random.nextDouble();
+            } else if (type == Float.class) {
+                chromosome[i] = random.nextFloat();
+            } else if (type == Long.class) {
+                chromosome[i] = random.nextBoolean() ? 1L : 0L;
+            } else if (type == Short.class) {
+                chromosome[i] = (short) (random.nextBoolean() ? 1 : 0);
+            } else if (type == Byte.class) {
+                chromosome[i] = (byte) (random.nextBoolean() ? 1 : 0);
+            } else {
+                chromosome[i] = random.nextBoolean() ? 1 : 0;
+            }
+        }
+    }
+
+    private Class<?> detectGeneType() {
+        for (Object gene : chromosome) {
+            if (gene != null) {
+                return gene.getClass();
+            }
+        }
+        return Integer.class;
     }
 
     /**

@@ -13,7 +13,7 @@ import org.eclipse.jgit.dircache.DirCacheIterator;
 import org.eclipse.jgit.lib.*;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevObject;
-import org.eclipse.jgit.revwalk.RevTree;
+import org.eclipse.jgit.revwalk.RevTag;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.*;
 import org.eclipse.jgit.treewalk.AbstractTreeIterator;
@@ -145,35 +145,7 @@ public class JGitExecutor {
         }
     }
 
-    @SuppressWarnings("unused")
-    private static List<String> asList(String... s) {
-        return s == null ? new ArrayList<>() : new ArrayList<>(Arrays.asList(s));
-    }
-
-    @SuppressWarnings("unused")
-    private static Set<String> asSet(String... s) {
-        Set<String> set = new LinkedHashSet<>();
-        if (s != null) {
-            set.addAll(Arrays.asList(s));
-        }
-        return set;
-    }
-
     // ==================== 日志 ====================
-
-    @SuppressWarnings("unused")
-    private static void ensureNotInState(Repository repo, org.eclipse.jgit.lib.RepositoryState... forbidden) {
-        org.eclipse.jgit.lib.RepositoryState cur = repo.getRepositoryState();
-        Set<org.eclipse.jgit.lib.RepositoryState> set = new HashSet<>(Arrays.asList(forbidden));
-        if (set.contains(cur)) {
-            throw new GitException("仓库当前状态不允许该操作: " + cur);
-        }
-    }
-
-    @SuppressWarnings("unused")
-    private static RevTree unused(ObjectId id) {
-        return null; // 占位以防编译器警告
-    }
 
     /**
      * init方法。
@@ -745,12 +717,13 @@ public class JGitExecutor {
     public GitResult<PullResult> pull(GitRepository repo, String remote, String branch,
                                       String username, String password) {
         try (Git git = openGit(repo)) {
-            // JGit 5.x 的 PullCommand 没有 setBranch/setRefSpec 入口；
-            // 直接调用会让 JGit 用仓库配置的 upstream 来 fetch + merge。
-            // 如需精确控制 remote/branch，请用 GitClient.pullViaShell。
             PullCommand cmd = git.pull();
             if (remote != null && !remote.isEmpty()) {
                 cmd.setRemote(remote);
+            }
+            // JGit 5.x 需要显式设置远端分支名；此前忽略了 branch 参数，只按 upstream 配置拉取。
+            if (branch != null && !branch.isEmpty()) {
+                cmd.setRemoteBranchName(branch);
             }
             if (username != null && password != null) {
                 cmd.setCredentialsProvider(new UsernamePasswordCredentialsProvider(username, password));
@@ -853,16 +826,14 @@ public class JGitExecutor {
                 t.setSha(ref.getObjectId() == null ? null : ref.getObjectId().name());
                 try (RevWalk walk = new RevWalk(git.getRepository())) {
                     RevObject obj = walk.parseAny(ref.getObjectId());
-                    if (obj instanceof RevCommit) {
-                        RevCommit rc = (RevCommit) obj;
-                        if (rc.getFullMessage() != null && !rc.getFullMessage().isEmpty()) {
-                            t.setType(GitTag.Type.ANNOTATED);
-                            t.setMessage(rc.getShortMessage());
-                            t.setTagger(toAuthor(rc.getCommitterIdent()));
-                        } else {
-                            t.setType(GitTag.Type.LIGHTWEIGHT);
-                        }
+                    if (obj instanceof RevTag) {
+                        // 带注释 tag：ref 指向 tag 对象，tagger/message 在 tag 对象上
+                        RevTag tag = (RevTag) obj;
+                        t.setType(GitTag.Type.ANNOTATED);
+                        t.setMessage(tag.getFullMessage());
+                        t.setTagger(toAuthor(tag.getTaggerIdent()));
                     } else {
+                        // 轻量 tag：ref 直接指向 commit/tree/blob 等目标对象
                         t.setType(GitTag.Type.LIGHTWEIGHT);
                     }
                 } catch (Exception ignored) {
@@ -889,6 +860,8 @@ public class JGitExecutor {
     public GitResult<Void> tagCreate(GitRepository repo, String name, String message, boolean annotated, String ref) {
         try (Git git = openGit(repo)) {
             TagCommand cmd = git.tag().setName(name);
+            // JGit 在未显式 setAnnotated 时默认创建 annotated tag，必须双向显式设置
+            cmd.setAnnotated(annotated);
             if (annotated) {
                 cmd.setMessage(message == null ? "" : message);
             }

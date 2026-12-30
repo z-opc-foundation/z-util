@@ -118,7 +118,7 @@ public class BpmnXmlParser {
         Element definitions = document.getDocumentElement();
         diagram.setId(definitions.getAttribute("id"));
         // definitions name is optional, process name is the primary name
-        diagram.setName(getAttributeWithFallback(definitions, "name", "name"));
+        diagram.setName(getAttributeWithFallback(definitions, "name"));
 
         // Support both single process and collaboration diagrams
         NodeList collaborationList = definitions.getElementsByTagNameNS(BPMN_NS, "collaboration");
@@ -180,36 +180,146 @@ public class BpmnXmlParser {
     }
 
     private void parseProcessElements(Element processElement, BpmnDiagram diagram) {
-        // Parse all supported node types
-        parseNodes(processElement, "startEvent", "startEvent", diagram);
-        parseNodes(processElement, "endEvent", "endEvent", diagram);
-        parseNodes(processElement, "intermediateThrowEvent", "intermediateThrowEvent", diagram);
-        parseNodes(processElement, "intermediateCatchEvent", "intermediateCatchEvent", diagram);
-
-        // Tasks
-        parseNodes(processElement, "userTask", "userTask", diagram);
-        parseNodes(processElement, "serviceTask", "serviceTask", diagram);
-        parseNodes(processElement, "scriptTask", "scriptTask", diagram);
-        parseNodes(processElement, "manualTask", "manualTask", diagram);
-        parseNodes(processElement, "sendTask", "sendTask", diagram);
-        parseNodes(processElement, "receiveTask", "receiveTask", diagram);
-        parseNodes(processElement, "task", "task", diagram);
-
-        // Gateways
-        parseNodes(processElement, "exclusiveGateway", "exclusiveGateway", diagram);
-        parseNodes(processElement, "parallelGateway", "parallelGateway", diagram);
-        parseNodes(processElement, "inclusiveGateway", "inclusiveGateway", diagram);
-        parseNodes(processElement, "eventBasedGateway", "eventBasedGateway", diagram);
-
-        // Sub-processes
-        parseNodes(processElement, "subProcess", "subProcess", diagram);
-        parseNodes(processElement, "transaction", "transaction", diagram);
-        parseNodes(processElement, "callActivity", "callActivity", diagram);
-        parseNodes(processElement, "adHocSubProcess", "adhocSubProcess", diagram);
-
-        // Sequence flows
-        parseSequenceFlows(processElement, diagram);
+        parseChildren(processElement, diagram, null);
         applyGatewayDefaultFlows(diagram);
+    }
+
+    /**
+     * 递归解析容器（process / subProcess / transaction 等）的直接子元素，
+     * 子流程内部节点与序列流同样挂接到同一个 BpmnDiagram 上。
+     */
+    private void parseChildren(Element container, BpmnDiagram diagram, String parentId) {
+        NodeList children = container.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            Node child = children.item(i);
+            if (child.getNodeType() != Node.ELEMENT_NODE) {
+                continue;
+            }
+            Element element = (Element) child;
+            String tag = localNameOf(element);
+
+            if ("sequenceFlow".equals(tag)) {
+                parseSequenceFlow(element, diagram);
+                continue;
+            }
+            if ("boundaryEvent".equals(tag)) {
+                // 边界事件随宿主活动解析
+                continue;
+            }
+            String nodeType = mapNodeType(tag);
+            if (nodeType == null) {
+                continue;
+            }
+            BpmnDiagram.BpmnNode node = parseNodeElement(element, nodeType, parentId, diagram);
+            if (node == null) {
+                continue;
+            }
+            parseBoundaryEvents(element, node, diagram);
+            if (isContainerElement(tag)) {
+                parseChildren(element, diagram, node.getId());
+            }
+        }
+    }
+
+    private String localNameOf(Element element) {
+        String localName = element.getLocalName();
+        if (localName != null) {
+            return localName;
+        }
+        String tagName = element.getTagName();
+        int colon = tagName.indexOf(':');
+        return colon >= 0 ? tagName.substring(colon + 1) : tagName;
+    }
+
+    private String mapNodeType(String tag) {
+        switch (tag) {
+            case "startEvent":
+            case "endEvent":
+            case "intermediateThrowEvent":
+            case "intermediateCatchEvent":
+            case "userTask":
+            case "serviceTask":
+            case "scriptTask":
+            case "manualTask":
+            case "sendTask":
+            case "receiveTask":
+            case "task":
+            case "exclusiveGateway":
+            case "parallelGateway":
+            case "inclusiveGateway":
+            case "eventBasedGateway":
+            case "subProcess":
+            case "transaction":
+            case "callActivity":
+                return tag;
+            case "adHocSubProcess":
+                return "adhocSubProcess";
+            default:
+                return null;
+        }
+    }
+
+    private boolean isContainerElement(String tag) {
+        return "subProcess".equals(tag) || "transaction".equals(tag) || "adHocSubProcess".equals(tag);
+    }
+
+    private BpmnDiagram.BpmnNode parseNodeElement(Element element, String type, String parentId,
+                                                  BpmnDiagram diagram) {
+        String id = element.getAttribute("id");
+        String name = getAttributeWithFallback(element, "name");
+
+        BpmnDiagram.BpmnNode node = new BpmnDiagram.BpmnNode(id, name, type);
+
+        if (parentId != null && !parentId.isEmpty()) {
+            node.setProperty("parentId", parentId);
+        }
+
+        // Parse documentation
+        String docText = extractDocumentation(element);
+        if (docText != null && !docText.isEmpty()) {
+            node.setProperty("documentation", docText);
+        }
+
+        // Parse timer event definition
+        parseTimerEventDefinition(element, node);
+
+        // Parse multi-instance loop characteristics
+        parseLoopCharacteristics(element, node);
+
+        // Parse called element (callActivity)
+        String calledElement = element.getAttribute("calledElement");
+        if (calledElement != null && !calledElement.isEmpty()) {
+            node.setProperty("calledElement", calledElement);
+        }
+
+        // Parse operation name (for service tasks)
+        String operationName = element.getAttribute("operationName");
+        if (operationName != null && !operationName.isEmpty()) {
+            node.setProperty("operationName", operationName);
+        }
+
+        // Parse implementation (serviceTask implementation attribute)
+        String implementation = element.getAttribute("implementation");
+        if (implementation != null && !implementation.isEmpty()) {
+            node.setProperty("implementation", implementation);
+        }
+
+        // Standard BPMN gateway default flow reference: <exclusiveGateway default="Flow_1"/>
+        String defaultFlow = element.getAttribute("default");
+        if (defaultFlow != null && !defaultFlow.isEmpty()) {
+            node.setProperty("defaultFlow", defaultFlow);
+        }
+
+        // Parse script (scriptTask)
+        parseScriptContent(element, node);
+
+        // Parse incoming/outgoing (flow node UI/analysis info)
+        parseFlowNodeRefs(element, node);
+
+        if (!diagram.getNodeMap().containsKey(id)) {
+            diagram.addNode(node);
+        }
+        return node;
     }
 
     /**
@@ -230,90 +340,27 @@ public class BpmnXmlParser {
         }
     }
 
-    private void parseNodes(Element parentElement, String elementTag, String type, BpmnDiagram diagram) {
-        NodeList nodeList = parentElement.getElementsByTagNameNS(BPMN_NS, elementTag);
-        if (nodeList.getLength() == 0) {
-            nodeList = parentElement.getElementsByTagName(elementTag);
-        }
-
-        for (int i = 0; i < nodeList.getLength(); i++) {
-            Element element = (Element) nodeList.item(i);
-
-            // Skip elements that are nested inside other elements (e.g., boundary events)
-            // Only process direct children of the process element
-            if (!isDirectChild(parentElement, element)) {
-                continue;
-            }
-
-            String id = element.getAttribute("id");
-            String name = getAttributeWithFallback(element, "name", "name");
-
-            BpmnDiagram.BpmnNode node = new BpmnDiagram.BpmnNode(id, name, type);
-
-            // Parse documentation
-            String docText = extractDocumentation(element);
-            if (docText != null && !docText.isEmpty()) {
-                node.setProperty("documentation", docText);
-            }
-
-            // Parse timer event definition
-            parseTimerEventDefinition(element, node);
-
-            // Parse multi-instance loop characteristics
-            parseLoopCharacteristics(element, node);
-
-            // Parse called element (callActivity)
-            String calledElement = element.getAttribute("calledElement");
-            if (calledElement != null && !calledElement.isEmpty()) {
-                node.setProperty("calledElement", calledElement);
-            }
-
-            // Parse operation name (for service tasks)
-            String operationName = element.getAttribute("operationName");
-            if (operationName != null && !operationName.isEmpty()) {
-                node.setProperty("operationName", operationName);
-            }
-
-            // Parse implementation (serviceTask implementation attribute)
-            String implementation = element.getAttribute("implementation");
-            if (implementation != null && !implementation.isEmpty()) {
-                node.setProperty("implementation", implementation);
-            }
-
-            // Standard BPMN gateway default flow reference: <exclusiveGateway default="Flow_1"/>
-            String defaultFlow = element.getAttribute("default");
-            if (defaultFlow != null && !defaultFlow.isEmpty()) {
-                node.setProperty("defaultFlow", defaultFlow);
-            }
-
-            // Parse script (scriptTask)
-            parseScriptContent(element, node);
-
-            // Parse incoming/outgoing (flow node UI/analysis info)
-            parseFlowNodeRefs(element, node);
-
-            // Parse boundary events (attached to task as boundary)
-            parseBoundaryEvents(element, node, parentElement, diagram);
-
-            diagram.addNode(node);
-        }
-    }
-
     /**
      * Parse boundary events attached to an activity.
-     * Boundary events are child elements of the activity, not siblings.
+     * Boundary events are direct child elements of the activity, not siblings.
      */
     private void parseBoundaryEvents(Element activityElement, BpmnDiagram.BpmnNode parentNode,
-                                     Element processElement, BpmnDiagram diagram) {
-        NodeList boundaryEventList = activityElement.getElementsByTagNameNS(BPMN_NS, "boundaryEvent");
-        if (boundaryEventList.getLength() == 0) {
-            boundaryEventList = activityElement.getElementsByTagName("boundaryEvent");
-        }
-
-        for (int i = 0; i < boundaryEventList.getLength(); i++) {
-            Element boundaryEvent = (Element) boundaryEventList.item(i);
+                                     BpmnDiagram diagram) {
+        NodeList children = activityElement.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            Node child = children.item(i);
+            if (child.getNodeType() != Node.ELEMENT_NODE) {
+                continue;
+            }
+            Element boundaryEvent = (Element) child;
+            if (!"boundaryEvent".equals(localNameOf(boundaryEvent))) {
+                continue;
+            }
             String id = boundaryEvent.getAttribute("id");
-            String name = getAttributeWithFallback(boundaryEvent, "name", "name");
+            if (diagram.getNodeMap().containsKey(id)) {
+                continue;
+            }
+            String name = getAttributeWithFallback(boundaryEvent, "name");
 
             BpmnDiagram.BpmnNode node = new BpmnDiagram.BpmnNode(id, name, "boundaryEvent");
 
@@ -323,6 +370,9 @@ public class BpmnXmlParser {
                 attachedToRef = activityElement.getAttribute("id");
             }
             node.setProperty("attachedToRef", attachedToRef);
+            if (parentNode != null && parentNode.getId() != null) {
+                node.setProperty("parentId", parentNode.getId());
+            }
 
             String docText = extractDocumentation(boundaryEvent);
             if (docText != null && !docText.isEmpty()) {
@@ -457,120 +507,87 @@ public class BpmnXmlParser {
     }
 
     private void parseFlowNodeRefs(Element element, BpmnDiagram.BpmnNode node) {
-        NodeList incomingList = element.getElementsByTagNameNS(BPMN_NS, "incoming");
-        if (incomingList.getLength() == 0) {
-            incomingList = element.getElementsByTagName("incoming");
-        }
         List<String> incoming = new ArrayList<>();
-        for (int i = 0; i < incomingList.getLength(); i++) {
-            String text = incomingList.item(i).getTextContent();
-            if (text != null && !text.trim().isEmpty()) {
-                incoming.add(text.trim());
+        List<String> outgoing = new ArrayList<>();
+        // 只读取当前节点的直接子 incoming/outgoing，避免子流程内部节点引用污染父节点
+        NodeList children = element.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            Node child = children.item(i);
+            if (child.getNodeType() != Node.ELEMENT_NODE) {
+                continue;
+            }
+            Element childElement = (Element) child;
+            String tag = localNameOf(childElement);
+            if ("incoming".equals(tag)) {
+                String text = childElement.getTextContent();
+                if (text != null && !text.trim().isEmpty()) {
+                    incoming.add(text.trim());
+                }
+            } else if ("outgoing".equals(tag)) {
+                String text = childElement.getTextContent();
+                if (text != null && !text.trim().isEmpty()) {
+                    outgoing.add(text.trim());
+                }
             }
         }
         if (!incoming.isEmpty()) {
             node.setProperty("incoming", String.join(",", incoming));
-        }
-
-        NodeList outgoingList = element.getElementsByTagNameNS(BPMN_NS, "outgoing");
-        if (outgoingList.getLength() == 0) {
-            outgoingList = element.getElementsByTagName("outgoing");
-        }
-        List<String> outgoing = new ArrayList<>();
-        for (int i = 0; i < outgoingList.getLength(); i++) {
-            String text = outgoingList.item(i).getTextContent();
-            if (text != null && !text.trim().isEmpty()) {
-                outgoing.add(text.trim());
-            }
         }
         if (!outgoing.isEmpty()) {
             node.setProperty("outgoing", String.join(",", outgoing));
         }
     }
 
-    private void parseSequenceFlows(Element parentElement, BpmnDiagram diagram) {
-        NodeList flowList = parentElement.getElementsByTagNameNS(BPMN_NS, "sequenceFlow");
-        if (flowList.getLength() == 0) {
-            flowList = parentElement.getElementsByTagName("sequenceFlow");
+    private void parseSequenceFlow(Element element, BpmnDiagram diagram) {
+        String id = element.getAttribute("id");
+        String sourceRef = element.getAttribute("sourceRef");
+        String targetRef = element.getAttribute("targetRef");
+        String name = getAttributeWithFallback(element, "name");
+
+        BpmnDiagram.BpmnSequenceFlow flow = new BpmnDiagram.BpmnSequenceFlow(id, sourceRef, targetRef);
+        flow.setName(name);
+
+        // Parse default flow (for exclusive gateways)
+        String defaultAttr = element.getAttribute("default");
+        if (defaultAttr != null && !defaultAttr.isEmpty()) {
+            flow.setDefault(true);
         }
 
-        for (int i = 0; i < flowList.getLength(); i++) {
-            Element element = (Element) flowList.item(i);
-
-            // Only process direct children
-            if (!isDirectChild(parentElement, element)) {
-                continue;
-            }
-
-            String id = element.getAttribute("id");
-            String sourceRef = element.getAttribute("sourceRef");
-            String targetRef = element.getAttribute("targetRef");
-            String name = getAttributeWithFallback(element, "name", "name");
-
-            BpmnDiagram.BpmnSequenceFlow flow = new BpmnDiagram.BpmnSequenceFlow(id, sourceRef, targetRef);
-            flow.setName(name);
-
-            // Parse default flow (for exclusive gateways)
-            String defaultAttr = element.getAttribute("default");
-            if (defaultAttr != null && !defaultAttr.isEmpty()) {
-                flow.setDefault(true);
-            }
-
-            // Parse condition expression
-            NodeList conditionList = element.getElementsByTagNameNS(BPMN_NS, "conditionExpression");
-            if (conditionList.getLength() == 0) {
-                conditionList = element.getElementsByTagName("conditionExpression");
-            }
-            if (conditionList.getLength() > 0) {
-                Element conditionEl = (Element) conditionList.item(0);
-                String condition = conditionEl.getTextContent();
-                // BPMN 2.0 conditionExpression may have a type attribute
-                String type = conditionEl.getAttribute("xsi:type");
-                String expression = conditionEl.getAttribute("expression");
-                // Use text content as the expression, with possible type info
-                if (condition != null && !condition.isEmpty()) {
-                    flow.setConditionExpression(condition.trim());
-                }
-                if (type != null && !type.isEmpty()) {
-                    flow.setProperty("conditionType", type);
-                }
-            }
-
-            // Parse documentation on flow
-            NodeList docList = element.getElementsByTagNameNS(BPMN_NS, "documentation");
-            if (docList.getLength() == 0) {
-                docList = element.getElementsByTagName("documentation");
-            }
-            if (docList.getLength() > 0) {
-                String docText = docList.item(0).getTextContent();
-                if (docText != null && !docText.trim().isEmpty()) {
-                    flow.setProperty("documentation", docText.trim());
-                }
-            }
-
-            diagram.addSequenceFlow(flow);
+        // Parse condition expression
+        NodeList conditionList = element.getElementsByTagNameNS(BPMN_NS, "conditionExpression");
+        if (conditionList.getLength() == 0) {
+            conditionList = element.getElementsByTagName("conditionExpression");
         }
+        if (conditionList.getLength() > 0) {
+            Element conditionEl = (Element) conditionList.item(0);
+            String condition = conditionEl.getTextContent();
+            // BPMN 2.0 conditionExpression may have a type attribute
+            String type = conditionEl.getAttribute("xsi:type");
+            // Use text content as the expression, with possible type info
+            if (condition != null && !condition.isEmpty()) {
+                flow.setConditionExpression(condition.trim());
+            }
+            if (type != null && !type.isEmpty()) {
+                flow.setProperty("conditionType", type);
+            }
+        }
+
+        // Parse documentation on flow
+        NodeList docList = element.getElementsByTagNameNS(BPMN_NS, "documentation");
+        if (docList.getLength() == 0) {
+            docList = element.getElementsByTagName("documentation");
+        }
+        if (docList.getLength() > 0) {
+            String docText = docList.item(0).getTextContent();
+            if (docText != null && !docText.trim().isEmpty()) {
+                flow.setProperty("documentation", docText.trim());
+            }
+        }
+
+        diagram.addSequenceFlow(flow);
     }
 
     // -------- Helper Methods --------
-
-    private boolean isDirectChild(Element parent, Element child) {
-        Node parentNode = parent;
-        Node childParent = child.getParentNode();
-        if (childParent == null) {
-            return false;
-        }
-        // Direct child means parent node is the same DOM node
-        // (not a descendant)
-        if (childParent.equals(parentNode)) {
-            return true;
-        }
-        // Also check if the childParent is an Element and equals parent
-        if (childParent instanceof Element && ((Element) childParent).getTagName().equals(parent.getTagName())) {
-            return parentNode.equals(childParent);
-        }
-        return parentNode.equals(childParent);
-    }
 
     private String extractDocumentation(Element element) {
         NodeList docList = element.getElementsByTagNameNS(BPMN_NS, "documentation");
@@ -583,12 +600,14 @@ public class BpmnXmlParser {
         return null;
     }
 
-    private String getAttributeWithFallback(Element element, String attr1, String attr2) {
-        String value = element.getAttribute(attr1);
-        if (value == null || value.isEmpty()) {
-            value = element.getAttribute(attr2);
+    private String getAttributeWithFallback(Element element, String... attrNames) {
+        for (String attrName : attrNames) {
+            String value = element.getAttribute(attrName);
+            if (value != null && !value.isEmpty()) {
+                return value;
+            }
         }
-        return value;
+        return "";
     }
 
     private String getExpressionText(Element element) {

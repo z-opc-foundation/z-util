@@ -6,8 +6,10 @@ import java.util.List;
 /**
  * 窗口函数节点，如 {@code ROW_NUMBER() OVER (PARTITION BY dept ORDER BY amount DESC)}。
  * <p>
- * 目前支持 ROW_NUMBER / RANK / DENSE_RANK；求值在执行引擎里对 WHERE/GROUP 之后
- * 的行集整体预计算（见 SqlEngine#computeWindowValues），不支持在 WHERE/HAVING 中使用。
+ * 支持 ROW_NUMBER / RANK / DENSE_RANK 排名窗口，以及 SUM / COUNT / AVG / MAX / MIN
+ * 聚合窗口（分区聚合；带 ORDER BY 时按 RANGE UNBOUNDED PRECEDING CURRENT ROW 累计，同序行同值）。
+ * 求值在执行引擎里对 WHERE/GROUP 之后的行集整体预计算（见 SqlEngine#computeWindowValues），
+ * 可用于 SELECT 列表表达式内（含嵌套表达式）；不支持在 WHERE/HAVING/GROUP BY 中使用。
  */
 public class WindowFuncExpr implements Expression {
 

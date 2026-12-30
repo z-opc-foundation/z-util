@@ -7,6 +7,7 @@ import com.zifang.util.monitor.chart.ChartSeries;
 import com.zifang.util.monitor.exporter.ChartsHtmlExporter;
 import com.zifang.util.monitor.exporter.HtmlExporter;
 import com.zifang.util.monitor.exporter.JsonExporter;
+import com.zifang.util.monitor.exporter.prometheus.PrometheusExporter;
 import com.zifang.util.monitor.sampling.MetricDefinition;
 import com.zifang.util.monitor.sampling.Monitor;
 import org.slf4j.Logger;
@@ -34,6 +35,10 @@ import java.util.concurrent.Executors;
  *   <li>{@code /chart.svg?metric=xxx&window=秒} —— 单个指标的 SVG 折线图</li>
  *   <li>{@code /series?metric=xxx&window=秒} —— 单个指标的时间序列 JSON</li>
  * </ul>
+ * <p>
+ * 另提供 {@code /prometheus} —— 指标快照的 Prometheus 文本格式（0.0.4）导出，
+ * 供 Prometheus 直接抓取。
+ * </p>
  * </p>
  *
  * <h3>使用示例：</h3>
@@ -158,6 +163,7 @@ public class MonitorServer {
         httpServer.createContext("/json", new JsonHandler(this));
         httpServer.createContext("/health", new HealthHandler(this));
         httpServer.createContext("/metrics", new MetricsHandler(this));
+        httpServer.createContext("/prometheus", new PrometheusHandler(this));
         httpServer.createContext("/charts", new ChartsHandler(this));
         httpServer.createContext("/chart.svg", new ChartSvgHandler(this));
         httpServer.createContext("/series", new SeriesHandler(this));
@@ -172,6 +178,7 @@ public class MonitorServer {
         log.info("MonitorServer started on http://localhost:{}", port);
         log.info("  - Web UI: http://localhost:{}/", port);
         log.info("  - JSON API: http://localhost:{}/json", port);
+        log.info("  - Prometheus: http://localhost:{}/prometheus", port);
         log.info("  - Health: http://localhost:{}/health", port);
         if (monitor != null) {
             log.info("  - Trends: http://localhost:{}/charts", port);
@@ -351,6 +358,20 @@ public class MonitorServer {
             // 重定向到 /json
             exchange.getResponseHeaders().set("Location", "/json");
             exchange.sendResponseHeaders(302, -1);
+        }
+    }
+
+    static class PrometheusHandler implements HttpHandler {
+        private final MonitorServer server;
+
+        PrometheusHandler(MonitorServer server) {
+            this.server = server;
+        }
+
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            String response = new PrometheusExporter(server.getRegistry()).exportText();
+            sendResponse(exchange, PrometheusExporter.CONTENT_TYPE, response);
         }
     }
 

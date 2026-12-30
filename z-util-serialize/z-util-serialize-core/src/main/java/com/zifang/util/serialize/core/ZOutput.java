@@ -17,6 +17,7 @@ public final class ZOutput {
 
     private final OutputStream out;
     private final byte[] buf = new byte[10];
+    private long bytesWritten;
 
     public ZOutput(OutputStream out) {
         this.out = out;
@@ -25,6 +26,7 @@ public final class ZOutput {
     /** 写 1 字节。 */
     public void writeByte(int v) throws IOException {
         out.write(v);
+        bytesWritten++;
     }
 
     /** 写固定 4 字节（小端）。 */
@@ -33,6 +35,7 @@ public final class ZOutput {
         out.write((v >>> 8) & 0xFF);
         out.write((v >>> 16) & 0xFF);
         out.write((v >>> 24) & 0xFF);
+        bytesWritten += 4;
     }
 
     /** 写固定 8 字节（小端）。 */
@@ -46,8 +49,10 @@ public final class ZOutput {
         while ((v & ~0x7F) != 0) {
             out.write((v & 0x7F) | 0x80);
             v >>>= 7;
+            bytesWritten++;
         }
         out.write(v);
+        bytesWritten++;
     }
 
     /** 写无符号 varint（long）。 */
@@ -55,8 +60,10 @@ public final class ZOutput {
         while ((v & ~0x7FL) != 0L) {
             out.write(((int) v & 0x7F) | 0x80);
             v >>>= 7;
+            bytesWritten++;
         }
         out.write((int) v);
+        bytesWritten++;
     }
 
     /** 写有符号 varint（先 ZigZag）。 */
@@ -81,16 +88,24 @@ public final class ZOutput {
     /** 写原始字节数组。 */
     public void writeRawBytes(byte[] data) throws IOException {
         out.write(data);
+        bytesWritten += data.length;
     }
 
     public void writeRawBytes(byte[] data, int offset, int length) throws IOException {
         out.write(data, offset, length);
+        bytesWritten += length;
     }
 
     /** 写 length-delimited 字段：varint(length) + bytes。 */
     public void writeLengthDelimited(byte[] data) throws IOException {
         writeVarInt(data.length);
         out.write(data);
+        bytesWritten += data.length;
+    }
+
+    /** 已写入当前 ZOutput 的总字节数（用于索引构建等场景）。 */
+    public long bytesWritten() {
+        return bytesWritten;
     }
 
     /** 写 tag（field_id << 3 | wire_type）。 */

@@ -59,6 +59,23 @@ public class JdkInterceptorTest {
 
     @Test
     /**
+     * after 返回 false：目标方法执行后返回值被抑制为 null，与适配器代理语义一致。
+     */
+    public void testAfterReturningFalseSuppressesResult() throws Throwable {
+        TestTarget target = new TestTarget();
+        AfterSuppressingAspect aspect = new AfterSuppressingAspect();
+        JdkInterceptor interceptor = new JdkInterceptor(target, aspect);
+
+        Method method = TestTarget.class.getMethod("sayHello");
+        Object result = interceptor.invoke(null, method, new Object[]{});
+
+        assertTrue(aspect.beforeCalled);
+        assertTrue(aspect.afterCalled);
+        assertNull(result);
+    }
+
+    @Test
+    /**
      * testAfterException方法。
      */
     public void testAfterException() throws Throwable {
@@ -111,6 +128,28 @@ public class JdkInterceptorTest {
          */
         public void throwException() {
             throw new RuntimeException("Test exception");
+        }
+    }
+
+    public static class AfterSuppressingAspect implements Aspect {
+        private boolean beforeCalled = false;
+        private boolean afterCalled = false;
+
+        @Override
+        public boolean before(Object target, Method method, Object[] args) {
+            beforeCalled = true;
+            return true;
+        }
+
+        @Override
+        public boolean after(Object target, Method method, Object[] args, Object returnVal) {
+            afterCalled = true;
+            return false;
+        }
+
+        @Override
+        public boolean afterException(Object target, Method method, Object[] args, Throwable e) {
+            return false;
         }
     }
 

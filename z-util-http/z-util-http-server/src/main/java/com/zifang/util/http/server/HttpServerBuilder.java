@@ -194,6 +194,12 @@ public class HttpServerBuilder {
             path = putMapping.value();
         }
 
+        PatchMapping patchMapping = method.getAnnotation(PatchMapping.class);
+        if (patchMapping != null) {
+            httpMethod = "PATCH";
+            path = patchMapping.value();
+        }
+
         DeleteMapping deleteMapping = method.getAnnotation(DeleteMapping.class);
         if (deleteMapping != null) {
             httpMethod = "DELETE";

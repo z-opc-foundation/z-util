@@ -13,12 +13,12 @@ import java.util.List;
  * 使用 DynamicLexer 加载 ProtoLexer.g4 做词法分析，
  * 词法层完全由 G4 grammar 动态驱动，token 流由 Java 代码组装为 ProtoDocument。
  * <p>
- * 支持 proto3 子集：syntax、package、import、message（含 nested message/enum/field）、
- * enum、service、rpc。
- */
-
-/**
- * ProtoG4Parser类。
+ * 支持 proto3 常见语法：syntax、package、import（含 public/weak）、顶层/消息内 option、
+ * message（含 nested message/enum）、字段（repeated/optional/required、标量与限定类型、
+ * map&lt;k,v&gt;、字段选项）、oneof（内部字段归入所属 message）、reserved/extensions（跳过）、
+ * enum（含枚举 option/reserved 与字段选项）、service、rpc（含 stream 与限定类型、
+ * 方法选项块）。顶层 enum 沿用 {@link ProtoParser} 的模型约定，包装为名为
+ * {@code <EnumName>_enum_wrapper} 的 message 放入 {@link ProtoDocument#getMessages()}。
  */
 public class ProtoG4Parser {
 
@@ -27,24 +27,12 @@ public class ProtoG4Parser {
     /**
      * 解析 Proto 字符串。
      */
-    /**
-     * parse方法。
-     * * @param content String类型参数
-     *
-     * @return ProtoDocument类型返回值
-     */
     public ProtoDocument parse(String content) {
-        return parse(new StringReader(content));
+        return parse(new StringReader(content == null ? "" : content));
     }
 
     /**
      * 解析 Proto Reader。
-     */
-    /**
-     * parse方法。
-     * * @param reader Reader类型参数
-     *
-     * @return ProtoDocument类型返回值
      */
     public ProtoDocument parse(Reader reader) {
         try {
@@ -70,7 +58,9 @@ public class ProtoG4Parser {
             lexer.loadG4(lexerG4);
             lexer.setInput(content);
             List<Token> tokens = lexer.tokenize();
-            return tokensToDocument(tokens, doc);
+            Cursor cursor = new Cursor(tokens);
+            parseTopLevel(cursor, doc);
+            return doc;
         } catch (ProtoException e) {
             throw e;
         } catch (Exception e) {
@@ -97,216 +87,471 @@ public class ProtoG4Parser {
         }
     }
 
-    // ==================== Token 流 → ProtoDocument ====================
+    // ==================== Token 游标 ====================
 
-    private ProtoDocument tokensToDocument(List<Token> tokens, ProtoDocument doc) {
-        int i = 0;
-        while (i < tokens.size()) {
-            Token t = tokens.get(i);
-            String name = t.getTokenName();
+    private static final class Cursor {
+        private final List<Token> tokens;
+        private int pos;
+
+        Cursor(List<Token> tokens) {
+            this.tokens = tokens;
+        }
+
+        boolean eof() {
+            return pos >= tokens.size() || "EOF".equals(tokens.get(pos).getTokenName());
+        }
+
+        Token peek() {
+            return peek(0);
+        }
+
+        Token peek(int offset) {
+            int i = pos + offset;
+            return i >= 0 && i < tokens.size() ? tokens.get(i) : null;
+        }
+
+        String name() {
+            Token t = peek();
+            return t == null ? "EOF" : t.getTokenName();
+        }
+
+        String text() {
+            Token t = peek();
+            return t == null ? "" : t.getText();
+        }
+
+        Token next() {
+            if (pos >= tokens.size()) return null;
+            return tokens.get(pos++);
+        }
+
+        boolean is(String tokenName) {
+            return tokenName.equals(name());
+        }
+
+        boolean match(String tokenName) {
+            if (is(tokenName)) {
+                pos++;
+                return true;
+            }
+            return false;
+        }
+
+        boolean isWord(String word) {
+            return is("IDENTIFIER") && word.equals(text());
+        }
+
+        boolean matchWord(String word) {
+            if (isWord(word)) {
+                pos++;
+                return true;
+            }
+            return false;
+        }
+
+        boolean nextIs(String tokenName) {
+            Token t = peek(1);
+            return t != null && tokenName.equals(t.getTokenName());
+        }
+    }
+
+    // ==================== 顶层声明 ====================
+
+    private void parseTopLevel(Cursor c, ProtoDocument doc) {
+        while (!c.eof()) {
+            int start = c.pos;
+            String name = c.name();
             if ("SYNTAX".equals(name)) {
-                // syntax = "proto3";
-                i = parseSyntax(tokens, i, doc);
+                parseSyntax(c, doc);
             } else if ("PACKAGE".equals(name)) {
-                i = parsePackage(tokens, i, doc);
+                parsePackage(c, doc);
             } else if ("IMPORT".equals(name)) {
-                i = parseImport(tokens, i, doc);
+                parseImport(c, doc);
             } else if ("MESSAGE".equals(name)) {
-                i = parseMessage(tokens, i, doc, null);
-            } else if ("SERVICE".equals(name)) {
-                i = parseService(tokens, i, doc);
-            } else {
-                i++;
-            }
-        }
-        return doc;
-    }
-
-    private int parseSyntax(List<Token> tokens, int i, ProtoDocument doc) {
-        // SYNTAX EQUALS STRING_LITERAL SEMI
-        if (i + 3 < tokens.size()
-                && "EQUALS".equals(tokens.get(i + 1).getTokenName())
-                && "STRING_LITERAL".equals(tokens.get(i + 2).getTokenName())) {
-            doc.setSyntax(unquote(tokens.get(i + 2).getText()));
-            return i + 4; // skip SEMI
-        }
-        return i + 1;
-    }
-
-    private int parsePackage(List<Token> tokens, int i, ProtoDocument doc) {
-        // PACKAGE (IDENTIFIER DOT)* IDENTIFIER SEMI
-        StringBuilder sb = new StringBuilder();
-        int j = i + 1;
-        while (j < tokens.size()) {
-            String tn = tokens.get(j).getTokenName();
-            if ("SEMI".equals(tn)) {
-                doc.setPackageName(sb.toString());
-                return j + 1;
-            }
-            if ("DOT".equals(tn)) {
-                sb.append('.');
-            } else if ("IDENTIFIER".equals(tn)) {
-                if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '.') sb.append('.');
-                sb.append(tokens.get(j).getText());
-            }
-            j++;
-        }
-        return j;
-    }
-
-    private int parseImport(List<Token> tokens, int i, ProtoDocument doc) {
-        // IMPORT (PUBLIC | WEAK)? STRING_LITERAL SEMI
-        int j = i + 1;
-        while (j < tokens.size() && !"SEMI".equals(tokens.get(j).getTokenName())) {
-            if ("STRING_LITERAL".equals(tokens.get(j).getTokenName())) {
-                doc.addImport(unquote(tokens.get(j).getText()));
-            }
-            j++;
-        }
-        return j + 1; // skip SEMI
-    }
-
-    private int parseMessage(List<Token> tokens, int i, ProtoDocument doc, ProtoMessage parent) {
-        // MESSAGE IDENTIFIER LBRACE ... RBRACE
-        if (i + 2 >= tokens.size()) return i + 1;
-        String msgName = tokens.get(i + 1).getText();
-        ProtoMessage message = new ProtoMessage(msgName);
-        int j = i + 3; // skip MESSAGE IDENTIFIER LBRACE
-        while (j < tokens.size() && !"RBRACE".equals(tokens.get(j).getTokenName())) {
-            String tn = tokens.get(j).getTokenName();
-            if ("MESSAGE".equals(tn)) {
-                j = parseMessage(tokens, j, doc, message);
-            } else if ("ENUM".equals(tn)) {
-                j = parseEnum(tokens, j, message);
-            } else if ("SEMI".equals(tn)) {
-                j++;
-            } else if (isFieldStart(tn)) {
-                j = parseField(tokens, j, message);
-            } else {
-                j++;
-            }
-        }
-        if (parent != null) {
-            parent.getMessages().add(message);
-        } else {
-            doc.getMessages().add(message);
-        }
-        return j + 1; // skip RBRACE
-    }
-
-    private int parseEnum(List<Token> tokens, int i, ProtoMessage parent) {
-        // ENUM IDENTIFIER LBRACE ... RBRACE
-        if (i + 2 >= tokens.size()) return i + 1;
-        ProtoEnum protoEnum = new ProtoEnum(tokens.get(i + 1).getText());
-        int j = i + 3; // skip ENUM IDENTIFIER LBRACE
-        while (j < tokens.size() && !"RBRACE".equals(tokens.get(j).getTokenName())) {
-            String tn = tokens.get(j).getTokenName();
-            if ("IDENTIFIER".equals(tn) && j + 2 < tokens.size()
-                    && "EQUALS".equals(tokens.get(j + 1).getTokenName())
-                    && "INT_LITERAL".equals(tokens.get(j + 2).getTokenName())) {
-                String name = tokens.get(j).getText();
-                int val = Integer.parseInt(tokens.get(j + 2).getText());
-                protoEnum.addValue(name, val);
-                j += 4; // skip IDENTIFIER EQUALS INT_LITERAL SEMI
-            } else {
-                j++;
-            }
-        }
-        parent.getEnums().add(protoEnum);
-        return j + 1;
-    }
-
-    private int parseField(List<Token> tokens, int i, ProtoMessage message) {
-        // 简化版：从当前位置向后扫，收集 type，找到 IDENTIFIER EQUALS INT_LITERAL SEMI 模式
-        int j = i;
-        boolean repeated = false;
-        if (j < tokens.size()) {
-            String tn = tokens.get(j).getTokenName();
-            if ("REPEATED".equals(tn) || "OPTIONAL".equals(tn) || "REQUIRED".equals(tn)) {
-                repeated = "REPEATED".equals(tn);
-                j++;
-            }
-        }
-        // 扫到 EQUALS 为止，前面是 type
-        StringBuilder typeBuilder = new StringBuilder();
-        while (j < tokens.size()) {
-            String tn = tokens.get(j).getTokenName();
-            if ("EQUALS".equals(tn)) break;
-            String text = tokens.get(j).getText();
-            if ("DOT".equals(tn)) {
-                if (typeBuilder.length() > 0) typeBuilder.append('.');
-            } else {
-                if (typeBuilder.length() > 0 && !typeBuilder.toString().endsWith(".")) {
-                    typeBuilder.append('.');
+                ProtoMessage message = parseMessage(c);
+                if (message != null) doc.addMessage(message);
+            } else if ("ENUM".equals(name)) {
+                ProtoEnum protoEnum = parseEnum(c);
+                if (protoEnum != null) {
+                    ProtoMessage wrapper = new ProtoMessage(protoEnum.getName() + "_enum_wrapper");
+                    wrapper.addEnum(protoEnum);
+                    doc.addMessage(wrapper);
                 }
-                typeBuilder.append(text);
-            }
-            j++;
-        }
-        // j 指向 EQUALS
-        if (j + 3 < tokens.size()
-                && "INT_LITERAL".equals(tokens.get(j + 1).getTokenName())
-                && "SEMI".equals(tokens.get(j + 2).getTokenName())) {
-            // 但上面的 type 已经把 field name 也吸进去了！需要回退
-            // 简单处理：如果 typeBuilder 以 IDENTIFIER 结尾，那最后一段就是 field name
-            // 找到最后一个点之后的段作为 field name
-            String typeStr = typeBuilder.toString();
-            int lastDot = typeStr.lastIndexOf('.');
-            String actualType = lastDot >= 0 ? typeStr.substring(0, lastDot) : "";
-            String fieldName = lastDot >= 0 ? typeStr.substring(lastDot + 1) : typeStr;
-            int tag = Integer.parseInt(tokens.get(j + 1).getText());
-            message.addField(new ProtoField(actualType, fieldName, tag, repeated));
-            return j + 4; // skip EQUALS INT_LITERAL SEMI + 1
-        }
-        return j + 1;
-    }
-
-    private int parseService(List<Token> tokens, int i, ProtoDocument doc) {
-        // SERVICE IDENTIFIER LBRACE rpcDecl* RBRACE
-        if (i + 2 >= tokens.size()) return i + 1;
-        ProtoService service = new ProtoService(tokens.get(i + 1).getText());
-        int j = i + 3; // skip SERVICE IDENTIFIER LBRACE
-        while (j < tokens.size() && !"RBRACE".equals(tokens.get(j).getTokenName())) {
-            if ("RPC".equals(tokens.get(j).getTokenName())) {
-                j = parseRpc(tokens, j, service);
+            } else if ("SERVICE".equals(name)) {
+                ProtoService service = parseService(c);
+                if (service != null) doc.addService(service);
+            } else if ("SEMI".equals(name)) {
+                c.next();
+            } else if (c.isWord("option") || c.isWord("edition") || c.isWord("reserved")) {
+                skipStatement(c);
             } else {
-                j++;
+                skipStatement(c);
             }
+            if (c.pos == start) c.next();
         }
-        doc.getServices().add(service);
-        return j + 1;
     }
 
-    private int parseRpc(List<Token> tokens, int i, ProtoService service) {
-        java.util.List<String> idents = new java.util.ArrayList<>();
-        int j = i + 1; // skip RPC
-        while (j < tokens.size() && idents.size() < 3) {
-            if ("SEMI".equals(tokens.get(j).getTokenName()) || "LBRACE".equals(tokens.get(j).getTokenName())) {
-                break;
-            }
-            if ("IDENTIFIER".equals(tokens.get(j).getTokenName())) {
-                idents.add(tokens.get(j).getText());
-            }
-            j++;
+    private void parseSyntax(Cursor c, ProtoDocument doc) {
+        c.match("SYNTAX");
+        c.match("EQUALS");
+        if (c.is("STRING_LITERAL")) {
+            doc.setSyntax(unquote(c.next().getText()));
         }
-        if (idents.size() >= 3) {
-            service.addRpc(new ProtoRpc(idents.get(0), idents.get(1), idents.get(2)));
-        }
-        // skip to SEMI or matching RBRACE
-        while (j < tokens.size() && !"SEMI".equals(tokens.get(j).getTokenName())
-                && !"RBRACE".equals(tokens.get(j).getTokenName())) {
-            j++;
-        }
-        if (j < tokens.size() && "SEMI".equals(tokens.get(j).getTokenName())) j++;
-        return j;
+        if (!c.match("SEMI")) skipStatement(c);
     }
 
-    private boolean isFieldStart(String tn) {
+    private void parsePackage(Cursor c, ProtoDocument doc) {
+        c.match("PACKAGE");
+        StringBuilder sb = new StringBuilder();
+        while (!c.eof() && !c.is("SEMI")) {
+            String tn = c.name();
+            if ("IDENTIFIER".equals(tn)) {
+                sb.append(c.next().getText());
+            } else if ("DOT".equals(tn)) {
+                sb.append('.');
+                c.next();
+            } else {
+                c.next();
+            }
+        }
+        if (sb.length() > 0) doc.setPackageName(sb.toString());
+        if (!c.match("SEMI")) {
+            // 容错：已到 EOF 或遇到其他 token 时直接返回
+        }
+    }
+
+    private void parseImport(Cursor c, ProtoDocument doc) {
+        c.match("IMPORT");
+        if (c.is("PUBLIC") || c.is("WEAK")) c.next();
+        while (!c.eof() && !c.is("SEMI")) {
+            if (c.is("STRING_LITERAL")) {
+                doc.addImport(unquote(c.next().getText()));
+            } else {
+                c.next();
+            }
+        }
+        c.match("SEMI");
+    }
+
+    private ProtoMessage parseMessage(Cursor c) {
+        if (!c.match("MESSAGE")) return null;
+        if (!c.is("IDENTIFIER")) return null;
+        ProtoMessage message = new ProtoMessage(c.next().getText());
+        if (!c.match("LBRACE")) return message;
+        parseMessageBody(c, message);
+        c.match("RBRACE");
+        return message;
+    }
+
+    private void parseMessageBody(Cursor c, ProtoMessage message) {
+        while (!c.eof() && !c.is("RBRACE")) {
+            int start = c.pos;
+            String tn = c.name();
+            if ("SEMI".equals(tn)) {
+                c.next();
+            } else if ("MESSAGE".equals(tn)) {
+                ProtoMessage nested = parseMessage(c);
+                if (nested != null) message.addMessage(nested);
+            } else if ("ENUM".equals(tn)) {
+                ProtoEnum nestedEnum = parseEnum(c);
+                if (nestedEnum != null) message.addEnum(nestedEnum);
+            } else if (c.isWord("option") || c.isWord("reserved") || c.isWord("extensions")) {
+                skipStatement(c);
+            } else if (c.isWord("oneof")) {
+                parseOneof(c, message);
+            } else if (isFieldStart(c)) {
+                parseField(c, message);
+            } else {
+                // 未知声明（如 proto2 group 头部等）按语句跳过
+                if ("RBRACE".equals(tn)) break;
+                if ("LBRACE".equals(tn)) skipBlock(c);
+                else skipStatement(c);
+            }
+            if (c.pos == start) c.next();
+        }
+    }
+
+    private void parseOneof(Cursor c, ProtoMessage message) {
+        c.matchWord("oneof");
+        if (c.is("IDENTIFIER")) c.next(); // oneof 名称
+        if (!c.match("LBRACE")) {
+            skipStatement(c);
+            return;
+        }
+        while (!c.eof() && !c.is("RBRACE")) {
+            int start = c.pos;
+            if (c.is("SEMI")) {
+                c.next();
+            } else if (c.isWord("option")) {
+                skipStatement(c);
+            } else if (isFieldStart(c)) {
+                parseField(c, message);
+            } else if (c.is("LBRACE")) {
+                skipBlock(c);
+            } else {
+                skipStatement(c);
+            }
+            if (c.pos == start) c.next();
+        }
+        c.match("RBRACE");
+    }
+
+    private boolean isFieldStart(Cursor c) {
+        String tn = c.name();
         return "REPEATED".equals(tn) || "OPTIONAL".equals(tn) || "REQUIRED".equals(tn)
-                || "IDENTIFIER".equals(tn)
-                || "INT32".equals(tn) || "INT64".equals(tn) || "STRING".equals(tn)
-                || "BOOL".equals(tn) || "DOUBLE".equals(tn) || "FLOAT".equals(tn)
-                || "BYTES".equals(tn);
+                || "IDENTIFIER".equals(tn) || "DOT".equals(tn);
+    }
+
+    private void parseField(Cursor c, ProtoMessage message) {
+        boolean repeated = false;
+        if (c.match("REPEATED")) {
+            repeated = true;
+        } else if (c.is("OPTIONAL") || c.is("REQUIRED")) {
+            c.next();
+        }
+
+        String type;
+        if (c.isWord("map") && c.nextIs("LT")) {
+            type = parseMapType(c);
+        } else {
+            type = parseTypeName(c);
+        }
+        if (type == null || type.isEmpty() || !c.is("IDENTIFIER")) {
+            skipStatement(c);
+            return;
+        }
+        String fieldName = c.next().getText();
+        if (!c.match("EQUALS")) {
+            skipStatement(c);
+            return;
+        }
+        if (!c.is("INT_LITERAL")) {
+            skipStatement(c);
+            return;
+        }
+        int tag;
+        try {
+            tag = Integer.parseInt(c.next().getText());
+        } catch (NumberFormatException e) {
+            skipStatement(c);
+            return;
+        }
+        if (c.is("LBRACKET")) {
+            skipBalanced(c, "LBRACKET", "RBRACKET");
+        }
+        if (!c.match("SEMI")) {
+            skipStatement(c);
+        }
+        message.addField(new ProtoField(type, fieldName, tag, repeated));
+    }
+
+    private String parseMapType(Cursor c) {
+        c.matchWord("map");
+        if (!c.match("LT")) {
+            return "map";
+        }
+        String keyType = parseTypeName(c);
+        if (!c.match("COMMA")) {
+            skipUntil(c, "GT");
+            c.match("GT");
+            return "map";
+        }
+        String valueType = parseTypeName(c);
+        if (!c.match("GT")) {
+            skipUntil(c, "GT");
+            c.match("GT");
+        }
+        if (keyType == null || valueType == null) {
+            return "map";
+        }
+        return "map<" + keyType + ", " + valueType + ">";
+    }
+
+    /** 解析类型名：可选前导点 + 标识符（.标识符）*。 */
+    private String parseTypeName(Cursor c) {
+        StringBuilder sb = new StringBuilder();
+        if (c.match("DOT")) {
+            sb.append('.');
+        }
+        if (!c.is("IDENTIFIER")) {
+            return sb.length() == 0 ? null : sb.toString();
+        }
+        sb.append(c.next().getText());
+        while (c.is("DOT") && c.peek(1) != null && "IDENTIFIER".equals(c.peek(1).getTokenName())) {
+            c.next(); // dot
+            sb.append('.').append(c.next().getText());
+        }
+        return sb.toString();
+    }
+
+    private ProtoEnum parseEnum(Cursor c) {
+        if (!c.match("ENUM")) return null;
+        if (!c.is("IDENTIFIER")) return null;
+        ProtoEnum protoEnum = new ProtoEnum(c.next().getText());
+        if (!c.match("LBRACE")) return protoEnum;
+        while (!c.eof() && !c.is("RBRACE")) {
+            int start = c.pos;
+            String tn = c.name();
+            if ("SEMI".equals(tn)) {
+                c.next();
+            } else if (c.isWord("option") || c.isWord("reserved")) {
+                skipStatement(c);
+            } else if ("IDENTIFIER".equals(tn)) {
+                String valueName = c.next().getText();
+                if (c.match("EQUALS") && c.is("INT_LITERAL")) {
+                    int value;
+                    try {
+                        value = Integer.parseInt(c.next().getText());
+                    } catch (NumberFormatException e) {
+                        skipStatement(c);
+                        continue;
+                    }
+                    if (c.is("LBRACKET")) {
+                        skipBalanced(c, "LBRACKET", "RBRACKET");
+                    }
+                    if (!c.match("SEMI")) {
+                        skipStatement(c);
+                    }
+                    protoEnum.addValue(valueName, value);
+                } else {
+                    skipStatement(c);
+                }
+            } else if ("LBRACE".equals(tn)) {
+                skipBlock(c);
+            } else {
+                skipStatement(c);
+            }
+            if (c.pos == start) c.next();
+        }
+        c.match("RBRACE");
+        return protoEnum;
+    }
+
+    private ProtoService parseService(Cursor c) {
+        if (!c.match("SERVICE")) return null;
+        if (!c.is("IDENTIFIER")) return null;
+        ProtoService service = new ProtoService(c.next().getText());
+        if (!c.match("LBRACE")) return service;
+        while (!c.eof() && !c.is("RBRACE")) {
+            int start = c.pos;
+            if ("SEMI".equals(c.name())) {
+                c.next();
+            } else if (c.is("RPC")) {
+                parseRpc(c, service);
+            } else if (c.isWord("option")) {
+                skipStatement(c);
+            } else if (c.is("LBRACE")) {
+                skipBlock(c);
+            } else {
+                skipStatement(c);
+            }
+            if (c.pos == start) c.next();
+        }
+        c.match("RBRACE");
+        return service;
+    }
+
+    private void parseRpc(Cursor c, ProtoService service) {
+        c.match("RPC");
+        if (!c.is("IDENTIFIER")) {
+            skipStatement(c);
+            return;
+        }
+        String rpcName = c.next().getText();
+        if (!c.match("LPAREN")) {
+            skipStatement(c);
+            return;
+        }
+        if (c.is("STREAM")) c.next();
+        String inputType = parseTypeName(c);
+        if (!c.match("RPAREN")) {
+            skipStatement(c);
+            return;
+        }
+        if (!c.match("RETURNS")) {
+            skipStatement(c);
+            return;
+        }
+        if (!c.match("LPAREN")) {
+            skipStatement(c);
+            return;
+        }
+        if (c.is("STREAM")) c.next();
+        String outputType = parseTypeName(c);
+        if (!c.match("RPAREN")) {
+            skipStatement(c);
+            return;
+        }
+        if (inputType == null || outputType == null || inputType.isEmpty() || outputType.isEmpty()) {
+            skipStatement(c);
+            return;
+        }
+        service.addRpc(new ProtoRpc(rpcName, inputType, outputType));
+        if (c.is("LBRACE")) {
+            skipBlock(c);
+        } else {
+            c.match("SEMI");
+        }
+    }
+
+    // ==================== 跳读工具 ====================
+
+    /** 跳过一个顶层/块内声明直到同层分号；遇到块结束符时不消费。 */
+    private void skipStatement(Cursor c) {
+        int paren = 0;
+        int bracket = 0;
+        int brace = 0;
+        while (!c.eof()) {
+            String n = c.name();
+            if ("SEMI".equals(n) && paren == 0 && bracket == 0 && brace == 0) {
+                c.next();
+                return;
+            }
+            if ("RBRACE".equals(n) && brace == 0) {
+                return;
+            }
+            if ("LPAREN".equals(n)) {
+                paren++;
+            } else if ("RPAREN".equals(n) && paren > 0) {
+                paren--;
+            } else if ("LBRACKET".equals(n)) {
+                bracket++;
+            } else if ("RBRACKET".equals(n) && bracket > 0) {
+                bracket--;
+            } else if ("LBRACE".equals(n)) {
+                brace++;
+            } else if ("RBRACE".equals(n) && brace > 0) {
+                brace--;
+            }
+            c.next();
+        }
+    }
+
+    /** 跳过平衡括号对（含嵌套与内部任意 token）。 */
+    private void skipBalanced(Cursor c, String open, String close) {
+        if (!c.match(open)) return;
+        int depth = 1;
+        while (!c.eof() && depth > 0) {
+            if (c.match(open)) {
+                depth++;
+            } else if (c.match(close)) {
+                depth--;
+            } else {
+                c.next();
+            }
+        }
+    }
+
+    /** 跳过整个 { ... } 块（当前位于 LBRACE）。 */
+    private void skipBlock(Cursor c) {
+        skipBalanced(c, "LBRACE", "RBRACE");
+    }
+
+    /** 一直消费到指定 token 之前（不消费目标 token）。 */
+    private void skipUntil(Cursor c, String tokenName) {
+        while (!c.eof() && !c.is(tokenName) && !c.is("RBRACE") && !c.is("SEMI")) {
+            c.next();
+        }
     }
 
     private String unquote(String s) {

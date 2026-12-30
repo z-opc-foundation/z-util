@@ -4,6 +4,7 @@ import com.zifang.util.doc.DocBlock;
 import com.zifang.util.doc.DocDocument;
 import com.zifang.util.doc.DocFormat;
 import com.zifang.util.doc.DocFormatDetector;
+import com.zifang.util.doc.DocParseException;
 import com.zifang.util.doc.DocReader;
 import com.zifang.util.doc.DocSpan;
 import org.w3c.dom.Document;
@@ -871,7 +872,7 @@ public class DocxDocReader implements DocReader {
             }
             return root;
         } catch (Exception e) {
-            return null;
+            throw new DocParseException("DOCX 内 XML 解析失败: " + e.getMessage(), e);
         }
     }
 

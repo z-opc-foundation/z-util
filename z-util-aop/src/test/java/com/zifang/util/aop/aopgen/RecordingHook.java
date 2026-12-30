@@ -10,14 +10,18 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class RecordingHook implements MethodHook {
 
     public final List<String> events = new CopyOnWriteArrayList<>();
+    public boolean beforeResult = true;
+    public boolean afterResult = true;
 
     @Override
-    public void before(String method, Object[] args) {
+    public boolean before(String method, Object[] args) {
         events.add("before:" + method + ":" + Arrays.toString(args));
+        return beforeResult;
     }
 
     @Override
-    public void after(String method, Object result) {
+    public boolean after(String method, Object result) {
         events.add("after:" + method + ":" + result);
+        return afterResult;
     }
 }

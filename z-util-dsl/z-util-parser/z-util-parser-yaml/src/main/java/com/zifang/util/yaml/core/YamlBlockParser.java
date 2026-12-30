@@ -5,15 +5,18 @@ import com.zifang.util.yaml.model.YamlArray;
 import com.zifang.util.yaml.model.YamlMap;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 自研 YAML 块解析器：缩进驱动的递归下降
  * <p>
  * 覆盖日常配置面：块映射/块序列（含序列项内嵌映射）、行内集合 {@code {…}/[…] }、
  * 单双引号字符串、字面/折叠块标量（| |− |+ > 及 chomping）、行尾注释、
- * 文档分隔（只取第一个文档）、纯标量文档。锚点/别名与多行 plain 标量折叠
- * 不在支持面内，遇到即报错。
+ * 文档分隔（只取第一个文档）、纯标量文档、锚点 {@code &name}/别名 {@code *name}
+ * 与合并键 {@code <<}（支持映射及映射列表，显式键优先、先列出的合并源优先）。
+ * 多行 plain 标量折叠不在支持面内。
  */
 public final class YamlBlockParser {
 
@@ -22,6 +25,8 @@ public final class YamlBlockParser {
     private int idx;
     /** 序列项内嵌块时插回的虚拟行（如 "- - 1" 拆出内层首行） */
     private YamlG4Lexer.YamlLineView pushback;
+    /** 当前文档内已定义的锚点（名称 → 解析结果） */
+    private final Map<String, Object> anchors = new LinkedHashMap<>();
 
     /** 取当前行：优先虚拟行 */
     private YamlG4Lexer.YamlLineView peek() {
@@ -155,10 +160,21 @@ public final class YamlBlockParser {
             if (key == null) {
                 throw new YamlParseException("映射 key 不能为 null（第 " + line.number + " 行）");
             }
+            String keyText = key.toString();
+            Object value;
             if (kv[1].isEmpty()) {
-                map.put(key.toString(), parseChildOrAfterKey(indent, line.number));
+                value = parseChildOrAfterKey(indent, line.number);
+            } else if (isAnchorOnly(kv[1])) {
+                String anchorName = anchorName(kv[1], line.number);
+                value = parseChildOrAfterKey(indent, line.number);
+                anchors.put(anchorName, value);
             } else {
-                map.put(key.toString(), parseInlineValue(kv[1], indent, line.number));
+                value = parseInlineValue(kv[1], indent, line.number);
+            }
+            if ("<<".equals(keyText)) {
+                mergeInto(map, value, line.number);
+            } else {
+                map.put(keyText, value);
             }
         }
         return map;
@@ -212,6 +228,14 @@ public final class YamlBlockParser {
                 array.add(parseMapping(contentCol));
                 continue;
             }
+            if (isAnchorOnly(rest)) {
+                advance();
+                String anchorName = anchorName(rest, line.number);
+                Object value = parseNode(indent);
+                anchors.put(anchorName, value);
+                array.add(value);
+                continue;
+            }
             advance();
             array.add(parseInlineValue(rest, indent, line.number));
         }
@@ -226,8 +250,32 @@ public final class YamlBlockParser {
         if (c == '{' || c == '[') {
             return parseFlow(rest, lineNo);
         }
-        if (c == '&' || c == '*') {
-            throw new YamlParseException("自研解析器暂不支持锚点/别名（第 " + lineNo + " 行）: " + rest);
+        if (c == '&') {
+            int end = anchorNameEnd(rest, 1);
+            if (end == 1) {
+                throw new YamlParseException("锚点缺少名称（第 " + lineNo + " 行）: " + rest);
+            }
+            String name = rest.substring(1, end);
+            String remainder = rest.substring(end).trim();
+            Object value = remainder.isEmpty()
+                    ? parseNode(parentIndent)
+                    : parseInlineValue(remainder, parentIndent, lineNo);
+            anchors.put(name, value);
+            return value;
+        }
+        if (c == '*') {
+            int end = anchorNameEnd(rest, 1);
+            if (end == 1) {
+                throw new YamlParseException("别名缺少名称（第 " + lineNo + " 行）: " + rest);
+            }
+            String name = rest.substring(1, end);
+            if (!rest.substring(end).trim().isEmpty()) {
+                throw new YamlParseException("别名后存在多余内容（第 " + lineNo + " 行）: " + rest);
+            }
+            if (!anchors.containsKey(name)) {
+                throw new YamlParseException("未定义的 YAML 别名（第 " + lineNo + " 行）: *" + name);
+            }
+            return anchors.get(name);
         }
         return YamlScalar.parse(rest);
     }
@@ -322,7 +370,7 @@ public final class YamlBlockParser {
     // ---------------------------------------------------------------- 行内流集合
 
     private Object parseFlow(String s, int lineNo) {
-        FlowReader reader = new FlowReader(s, lineNo);
+        FlowReader reader = new FlowReader(s, lineNo, anchors);
         Object value = reader.readValue();
         reader.skipWs();
         if (!reader.atEnd()) {
@@ -334,11 +382,13 @@ public final class YamlBlockParser {
     private static final class FlowReader {
         private final String s;
         private final int lineNo;
+        private final Map<String, Object> anchors;
         private int pos;
 
-        FlowReader(String s, int lineNo) {
+        FlowReader(String s, int lineNo, Map<String, Object> anchors) {
             this.s = s;
             this.lineNo = lineNo;
+            this.anchors = anchors;
         }
 
         Object readValue() {
@@ -352,6 +402,31 @@ public final class YamlBlockParser {
             }
             if (c == '[') {
                 return readArray();
+            }
+            if (c == '*') {
+                pos++;
+                String name = readAnchorName();
+                if (name.isEmpty()) {
+                    throw new YamlParseException("别名缺少名称（第 " + lineNo + " 行）");
+                }
+                if (!anchors.containsKey(name)) {
+                    throw new YamlParseException("未定义的 YAML 别名（第 " + lineNo + " 行）: *" + name);
+                }
+                return anchors.get(name);
+            }
+            if (c == '&') {
+                pos++;
+                String name = readAnchorName();
+                if (name.isEmpty()) {
+                    throw new YamlParseException("锚点缺少名称（第 " + lineNo + " 行）");
+                }
+                skipWs();
+                if (atEnd() || s.charAt(pos) == ',' || s.charAt(pos) == '}' || s.charAt(pos) == ']') {
+                    throw new YamlParseException("锚点缺少值（第 " + lineNo + " 行）: &" + name);
+                }
+                Object value = readValue();
+                anchors.put(name, value);
+                return value;
             }
             return YamlScalar.parse(readToken());
         }
@@ -373,7 +448,12 @@ public final class YamlBlockParser {
                 }
                 pos++;
                 Object value = readValue();
-                map.put(key == null ? "null" : key.toString(), value);
+                String keyText = key == null ? "null" : key.toString();
+                if ("<<".equals(keyText)) {
+                    mergeInto(map, value, lineNo);
+                } else {
+                    map.put(keyText, value);
+                }
                 skipWs();
                 if (atEnd()) {
                     throw new YamlParseException("行内映射未闭合（第 " + lineNo + " 行）");
@@ -423,6 +503,19 @@ public final class YamlBlockParser {
                 return YamlScalar.parse(quoted);
             }
             return YamlScalar.parse(readToken());
+        }
+
+        private String readAnchorName() {
+            int start = pos;
+            while (!atEnd()) {
+                char ch = s.charAt(pos);
+                if (Character.isWhitespace(ch) || ch == ',' || ch == '[' || ch == ']'
+                        || ch == '{' || ch == '}' || ch == ':') {
+                    break;
+                }
+                pos++;
+            }
+            return s.substring(start, pos);
         }
 
         private String readToken() {
@@ -477,6 +570,55 @@ public final class YamlBlockParser {
         private String rest() {
             return s.substring(pos);
         }
+    }
+
+    /** 锚点/别名名称终止位置：空白或行内集合指示符 */
+    private static int anchorNameEnd(String s, int from) {
+        int i = from;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (Character.isWhitespace(c) || c == ',' || c == '[' || c == ']'
+                    || c == '{' || c == '}' || c == ':') {
+                break;
+            }
+            i++;
+        }
+        return i;
+    }
+
+    private static boolean isAnchorOnly(String rest) {
+        return rest.startsWith("&") && anchorNameEnd(rest, 1) == rest.length();
+    }
+
+    private static String anchorName(String rest, int lineNo) {
+        int end = anchorNameEnd(rest, 1);
+        if (end == 1) {
+            throw new YamlParseException("锚点缺少名称（第 " + lineNo + " 行）: " + rest);
+        }
+        return rest.substring(1, end);
+    }
+
+    /** 合并键 <<：源可为映射或映射列表；不覆盖目标中已存在的显式键，先列出的源优先。 */
+    private static void mergeInto(YamlMap target, Object value, int lineNo) {
+        if (value instanceof Map<?, ?> source) {
+            for (Map.Entry<?, ?> entry : source.entrySet()) {
+                String key = String.valueOf(entry.getKey());
+                if (!target.containsKey(key)) {
+                    target.put(key, entry.getValue());
+                }
+            }
+            return;
+        }
+        if (value instanceof List<?> list) {
+            for (Object item : list) {
+                if (!(item instanceof Map<?, ?>)) {
+                    throw new YamlParseException("合并键 << 的列表元素必须为映射（第 " + lineNo + " 行）");
+                }
+                mergeInto(target, item, lineNo);
+            }
+            return;
+        }
+        throw new YamlParseException("合并键 << 的值必须为映射或映射列表（第 " + lineNo + " 行）: " + value);
     }
 
     // ---------------------------------------------------------------- 行工具

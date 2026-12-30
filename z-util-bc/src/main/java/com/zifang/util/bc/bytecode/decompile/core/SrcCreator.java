@@ -230,12 +230,9 @@ public class SrcCreator {
             }
             collectLocalVariables(codeAttr, classFile, localVars);
 
-            // 生成方法体
-            String body = decompileMethodBody(codeAttr, classFile, thisClassSimple, localVars);
-
-            // 如果 exception_table 整段覆盖 0..codeLength（典型 try/catch/finally），
-            // 套一层 try { ... } catch (...) { ... }
-            body = wrapWithTryCatch(codeAttr, body);
+            // 生成方法体；有异常表时按 PC 区间切出 try/catch 各段
+            List<SourceLine> lines = decompileSourceLines(codeAttr, classFile, thisClassSimple, localVars);
+            String body = wrapWithTryCatch(codeAttr, lines, localVars);
 
             methodBody.append(body);
         }
@@ -374,6 +371,15 @@ public class SrcCreator {
      */
     private static String decompileMethodBody(Code codeAttr, ClassFile classFile,
                                               String thisClassName, Map<Integer, String> localVars) {
+        List<SourceLine> lines = decompileSourceLines(codeAttr, classFile, thisClassName, localVars);
+        return renderLines(lines);
+    }
+
+    /**
+     * 按行号生成方法体语句，并保留每条语句覆盖的 PC 区间，供 try/catch 切段使用。
+     */
+    private static List<SourceLine> decompileSourceLines(Code codeAttr, ClassFile classFile,
+                                                         String thisClassName, Map<Integer, String> localVars) {
         List<AbstractConstantPool> poolList = classFile.poolInfo.getPoolList();
         List<DecompilerInstruction> instructions = decodeInstructions(codeAttr.getCode(), poolList);
 
@@ -407,22 +413,33 @@ public class SrcCreator {
             instructionsByLine.computeIfAbsent(line, k -> new ArrayList<>()).add(inst);
         }
 
-        StringBuilder sb = new StringBuilder();
-
+        List<SourceLine> lines = new ArrayList<>();
         for (Entry<Integer, List<DecompilerInstruction>> entry : instructionsByLine.entrySet()) {
             List<DecompilerInstruction> lineInstrs = entry.getValue();
             if (lineInstrs.isEmpty()) continue;
 
             String javaStmt = generateJavaStatement(lineInstrs, poolList, thisClassName, localVars);
             if (javaStmt != null && !javaStmt.isEmpty()) {
-                sb.append(INDENT).append(javaStmt).append("\n");
+                int startPc = Integer.MAX_VALUE;
+                int endPc = -1;
+                for (DecompilerInstruction inst : lineInstrs) {
+                    startPc = Math.min(startPc, inst.pc);
+                    endPc = Math.max(endPc, inst.pc);
+                }
+                lines.add(new SourceLine(startPc, endPc, javaStmt));
             }
         }
+        return lines;
+    }
 
+    private static String renderLines(List<SourceLine> lines) {
+        StringBuilder sb = new StringBuilder();
+        for (SourceLine line : lines) {
+            sb.append(INDENT).append(line.text).append("\n");
+        }
         if (sb.length() == 0) {
             sb.append(INDENT).append("// (empty method)\n");
         }
-
         return sb.toString();
     }
 
@@ -440,9 +457,11 @@ public class SrcCreator {
         // 分离 return 指令和其他指令
         List<DecompilerInstruction> nonReturnInstrs = new ArrayList<>();
         boolean hasReturn = false;
+        String returnOpcode = null;
         for (DecompilerInstruction inst : instructions) {
-            if ("return".equals(inst.opcode) || "ireturn".equals(inst.opcode) || "areturn".equals(inst.opcode)) {
+            if ("return".equals(inst.opcode) || inst.opcode.endsWith("return")) {
                 hasReturn = true;
+                returnOpcode = inst.opcode;
             } else {
                 nonReturnInstrs.add(inst);
             }
@@ -467,22 +486,22 @@ public class SrcCreator {
             nonReturnInstrs = filtered;
 
             // 检查静态字段赋值: iconst_1 putstatic #13
-            String staticFieldAssign = matchStaticFieldAssignment(nonReturnInstrs, poolList);
+            String staticFieldAssign = matchStaticFieldAssignment(nonReturnInstrs, poolList, localVars);
             if (staticFieldAssign != null) {
                 result.append(staticFieldAssign);
             } else {
                 // 检查实例字段赋值: aload_0 iconst_1 putfield X
-                String fieldAssign = matchFieldAssignment(nonReturnInstrs, poolList);
+                String fieldAssign = matchFieldAssignment(nonReturnInstrs, poolList, localVars);
                 if (fieldAssign != null) {
                     result.append(fieldAssign);
                 } else {
                     // 检查局部变量赋值: iconst_1 istore_1
-                    String varAssign = matchVariableAssignment(nonReturnInstrs, localVars);
+                    String varAssign = matchVariableAssignment(nonReturnInstrs, poolList, localVars);
                     if (varAssign != null) {
                         result.append(varAssign);
                     } else {
                         // 检查方法调用
-                        String methodCall = matchMethodCall(nonReturnInstrs, poolList);
+                        String methodCall = matchMethodCall(nonReturnInstrs, poolList, localVars);
                         if (methodCall != null) {
                             result.append(methodCall);
                         } else {
@@ -513,7 +532,16 @@ public class SrcCreator {
             if (result.length() > 0) {
                 result.append("\n").append(INDENT);
             }
-            result.append("return;");
+            if (returnOpcode != null && !"return".equals(returnOpcode)) {
+                String returnValue = inferValue(nonReturnInstrs, poolList, localVars);
+                if (returnValue != null) {
+                    result.append("return ").append(returnValue).append(";");
+                } else {
+                    result.append("return;");
+                }
+            } else {
+                result.append("return;");
+            }
         }
 
         return result.toString();
@@ -523,7 +551,8 @@ public class SrcCreator {
      * 匹配静态字段赋值模式: <value> putstatic #<index>
      */
     private static String matchStaticFieldAssignment(List<DecompilerInstruction> instructions,
-                                                     List<AbstractConstantPool> poolList) {
+                                                     List<AbstractConstantPool> poolList,
+                                                     Map<Integer, String> localVars) {
         if (instructions.isEmpty()) return null;
 
         for (int i = 0; i < instructions.size(); i++) {
@@ -536,7 +565,7 @@ public class SrcCreator {
                 }
 
                 // 获取赋的值（指令序列中 putstatic 之前的部分）
-                String value = inferValue(instructions.subList(0, i), poolList);
+                String value = inferValue(instructions.subList(0, i), poolList, localVars);
                 if (value == null) {
                     value = "0";
                 }
@@ -551,7 +580,8 @@ public class SrcCreator {
      * 匹配实例字段赋值模式: aload_0 <value> putfield <field_index>
      */
     private static String matchFieldAssignment(List<DecompilerInstruction> instructions,
-                                               List<AbstractConstantPool> poolList) {
+                                               List<AbstractConstantPool> poolList,
+                                               Map<Integer, String> localVars) {
         if (instructions.size() < 3) return null;
 
         for (int i = 0; i < instructions.size(); i++) {
@@ -566,7 +596,7 @@ public class SrcCreator {
                 }
 
                 // 获取赋的值
-                String value = inferValue(instructions.subList(0, i), poolList);
+                String value = inferValue(instructions.subList(0, i), poolList, localVars);
                 if (value == null) {
                     value = "/* value */";
                 }
@@ -581,6 +611,7 @@ public class SrcCreator {
      * 匹配局部变量赋值模式: <const> istore_<n> 或 <const> istore <n>
      */
     private static String matchVariableAssignment(List<DecompilerInstruction> instructions,
+                                                  List<AbstractConstantPool> poolList,
                                                   Map<Integer, String> localVars) {
         if (instructions.isEmpty()) return null;
 
@@ -596,7 +627,7 @@ public class SrcCreator {
 
                 if (varIndex != null) {
                     String varName = localVars.getOrDefault(varIndex, "var" + varIndex);
-                    String value = inferValue(instructions.subList(0, i), null);
+                    String value = inferValue(instructions.subList(0, i), poolList, localVars);
                     if (value == null) {
                         value = "0";
                     }
@@ -611,7 +642,8 @@ public class SrcCreator {
      * 匹配方法调用模式
      */
     private static String matchMethodCall(List<DecompilerInstruction> instructions,
-                                          List<AbstractConstantPool> poolList) {
+                                          List<AbstractConstantPool> poolList,
+                                          Map<Integer, String> localVars) {
         for (DecompilerInstruction inst : instructions) {
             if (("invokespecial".equals(inst.opcode) || "invokestatic".equals(inst.opcode)
                     || "invokevirtual".equals(inst.opcode)) && inst.operand != null) {
@@ -632,7 +664,8 @@ public class SrcCreator {
      * 从指令序列推断值
      */
     private static String inferValue(List<DecompilerInstruction> instructions,
-                                     List<AbstractConstantPool> poolList) {
+                                     List<AbstractConstantPool> poolList,
+                                     Map<Integer, String> localVars) {
         if (instructions.isEmpty()) return null;
 
         List<String> stack = new ArrayList<>();
@@ -703,8 +736,12 @@ public class SrcCreator {
                     break;
                 // this 引用
                 case "aload_0":
-                    if ("this".equals(localVarsGet(instructions, 0)) || isThisReference(instructions)) {
+                    String slotZero = localVarsGet(localVars, 0);
+                    if ("this".equals(slotZero)
+                            || (slotZero == null && isThisReference(instructions))) {
                         stack.add("this");
+                    } else if (slotZero != null) {
+                        stack.add(slotZero);
                     } else {
                         stack.add("/* this */");
                     }
@@ -713,7 +750,11 @@ public class SrcCreator {
                 case "aload_1":
                 case "aload_2":
                 case "aload_3":
-                    stack.add("/* local var */");
+                    int slot = inst.opcode.equals("aload")
+                            ? (inst.operand instanceof Integer ? (Integer) inst.operand : -1)
+                            : Integer.parseInt(inst.opcode.substring("aload_".length()));
+                    String localName = localVarsGet(localVars, slot);
+                    stack.add(localName != null ? localName : "/* local var */");
                     break;
                 default:
                     if (!inst.opcode.startsWith("istore") && !inst.opcode.startsWith("astore")
@@ -745,9 +786,11 @@ public class SrcCreator {
     /**
      * 获取局部变量名
      */
-    private static String localVarsGet(List<DecompilerInstruction> instructions, int slot) {
-        // 简化实现，实际应该从 localVars Map 中获取
-        return null;
+    private static String localVarsGet(Map<Integer, String> localVars, int slot) {
+        if (localVars == null) {
+            return null;
+        }
+        return localVars.get(slot);
     }
 
     /**
@@ -1050,62 +1093,142 @@ public class SrcCreator {
     }
 
     /**
-     * 若 Code 的 exception_table 含从 pc=0 起的 try region，则把整个方法体包成
-     * {@code try { ... } catch (T e) { ... }}，catch 体放注释占位。
+     * 按 exception_table 的 PC 区间把方法体切成 prefix / try / catch / suffix。
      * <p>
-     * 简化策略：只要任一 entry startPc==0 就触发——不去逐 entry 切 PC 区间（jvm 实际的
-     * try/catch handler 字节码块往往只在区间尾部，几条规则不规律会让出来的源码语义
-     * 与 Java 源码不对等）。保守地把 catch 体留作注释比强行猜反而不友好。
+     * 每个 handler 区间从 handler_pc 到下一个 handler_pc（或方法尾），
+     * catch 体内的语句直接由对应区间字节码生成；无法解析 catch_type 时退回未包装方法体。
      */
-    private static String wrapWithTryCatch(Code codeAttr, String body) {
+    private static String wrapWithTryCatch(Code codeAttr, List<SourceLine> lines,
+                                           Map<Integer, String> localVars) {
         if (codeAttr == null || codeAttr.getExceptionTable().isEmpty()) {
-            return body;
+            return renderLines(lines);
         }
-        boolean hasLeading = false;
-        LinkedHashMap<String, Boolean> seen = new LinkedHashMap<>();
+        int codeLength = codeAttr.getCodeLength() == null ? 0 : codeAttr.getCodeLength().value;
+        int regionStart = Integer.MAX_VALUE;
+        int regionEnd = -1;
         for (Code.ExceptionInfo ei : codeAttr.getExceptionTable()) {
-            if (ei.getStartPc().value == 0) {
-                hasLeading = true;
+            int start = ei.getStartPc().value & 0xFFFF;
+            int end = ei.getEndPc().value & 0xFFFF;
+            if (start < regionStart) {
+                regionStart = start;
             }
-            int catchIdx = ei.getCatchPc().value;
+            if (end > regionEnd) {
+                regionEnd = end;
+            }
+        }
+        if (regionStart == Integer.MAX_VALUE || regionEnd <= regionStart) {
+            return renderLines(lines);
+        }
+
+        LinkedHashMap<String, Integer> catchTypes = new LinkedHashMap<>();
+        List<Integer> handlerPcs = new ArrayList<>();
+        for (Code.ExceptionInfo ei : codeAttr.getExceptionTable()) {
+            int catchIdx = ei.getCatchPc().value & 0xFFFF;
             String type;
             if (catchIdx == 0) {
                 type = "java.lang.Throwable";
             } else {
                 int i = catchIdx - 1;
                 if (i < 0 || i >= codeAttr.getPoolList().size()) {
-                    return body;
+                    return renderLines(lines);
                 }
                 AbstractConstantPool p = codeAttr.getPoolList().get(i);
-                U2 nameIdx;
                 if (!(p instanceof ClassInfo)) {
-                    return body;
+                    return renderLines(lines);
                 }
-                nameIdx = ((ClassInfo) p).getNameIndex();
-                int ni = nameIdx.value - 1;
+                int ni = ((ClassInfo) p).getNameIndex().value - 1;
                 if (ni < 0 || ni >= codeAttr.getPoolList().size()) {
-                    return body;
+                    return renderLines(lines);
                 }
                 AbstractConstantPool utf = codeAttr.getPoolList().get(ni);
                 if (!(utf instanceof Utf8Info)) {
-                    return body;
+                    return renderLines(lines);
                 }
                 type = ((Utf8Info) utf).getValue().replace('/', '.');
             }
-            seen.putIfAbsent(type, Boolean.TRUE);
+            int handlerPc = ei.getHandlerPc().value & 0xFFFF;
+            catchTypes.putIfAbsent(type, handlerPc);
+            if (!handlerPcs.contains(handlerPc)) {
+                handlerPcs.add(handlerPc);
+            }
         }
-        if (!hasLeading) {
-            return body;
+        Collections.sort(handlerPcs);
+
+        // handler 区间互不重叠，终点取下一个 handler 起点（最后一个到方法尾）
+        Map<Integer, Integer> handlerEnds = new HashMap<>();
+        for (int i = 0; i < handlerPcs.size(); i++) {
+            int start = handlerPcs.get(i);
+            int end = i + 1 < handlerPcs.size() ? handlerPcs.get(i + 1) : codeLength;
+            handlerEnds.put(start, end);
         }
+
+        List<SourceLine> prefix = new ArrayList<>();
+        List<SourceLine> tryLines = new ArrayList<>();
+        List<SourceLine> suffix = new ArrayList<>();
+        for (SourceLine line : lines) {
+            if (inAnyHandler(line, handlerEnds)) {
+                continue;
+            }
+            if (line.startPc < regionStart) {
+                prefix.add(line);
+            } else if (line.startPc < regionEnd) {
+                tryLines.add(line);
+            } else {
+                suffix.add(line);
+            }
+        }
+
         StringBuilder sb = new StringBuilder();
+        sb.append(renderLines(prefix));
+        if (tryLines.isEmpty()) {
+            // 保护区没有可生成语句时仍保留结构，避免吞掉 catch 信息
+            sb.append(INDENT).append("// (try 区间为空)\n");
+        }
         sb.append("\t\ttry {\n");
-        sb.append(body);
-        for (String t : seen.keySet()) {
-            sb.append("\t\t} catch (").append(t).append(" e) {\n");
-            sb.append("\t\t\t// (handler body 由字节码决定，当前未展开)\n");
-            sb.append("\t\t}\n");
+        sb.append(renderLines(tryLines).replace(INDENT + "// (empty method)\n", ""));
+        for (Map.Entry<String, Integer> entry : catchTypes.entrySet()) {
+            sb.append("\t\t} catch (").append(entry.getKey()).append(" e) {\n");
+            int hp = entry.getValue();
+            List<SourceLine> handlerLines = new ArrayList<>();
+            int hEnd = handlerEnds.getOrDefault(hp, codeLength);
+            for (SourceLine line : lines) {
+                if (line.startPc >= hp && line.startPc < hEnd) {
+                    handlerLines.add(line);
+                }
+            }
+            if (!handlerLines.isEmpty()) {
+                sb.append(renderLines(handlerLines));
+            }
+        }
+        sb.append("\t\t}\n");
+        if (!suffix.isEmpty()) {
+            sb.append(renderLines(suffix));
         }
         return sb.toString();
+    }
+
+    private static boolean inAnyHandler(SourceLine line, Map<Integer, Integer> handlerEnds) {
+        for (Map.Entry<Integer, Integer> e : handlerEnds.entrySet()) {
+            if (line.startPc >= e.getKey() && line.startPc < e.getValue()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 方法体源码行及其覆盖的 PC 区间
+     */
+    private static class SourceLine {
+        final int startPc;
+        final int endPc;
+        final String text;
+
+        SourceLine(int startPc, int endPc, String text) {
+            this.startPc = startPc;
+            this.endPc = endPc;
+            this.text = text;
+        }
     }
 
     /**

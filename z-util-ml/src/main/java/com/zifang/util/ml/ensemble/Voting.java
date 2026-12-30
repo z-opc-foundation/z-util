@@ -64,9 +64,12 @@ public class Voting {
      * @return Probability array of shape (n_samples, n_classes)
      */
     public NdArray predictProba(NdArray X) {
+        if (HARD.equalsIgnoreCase(voting)) {
+            return hardVotingProba(X, X.getShape().get(0), estimators.length);
+        }
         if (!SOFT.equalsIgnoreCase(voting)) {
             throw new UnsupportedOperationException(
-                    "predictProba is only supported for SOFT voting. Use voting=SOFT.");
+                    "predictProba is only supported for HARD/SOFT voting. Use voting=HARD or voting=SOFT.");
         }
 
         int nSamples = X.getShape().get(0);
@@ -94,10 +97,36 @@ public class Voting {
         return createNdArray(avgProba, nSamples, nClasses);
     }
 
-    private int[] hardVoting(NdArray X, int nSamples, int nEst) {
-        int[][] allPredictions = new int[nEst][nSamples];
+    /**
+     * HARD voting 的概率语义：每个估计器给其预测类别投一票，
+     * 概率为各估计器在该样本上的得票比例（每行和为 1，argmax 与 predict 一致）。
+     */
+    private NdArray hardVotingProba(NdArray X, int nSamples, int nEst) {
+        double[][] proba = new double[nSamples][nClasses];
+        if (nEst == 0) {
+            return createNdArray(proba, nSamples, nClasses);
+        }
+        int[][] allPredictions = collectHardPredictions(X, nSamples, nEst);
+        for (int i = 0; i < nSamples; i++) {
+            int validVotes = 0;
+            for (int j = 0; j < nEst; j++) {
+                int pred = allPredictions[j][i];
+                if (pred >= 0 && pred < nClasses) {
+                    proba[i][pred] += 1.0;
+                    validVotes++;
+                }
+            }
+            if (validVotes > 0) {
+                for (int c = 0; c < nClasses; c++) {
+                    proba[i][c] /= validVotes;
+                }
+            }
+        }
+        return createNdArray(proba, nSamples, nClasses);
+    }
 
-        // Get predictions from all estimators
+    private int[][] collectHardPredictions(NdArray X, int nSamples, int nEst) {
+        int[][] allPredictions = new int[nEst][nSamples];
         for (int i = 0; i < nEst; i++) {
             Object preds = estimators[i].predict(X);
             if (preds instanceof int[]) {
@@ -106,6 +135,11 @@ public class Voting {
                 throw new RuntimeException("Estimator " + i + " returned non-int predictions for hard voting");
             }
         }
+        return allPredictions;
+    }
+
+    private int[] hardVoting(NdArray X, int nSamples, int nEst) {
+        int[][] allPredictions = collectHardPredictions(X, nSamples, nEst);
 
         // Majority vote
         int[] finalPredictions = new int[nSamples];

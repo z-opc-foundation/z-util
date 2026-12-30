@@ -16,6 +16,9 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
 
 /**
  * Test0类。
@@ -58,6 +61,7 @@ public class Test0 {
     public void test() {
 
         ResourceItemRepository resourceItemRepository = RepositoryProxy.proxy(ResourceItemRepository.class);
+        assertNotNull(resourceItemRepository);
 
         List<ResourceItem> r1 = resourceItemRepository.findByNameList("5e8888e8be7fff746fb26b5a", 0);
         List<Map<String, Object>> r2 = resourceItemRepository.findByNameListMap("5e8888e8be7fff746fb26b5a", 0);
@@ -69,6 +73,10 @@ public class Test0 {
         log.info(JsonUtil.toJson(r3));
         log.info(JsonUtil.toJson(r4));
 
+        assertNotNull(r1);
+        assertNotNull(r2);
+        assertNotNull(r3);
+        assertNotNull(r4);
         log.info("结束");
 
     }
@@ -80,11 +88,14 @@ public class Test0 {
      */
     public void test1() {
         ResourceItemRepository resourceItemRepository = RepositoryProxy.proxy(ResourceItemRepository.class);
+        assertNotNull(resourceItemRepository);
 
         ResourceItem resourceItem = new ResourceItem();
         resourceItem.setCmsId("xxxxx");
         resourceItem.setShared(false);
+        assertEquals("xxxxx", resourceItem.getCmsId());
         resourceItemRepository.save(resourceItem);
+        assertNotNull(resourceItem.getId());
         resourceItemRepository.findById(resourceItem.getId());
         resourceItemRepository.deleteById(resourceItem.getId());
     }

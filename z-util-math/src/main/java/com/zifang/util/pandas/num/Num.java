@@ -1,6 +1,11 @@
 package com.zifang.util.pandas.num;
 
+import java.lang.reflect.Array;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.function.DoubleBinaryOperator;
+import java.util.function.DoubleUnaryOperator;
 
 /**
  * Num 类 - Java 版本的 numpy ndarray
@@ -16,16 +21,26 @@ public class Num {
     /**
      * 构造方法，从数组对象创建 Num 实例
      *
-     * @param array 数组对象，支持 double[] 或 double[][]
+     * @param array 数组对象，支持任意嵌套层级的数值数组
      * @throws RuntimeException 如果传入参数不是数组类型
      */
     public Num(Object array) {
-        if (!array.getClass().isArray()) {
+        if (array == null || !array.getClass().isArray()) {
             throw new RuntimeException("param is not an array");
         }
         this.array = array;
         this.dType = inferDType(array);
         this.shape = computeShape();
+        this.size = computeSize();
+    }
+
+    /**
+     * 内部构造：用于保留零长度维度等无法从数组结构反推的完整形状。
+     */
+    private Num(Object array, int[] shape) {
+        this.array = array;
+        this.dType = inferDType(array);
+        this.shape = shape.clone();
         this.size = computeSize();
     }
 
@@ -47,8 +62,9 @@ public class Num {
      * @return 全零 Num 实例
      */
     public static Num zeros(int[] shape, DType dtype) {
-        Object array = createArray(shape, dtype);
-        return new Num(array);
+        int[] normalized = validateShape(shape);
+        Object array = createArray(normalized, dtype);
+        return new Num(array, normalized);
     }
 
     /**
@@ -69,8 +85,10 @@ public class Num {
      * @return 填充后的 Num 实例
      */
     public static Num fill(int[] shape, double value) {
-        Object array = createFilledArray(shape, value);
-        return new Num(array);
+        int[] normalized = validateShape(shape);
+        Object array = createNested(normalized);
+        fillNested(array, value);
+        return new Num(array, normalized);
     }
 
     /**
@@ -148,179 +166,182 @@ public class Num {
         return new Num(matrix);
     }
 
-    // ==================== 算术运算 ====================
+    // ==================== 形状/底层数组工具 ====================
+
+    private static int[] validateShape(int[] shape) {
+        if (shape == null || shape.length == 0) {
+            throw new IllegalArgumentException("形状不能为空");
+        }
+        int[] copy = shape.clone();
+        long product = 1;
+        for (int i = 0; i < copy.length; i++) {
+            if (copy[i] < 0) {
+                throw new IllegalArgumentException("形状第 " + i + " 维不能为负: " + copy[i]);
+            }
+            product *= copy[i];
+            if (product > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("数组元素总数超过 int 上限: " + Arrays.toString(shape));
+            }
+        }
+        return copy;
+    }
 
     private static Object createArray(int[] shape, DType dtype) {
-        if (shape.length == 1) {
-            return new double[shape[0]];
-        } else if (shape.length == 2) {
-            return new double[shape[0]][shape[1]];
-        }
-        throw new UnsupportedOperationException("Arrays with dimension > 2 not yet fully supported");
+        return createNested(shape);
     }
 
-    private static Object createFilledArray(int[] shape, double value) {
-        Object array = createArray(shape, DType.FLOAT64);
-        fillArray(array, value);
-        return array;
+    /**
+     * 按形状创建嵌套 double 数组，支持任意维度（1D/2D/3D/4D...）。
+     */
+    private static Object createNested(int[] shape) {
+        return Array.newInstance(double.class, shape);
     }
 
-    private static void fillArray(Object array, double value) {
+    private static void fillNested(Object array, double value) {
         if (array instanceof double[]) {
-            double[] arr = (double[]) array;
-            java.util.Arrays.fill(arr, value);
-        } else if (array instanceof double[][]) {
-            double[][] arr = (double[][]) array;
-            for (double[] row : arr) {
-                java.util.Arrays.fill(row, value);
+            Arrays.fill((double[]) array, value);
+            return;
+        }
+        int length = Array.getLength(array);
+        for (int i = 0; i < length; i++) {
+            Object child = Array.get(array, i);
+            if (child != null && child.getClass().isArray()) {
+                fillNested(child, value);
             }
         }
     }
 
+    private static double[] flattenValues(Object array) {
+        List<Double> values = new ArrayList<>();
+        collectValues(array, values);
+        double[] result = new double[values.size()];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = values.get(i);
+        }
+        return result;
+    }
+
+    private static void collectValues(Object value, List<Double> out) {
+        if (value == null) {
+            out.add(Double.NaN);
+            return;
+        }
+        if (!value.getClass().isArray()) {
+            out.add(asDouble(value));
+            return;
+        }
+        int length = Array.getLength(value);
+        for (int i = 0; i < length; i++) {
+            collectValues(Array.get(value, i), out);
+        }
+    }
+
+    private static double asDouble(Object value) {
+        if (value instanceof Number) {
+            return ((Number) value).doubleValue();
+        }
+        if (value instanceof Boolean) {
+            return ((Boolean) value) ? 1.0 : 0.0;
+        }
+        if (value instanceof Character) {
+            return (Character) value;
+        }
+        if (value instanceof CharSequence) {
+            try {
+                return Double.parseDouble(value.toString());
+            } catch (NumberFormatException ignored) {
+                // fall through
+            }
+        }
+        throw new IllegalArgumentException("无法将值转换为 double: " + value);
+    }
+
     /**
-     * 元素级加法，类似于 numpy.add()
-     *
-     * @param other 另一个 Num 实例
-     * @return 相加结果
+     * 按 C 顺序（行优先）把一维 values 重排为目标形状的嵌套 double 数组。
      */
+    private static Object buildFromFlat(int[] shape, double[] flat) {
+        Object array = Array.newInstance(double.class, shape);
+        int[] cursor = {0};
+        fillFlat(array, shape, 0, flat, cursor);
+        return array;
+    }
+
+    private static void fillFlat(Object current, int[] shape, int dim, double[] flat, int[] cursor) {
+        int length = shape[dim];
+        if (dim == shape.length - 1) {
+            for (int i = 0; i < length; i++) {
+                Array.setDouble(current, i, flat[cursor[0]++]);
+            }
+            return;
+        }
+        for (int i = 0; i < length; i++) {
+            Object child = Array.get(current, i);
+            fillFlat(child, shape, dim + 1, flat, cursor);
+        }
+    }
+
+    // ==================== 算术运算 ====================
+
     public Num add(Num other) {
         return elementWiseOp(other, (a, b) -> a + b);
     }
 
-    /**
-     * 标量加法，将数组每个元素加上标量值
-     *
-     * @param scalar 标量值
-     * @return 相加结果
-     */
     public Num add(double scalar) {
         return elementWiseOp(scalar, (a, b) -> a + b);
     }
 
-    /**
-     * 元素级减法，类似于 numpy.subtract()
-     *
-     * @param other 另一个 Num 实例
-     * @return 相减结果
-     */
     public Num subtract(Num other) {
         return elementWiseOp(other, (a, b) -> a - b);
     }
 
-    /**
-     * 标量减法，将数组每个元素减去标量值
-     *
-     * @param scalar 标量值
-     * @return 相减结果
-     */
     public Num subtract(double scalar) {
         return elementWiseOp(scalar, (a, b) -> a - b);
     }
 
-    /**
-     * 元素级乘法，类似于 numpy.multiply()
-     *
-     * @param other 另一个 Num 实例
-     * @return 相乘结果
-     */
     public Num multiply(Num other) {
         return elementWiseOp(other, (a, b) -> a * b);
     }
 
-    /**
-     * 标量乘法，将数组每个元素乘以标量值
-     *
-     * @param scalar 标量值
-     * @return 相乘结果
-     */
     public Num multiply(double scalar) {
         return elementWiseOp(scalar, (a, b) -> a * b);
     }
 
     // ==================== 统计方法 ====================
 
-    /**
-     * 元素级除法，类似于 numpy.divide()
-     *
-     * @param other 另一个 Num 实例
-     * @return 相除结果
-     */
     public Num divide(Num other) {
         return elementWiseOp(other, (a, b) -> a / b);
     }
 
-    /**
-     * 标量除法，将数组每个元素除以标量值
-     *
-     * @param scalar 标量值
-     * @return 相除结果
-     */
     public Num divide(double scalar) {
         return elementWiseOp(scalar, (a, b) -> a / b);
     }
 
-    /**
-     * 幂运算，类似于 numpy.pow()
-     *
-     * @param exponent 指数
-     * @return 幂运算结果
-     */
     public Num pow(double exponent) {
         return elementWiseOp(exponent, Math::pow);
     }
 
-    /**
-     * 计算所有元素的总和，类似于 numpy.sum()
-     *
-     * @return 所有元素的总和
-     */
     public double sum() {
         return reduce((a, b) -> a + b, 0.0);
     }
 
-    /**
-     * 计算所有元素的平均值，类似于 numpy.mean()
-     *
-     * @return 平均值
-     */
     public double mean() {
         return sum() / size;
     }
 
-    /**
-     * 计算所有元素的最大值，类似于 numpy.max()
-     *
-     * @return 最大值
-     */
     public double max() {
-        return reduce((a, b) -> Math.max(a, b), Double.NEGATIVE_INFINITY);
+        return reduce(Math::max, Double.NEGATIVE_INFINITY);
     }
 
     // ==================== 数组操作 ====================
 
-    /**
-     * 计算所有元素的最小值，类似于 numpy.min()
-     *
-     * @return 最小值
-     */
     public double min() {
-        return reduce((a, b) -> Math.min(a, b), Double.POSITIVE_INFINITY);
+        return reduce(Math::min, Double.POSITIVE_INFINITY);
     }
 
-    /**
-     * 计算所有元素的标准差，类似于 numpy.std()
-     *
-     * @return 标准差
-     */
     public double std() {
         return Math.sqrt(var());
     }
 
-    /**
-     * 计算所有元素的方差，类似于 numpy.var()
-     *
-     * @return 方差
-     */
     public double var() {
         double mean = mean();
         return reduce((acc, val) -> acc + Math.pow(val - mean, 2), 0.0) / size;
@@ -330,50 +351,68 @@ public class Num {
 
     /**
      * 重新调整数组形状，类似于 numpy.reshape()
+     * <p>
+     * 按 C 顺序重排真实数据（不只修改 shape 元信息），支持任意维度。
      *
      * @param newShape 新的形状
      * @return 形状改变后的 Num 实例
      * @throws IllegalArgumentException 如果新形状的元素总数与原数组不匹配
      */
     public Num reshape(int... newShape) {
-        int newSize = 1;
-        for (int dim : newShape) {
+        int[] normalized = validateShape(newShape);
+        long newSize = 1;
+        for (int dim : normalized) {
             newSize *= dim;
         }
         if (newSize != size) {
             throw new IllegalArgumentException("Cannot reshape array of size " + size + " into shape " + Arrays.toString(newShape));
         }
-        Num result = new Num(copyArray());
-        result.shape = newShape.clone();
-        return result;
+        double[] flat = flattenValues(array);
+        Object rebuilt = buildFromFlat(normalized, flat);
+        return new Num(rebuilt, normalized);
     }
 
     /**
-     * 计算矩阵转置，类似于 numpy.transpose()
+     * 计算数组转置，类似于 numpy.transpose()
+     * <p>
+     * 对 N 维数组反转轴顺序（N=2 时即行列互换）。
      *
-     * @return 转置后的 Num 实例（仅支持 2D 数组）
-     * @throws UnsupportedOperationException 维度大于 2 时抛出
+     * @return 转置后的 Num 实例
      */
     public Num transpose() {
         if (shape.length < 2) {
             return this;
         }
-        // 简化的转置实现（仅支持2D）
-        if (shape.length == 2) {
-            int rows = shape[0];
-            int cols = shape[1];
-            double[][] transposed = new double[cols][rows];
-            double[][] original = (double[][]) array;
-            for (int i = 0; i < rows; i++) {
-                for (int j = 0; j < cols; j++) {
-                    transposed[j][i] = original[i][j];
-                }
-            }
-            Num result = new Num(transposed);
-            result.shape = new int[]{cols, rows};
-            return result;
+        int ndim = shape.length;
+        int[] outShape = new int[ndim];
+        for (int i = 0; i < ndim; i++) {
+            outShape[i] = shape[ndim - 1 - i];
         }
-        throw new UnsupportedOperationException("Transpose for dimensions > 2 not yet implemented");
+        double[] flat = flattenValues(array);
+        double[] reordered = new double[flat.length];
+        // 原数组步长
+        int[] strides = new int[ndim];
+        strides[ndim - 1] = 1;
+        for (int i = ndim - 2; i >= 0; i--) {
+            strides[i] = strides[i + 1] * shape[i + 1];
+        }
+        int[] outCoords = new int[ndim];
+        int total = flat.length;
+        for (int linear = 0; linear < total; linear++) {
+            int rem = linear;
+            for (int d = ndim - 1; d >= 0; d--) {
+                outCoords[d] = rem % outShape[d];
+                rem /= outShape[d];
+            }
+            int inIndex = 0;
+            for (int d = 0; d < ndim; d++) {
+                int inCoord = outCoords[ndim - 1 - d];
+                inIndex += inCoord * strides[d];
+            }
+            reordered[linear] = flat[inIndex];
+        }
+        Object result = buildFromFlat(outShape, reordered);
+        return new Num(result, outShape);
     }
 
     /**
@@ -385,185 +424,94 @@ public class Num {
         return reshape(size);
     }
 
-    /**
-     * 计算正弦值，类似于 numpy.sin()
-     *
-     * @return 正弦值数组
-     */
     public Num sin() {
         return apply(Math::sin);
     }
 
-    /**
-     * 计算余弦值，类似于 numpy.cos()
-     *
-     * @return 余弦值数组
-     */
     public Num cos() {
         return apply(Math::cos);
     }
 
-    /**
-     * 计算正切值，类似于 numpy.tan()
-     *
-     * @return 正切值数组
-     */
     public Num tan() {
         return apply(Math::tan);
     }
 
-    /**
-     * 计算指数函数值，类似于 numpy.exp()
-     *
-     * @return e^x 值数组
-     */
     public Num exp() {
         return apply(Math::exp);
     }
 
-    /**
-     * 计算自然对数，类似于 numpy.log()
-     *
-     * @return ln(x) 值数组
-     */
     public Num log() {
         return apply(Math::log);
     }
 
     // ==================== 工具方法 ====================
 
-    /**
-     * 计算以 10 为底的对数，类似于 numpy.log10()
-     *
-     * @return log10(x) 值数组
-     */
     public Num log10() {
         return apply(Math::log10);
     }
 
-    /**
-     * 计算平方根，类似于 numpy.sqrt()
-     *
-     * @return sqrt(x) 值数组
-     */
     public Num sqrt() {
         return apply(Math::sqrt);
     }
 
-    /**
-     * 计算绝对值，类似于 numpy.abs()
-     *
-     * @return 绝对值数组
-     */
     public Num abs() {
         return apply(Math::abs);
     }
 
     @Override
-    /**
-     * toString方法。
-     * @return String类型返回值
-     */
     public String toString() {
         return "Num(shape=" + Arrays.toString(shape) + ", dtype=" + dType + ", data=" + deepToString(array) + ")";
     }
 
-    /**
-     * 递归打印任意维度的数组
-     * <p>
-     * ⚠️ 这里<b>不能</b>用 {@code Arrays.deepToString((Object[]) array)}：
-     * Java 的数组协变只对引用类型成立，{@code int[]} 是基本类型数组，
-     * <b>不是</b> {@code Object[]} 的子类型，强转会抛
-     * {@code ClassCastException: [I cannot be cast to [Ljava.lang.Object;}。
-     * {@code Arrays.deepToString} 又只接受 {@code Object[]}，
-     * 所以基本类型数组（含 {@code double[]}）同样进不去。
-     * <p>
-     * 改用反射逐元素读：{@link java.lang.reflect.Array#get(Object, int)}
-     * 对引用数组和基本类型数组都成立，且返回的元素会装箱，
-     * 于是递归时又落回 {@code String.valueOf}。
-     * <p>
-     * 注：{@code char[]} 会打印成 {@code [a, b]} 而不是 {@code ab} —— 按 numpy 语义处理。
-     *
-     * @param arr 待打印的数组（不保证是数组，不是数组时直接 {@code toString}）
-     * @return 形如 {@code [1.0, 2.0]} 或 {@code [[1.0], [2.0]]} 的文本
-     */
     private static String deepToString(Object arr) {
         if (arr == null || !arr.getClass().isArray()) {
             return String.valueOf(arr);
         }
-        int length = java.lang.reflect.Array.getLength(arr);
+        int length = Array.getLength(arr);
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < length; i++) {
             if (i > 0) {
                 sb.append(", ");
             }
-            sb.append(deepToString(java.lang.reflect.Array.get(arr, i)));
+            sb.append(deepToString(Array.get(arr, i)));
         }
         return sb.append(']').toString();
     }
 
-    /**
-     * 获取数组形状
-     *
-     * @return 形状数组的副本
-     */
     public int[] shape() {
         return shape.clone();
     }
 
-    /**
-     * 获取数组维度数量
-     *
-     * @return 维度数量
-     */
     public int nDim() {
         return shape.length;
     }
 
     // ==================== 私有辅助方法 ====================
 
-    /**
-     * 获取数组元素总数
-     *
-     * @return 元素总数
-     */
     public int size() {
         return size;
     }
 
-    /**
-     * 获取数组数据类型
-     *
-     * @return 数据类型
-     */
     public DType dtype() {
         return dType;
     }
 
-    /**
-     * 获取底层数组数据
-     *
-     * @return 数组数据对象
-     */
     public Object data() {
         return array;
     }
 
     private DType inferDType(Object array) {
-        String name = array.getClass().getName();
-        if (name.contains("D") || name.contains("F")) {
-            return DType.FLOAT64;
-        }
-        return DType.FLOAT64; // 默认使用 float64
+        return DType.FLOAT64;
     }
 
     private int[] computeShape() {
-        java.util.List<Integer> dims = new java.util.ArrayList<>();
+        List<Integer> dims = new ArrayList<>();
         Object current = array;
         while (current.getClass().isArray()) {
-            dims.add(java.lang.reflect.Array.getLength(current));
-            if (java.lang.reflect.Array.getLength(current) > 0) {
-                current = java.lang.reflect.Array.get(current, 0);
+            int length = Array.getLength(current);
+            dims.add(length);
+            if (length > 0) {
+                current = Array.get(current, 0);
             } else {
                 break;
             }
@@ -575,133 +523,90 @@ public class Num {
         return result;
     }
 
-    /**
-     * 元素总数：<b>递归数出实际元素个数</b>，而不是各维长度相乘
-     * <p>
-     * 两者只在矩形数组上相等。对不规则（jagged）数组
-     * {@code {{1,2,3},{4,5},{6}}}：
-     * <ul>
-     *   <li>相乘：首行 3、长度 3 ⇒ 3×3 = <b>9</b>，凭空多出 3 个不存在的元素</li>
-     *   <li>实际：3+2+1 = <b>6</b></li>
-     * </ul>
-     * {@link #computeShape()} 只沿第 0 个元素下钻，对不规则数组取到的就是首行的长度，
-     * 所以不能再拿 shape 去乘。
-     */
     private int computeSize() {
         return countElements(array);
     }
 
-    /**
-     * 递归统计数组里的叶子元素个数；非数组对象算 1 个元素
-     */
     private static int countElements(Object arr) {
         if (arr == null || !arr.getClass().isArray()) {
             return 1;
         }
-        int length = java.lang.reflect.Array.getLength(arr);
+        int length = Array.getLength(arr);
         int total = 0;
         for (int i = 0; i < length; i++) {
-            total += countElements(java.lang.reflect.Array.get(arr, i));
+            total += countElements(Array.get(arr, i));
         }
         return total;
     }
 
     private Object copyArray() {
-        if (array instanceof double[]) {
-            return ((double[]) array).clone();
-        } else if (array instanceof double[][]) {
-            double[][] original = (double[][]) array;
-            double[][] copy = new double[original.length][];
-            for (int i = 0; i < original.length; i++) {
-                copy[i] = original[i].clone();
-            }
-            return copy;
-        }
-        return array;
+        return deepCopy(array);
     }
 
-    private Num elementWiseOp(Num other, java.util.function.DoubleBinaryOperator op) {
-        // 简化的实现，假设两个数组形状相同
-        if (array instanceof double[] && other.array instanceof double[]) {
-            double[] a = (double[]) array;
-            double[] b = (double[]) other.array;
-            double[] result = new double[a.length];
-            for (int i = 0; i < a.length; i++) {
-                result[i] = op.applyAsDouble(a[i], b[i]);
-            }
-            return new Num(result);
+    private static Object deepCopy(Object source) {
+        if (source == null || !source.getClass().isArray()) {
+            return source;
         }
-        throw new UnsupportedOperationException("Element-wise operations for this shape not yet implemented");
+        int length = Array.getLength(source);
+        Object copy = Array.newInstance(source.getClass().getComponentType(), length);
+        for (int i = 0; i < length; i++) {
+            Array.set(copy, i, deepCopy(Array.get(source, i)));
+        }
+        return copy;
     }
 
-    private Num elementWiseOp(double scalar, java.util.function.DoubleBinaryOperator op) {
-        if (array instanceof double[]) {
-            double[] a = (double[]) array;
-            double[] result = new double[a.length];
-            for (int i = 0; i < a.length; i++) {
-                result[i] = op.applyAsDouble(a[i], scalar);
-            }
-            return new Num(result);
-        } else if (array instanceof double[][]) {
-            double[][] a = (double[][]) array;
-            double[][] result = new double[a.length][];
-            for (int i = 0; i < a.length; i++) {
-                result[i] = new double[a[i].length];
-                for (int j = 0; j < a[i].length; j++) {
-                    result[i][j] = op.applyAsDouble(a[i][j], scalar);
-                }
-            }
-            return new Num(result);
+    private Num elementWiseOp(Num other, DoubleBinaryOperator op) {
+        if (other == null) {
+            throw new IllegalArgumentException("other 不能为空");
         }
-        throw new UnsupportedOperationException("Element-wise scalar operations for this shape not yet implemented");
+        if (!Arrays.equals(shape, other.shape) || size != other.size) {
+            throw new IllegalArgumentException("Shape mismatch for element-wise operation: "
+                    + Arrays.toString(shape) + " vs " + Arrays.toString(other.shape));
+        }
+        double[] a = flattenValues(array);
+        double[] b = flattenValues(other.array);
+        if (a.length != b.length) {
+            throw new IllegalArgumentException("元素数量不一致: " + a.length + " vs " + b.length);
+        }
+        double[] result = new double[a.length];
+        for (int i = 0; i < a.length; i++) {
+            result[i] = op.applyAsDouble(a[i], b[i]);
+        }
+        return rebuilt(result);
     }
 
-    private double reduce(java.util.function.DoubleBinaryOperator op, double identity) {
-        if (array instanceof double[]) {
-            double[] a = (double[]) array;
-            double result = identity;
-            for (double v : a) {
-                result = op.applyAsDouble(result, v);
-            }
-            return result;
-        } else if (array instanceof double[][]) {
-            double[][] a = (double[][]) array;
-            double result = identity;
-            for (double[] row : a) {
-                for (double v : row) {
-                    result = op.applyAsDouble(result, v);
-                }
-            }
-            return result;
+    private Num elementWiseOp(double scalar, DoubleBinaryOperator op) {
+        double[] a = flattenValues(array);
+        double[] result = new double[a.length];
+        for (int i = 0; i < a.length; i++) {
+            result[i] = op.applyAsDouble(a[i], scalar);
         }
-        throw new UnsupportedOperationException("Reduction operations for this shape not yet implemented");
+        return rebuilt(result);
     }
 
-    /**
-     * apply方法。
-     * * @param op java.util.function.DoubleUnaryOperator类型参数
-     *
-     * @return Num类型返回值
-     */
-    public Num apply(java.util.function.DoubleUnaryOperator op) {
-        if (array instanceof double[]) {
-            double[] a = (double[]) array;
-            double[] result = new double[a.length];
-            for (int i = 0; i < a.length; i++) {
-                result[i] = op.applyAsDouble(a[i]);
-            }
-            return new Num(result);
-        } else if (array instanceof double[][]) {
-            double[][] a = (double[][]) array;
-            double[][] result = new double[a.length][];
-            for (int i = 0; i < a.length; i++) {
-                result[i] = new double[a[i].length];
-                for (int j = 0; j < a[i].length; j++) {
-                    result[i][j] = op.applyAsDouble(a[i][j]);
-                }
-            }
-            return new Num(result);
+    private Num rebuilt(double[] flat) {
+        if (shape.length == 0) {
+            return new Num(flat);
         }
-        throw new UnsupportedOperationException("Apply operations for this shape not yet implemented");
+        Object result = buildFromFlat(shape, flat);
+        return new Num(result, shape);
+    }
+
+    private double reduce(DoubleBinaryOperator op, double identity) {
+        double[] values = flattenValues(array);
+        double result = identity;
+        for (double v : values) {
+            result = op.applyAsDouble(result, v);
+        }
+        return result;
+    }
+
+    public Num apply(DoubleUnaryOperator op) {
+        double[] a = flattenValues(array);
+        double[] result = new double[a.length];
+        for (int i = 0; i < a.length; i++) {
+            result[i] = op.applyAsDouble(a[i]);
+        }
+        return rebuilt(result);
     }
 }

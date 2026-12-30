@@ -30,22 +30,42 @@ public class MetricsRegistry {
     }
 
     /**
-     * 注册一个指标
+     * 注册一个指标。
+     * <p>
+     * 语义：
+     * <ul>
+     *   <li>名称/采集器不能为空，否则抛 {@link IllegalArgumentException}；category 为 null 时归入 CUSTOM；</li>
+     *   <li>同名重复注册覆盖采集器与分类；本次未提供的 description/unit 沿用旧条目的元数据；</li>
+     *   <li>注册即自动启用监控（{@code enabled = true}），保证自定义指标注册后可被采集。</li>
+     * </ul>
      */
     public void register(String name, MetricsSnapshot.Category category, Supplier<Object> provider,
                          String description, String unit) {
-        entries.put(name, new MetricEntry(name, category, provider, description, unit));
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("指标名称不能为空");
+        }
+        if (provider == null) {
+            throw new IllegalArgumentException("指标采集器不能为空: " + name);
+        }
+        MetricsSnapshot.Category effectiveCategory = category != null ? category : MetricsSnapshot.Category.CUSTOM;
+        MetricEntry existing = entries.get(name);
+        String effectiveDescription = description != null ? description
+                : (existing != null ? existing.getDescription() : null);
+        String effectiveUnit = unit != null ? unit
+                : (existing != null ? existing.getUnit() : null);
+        entries.put(name, new MetricEntry(name, effectiveCategory, provider, effectiveDescription, effectiveUnit));
+        enabled = true;
     }
 
     /**
-     * 注册一个指标（简化版本）
+     * 注册一个指标（简化版本：不提供描述和单位；同名重注册时沿用已有元数据）
      */
     public void register(String name, MetricsSnapshot.Category category, Supplier<Object> provider) {
         register(name, category, provider, null, null);
     }
 
     /**
-     * 注册一个指标（带描述）
+     * 注册一个指标（带描述：不提供单位；同名重注册时沿用已有单位）
      */
     public void register(String name, MetricsSnapshot.Category category, Supplier<Object> provider, String description) {
         register(name, category, provider, description, null);
@@ -69,56 +89,50 @@ public class MetricsRegistry {
      * 采集所有指标
      */
     public List<MetricsSnapshot> collect() {
-        if (!enabled) {
-            return Collections.emptyList();
-        }
-
-        List<MetricsSnapshot> snapshots = new ArrayList<>();
-        for (MetricEntry entry : entries.values()) {
-            try {
-                Object value = entry.getProvider().get();
-                snapshots.add(new MetricsSnapshot(
-                        entry.getName(),
-                        value,
-                        entry.getDescription(),
-                        entry.getUnit(),
-                        entry.getCategory()
-                ));
-            } catch (Exception e) {
-                snapshots.add(new MetricsSnapshot(entry.getName(), "ERROR: " + e.getMessage(),
-                        null, null, entry.getCategory()));
-            }
-        }
-        return snapshots;
+        return collectInternal(null);
     }
 
     /**
      * 按分类采集指标
      */
     public List<MetricsSnapshot> collect(MetricsSnapshot.Category category) {
+        return collectInternal(category);
+    }
+
+    private List<MetricsSnapshot> collectInternal(MetricsSnapshot.Category filter) {
         if (!enabled) {
             return Collections.emptyList();
         }
-
         List<MetricsSnapshot> snapshots = new ArrayList<>();
         for (MetricEntry entry : entries.values()) {
-            if (entry.getCategory() == category) {
-                try {
-                    Object value = entry.getProvider().get();
-                    snapshots.add(new MetricsSnapshot(
-                            entry.getName(),
-                            value,
-                            entry.getDescription(),
-                            entry.getUnit(),
-                            entry.getCategory()
-                    ));
-                } catch (Exception e) {
-                    snapshots.add(new MetricsSnapshot(entry.getName(), "ERROR: " + e.getMessage(),
-                            null, null, entry.getCategory()));
-                }
+            if (filter != null && entry.getCategory() != filter) {
+                continue;
             }
+            snapshots.add(snapshotOf(entry));
         }
         return snapshots;
+    }
+
+    private MetricsSnapshot snapshotOf(MetricEntry entry) {
+        try {
+            Object value = entry.getProvider().get();
+            return new MetricsSnapshot(
+                    entry.getName(),
+                    value,
+                    entry.getDescription(),
+                    entry.getUnit(),
+                    entry.getCategory()
+            );
+        } catch (Exception e) {
+            // 采集失败保留元数据，把错误文本作为值交给上层
+            return new MetricsSnapshot(
+                    entry.getName(),
+                    "ERROR: " + e.getMessage(),
+                    entry.getDescription(),
+                    entry.getUnit(),
+                    entry.getCategory()
+            );
+        }
     }
 
     /**

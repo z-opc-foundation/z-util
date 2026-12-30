@@ -29,6 +29,13 @@
             <version>${revision}</version>
         </dependency>
 
+        <!-- 请求体/part 的 JSON -> POJO / Map / List 绑定（仓内自研解析器，非三方依赖） -->
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-parser-json</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
         <!-- slf4j-api 自报家门：main 中 HttpServerBuilder 直接使用 -->
         <dependency>
             <groupId>org.slf4j</groupId>

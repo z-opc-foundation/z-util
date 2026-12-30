@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Disabled;
 import java.lang.reflect.Type;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 interface IA1 {
@@ -73,10 +75,10 @@ public class ClassParserTest {
         Type type3 = c.getGenericType(Converter.class);
         Type type4 = d.getGenericType(Converter.class);
 
-        assert type1 != null;
-        assert type2 == null;
-        assert type3 != null;
-        assert type4 != null;
+        assertNotNull(type1);
+        assertNull(type2);
+        assertNotNull(type3);
+        assertNotNull(type4);
 
     }
 }

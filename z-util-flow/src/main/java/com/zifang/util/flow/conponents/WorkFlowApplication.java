@@ -70,6 +70,7 @@ public class WorkFlowApplication {
 
         //新建一个上下文
         WorkFlowApplicationContext workFlowApplicationContext = new WorkFlowApplicationContext();
+        workFlowApplicationContext.setWorkFlowApplicationContextId(currentWorkflowContextId);
 
         //元数据赋值标识号
         workflowConfiguration.getConfigurations().setWorkflowConfigurationId(currentWorkflowContextId);
@@ -93,6 +94,9 @@ public class WorkFlowApplication {
 
         //从共享上下文池内得到缓存
         WorkFlowApplicationContext workFlowApplicationContext = workFlowContextMap.get(workFlowApplicationContextId);
+        if (workFlowApplicationContext == null || workflowNode == null) {
+            return false;
+        }
 
         //如果workflowNode传入已经有nodeId的情况下，就沿用，但必须校验与已有节点不冲突
         if (workflowNode.getNodeId() != null) {
@@ -129,6 +133,9 @@ public class WorkFlowApplication {
     public synchronized Boolean removeWorkflownNode(Integer workFlowApplicationContextId, String nodeId) {
         //从共享上下文池内得到缓存
         WorkFlowApplicationContext workFlowApplicationContext = workFlowContextMap.get(workFlowApplicationContextId);
+        if (workFlowApplicationContext == null || nodeId == null) {
+            return false;
+        }
 
         //挑选出将要被移除的nodeId
         WorkflowNode workflowNodePrepareToRemove = null;
@@ -138,30 +145,34 @@ public class WorkFlowApplication {
                 break;
             }
         }
+        if (workflowNodePrepareToRemove == null) {
+            return false;
+        }
 
         //清理这个Id相关的连接信息
-        for (String preNodeId : workflowNodePrepareToRemove.getConnector().getPre()) {
-            workFlowApplicationContext.getWorkflowNodeMap().get(preNodeId).getConnector().getPost().remove(nodeId);
+        if (workflowNodePrepareToRemove.getConnector() != null) {
+            List<String> preList = workflowNodePrepareToRemove.getConnector().getPre();
+            if (preList != null) {
+                for (String preNodeId : preList) {
+                    WorkflowNode preNode = workFlowApplicationContext.getWorkflowNodeMap().get(preNodeId);
+                    if (preNode != null && preNode.getConnector() != null && preNode.getConnector().getPost() != null) {
+                        preNode.getConnector().getPost().remove(nodeId);
+                    }
+                }
+            }
+            List<String> postList = workflowNodePrepareToRemove.getConnector().getPost();
+            if (postList != null) {
+                for (String postNodeId : postList) {
+                    WorkflowNode postNode = workFlowApplicationContext.getWorkflowNodeMap().get(postNodeId);
+                    if (postNode != null && postNode.getConnector() != null && postNode.getConnector().getPre() != null) {
+                        postNode.getConnector().getPre().remove(nodeId);
+                    }
+                }
+            }
         }
-
-        for (String postNodeId : workflowNodePrepareToRemove.getConnector().getPost()) {
-            workFlowApplicationContext.getWorkflowNodeMap().get(postNodeId).getConnector().getPre().remove(nodeId);
-        }
-
 
         //删除这个节点
         workFlowApplicationContext.getWorkflowConfiguration().getWorkflowNodeList().remove(workflowNodePrepareToRemove);
-
-//        List<WorkflowNode> workflowNodes = workFlowApplicationContext
-//                .getWorkflowConfiguration()
-//                .getWorkflowNodeList()
-//                .stream()
-//                .filter(e -> !nodeId.equals(e.getNodeId()))
-//                .collect(Collectors.toList());
-//
-//        //更新一波，删掉指定nodeId
-//        workFlowApplicationContext.getWorkflowConfiguration()
-//                .setWorkflowNodeList(workflowNodes);
 
         //通过上下文内的更新方法，更新源信息
         workFlowApplicationContext.refreshWorkflowConfiguration();
@@ -176,9 +187,17 @@ public class WorkFlowApplication {
      * 更新某一个节点的配置 配置包含 执行单元，执行单元所需参数，上下游连接情况
      */
     public synchronized Boolean modifyWorkflowNodeConfiguration(Integer workFlowApplicationContextId, WorkflowNode workflowNode) {
-
+        if (workflowNode == null || workflowNode.getNodeId() == null) {
+            return false;
+        }
         //从共享上下文池内得到缓存
         WorkFlowApplicationContext workFlowApplicationContext = workFlowContextMap.get(workFlowApplicationContextId);
+        if (workFlowApplicationContext == null) {
+            return false;
+        }
+        if (!workFlowApplicationContext.containsWorkflowNode(workflowNode.getNodeId())) {
+            return false;
+        }
 
         workFlowApplicationContext.replaceWorkflowNode(workflowNode);
 
@@ -188,43 +207,151 @@ public class WorkFlowApplication {
         //根据更新了的元信息，更新整个可执行workflow
         workFlowApplicationContext.refreshExecutableNodeByWorkflowConfiguration();
 
-        return null;
+        return true;
     }
 
 
     /**
      * 重置某个节点的状态，连带的所有的后续的节点全部回滚到初始状态
      */
+    public synchronized Boolean resetWorkflowNode(Integer workFlowApplicationContextId, String nodeId) {
+        WorkFlowApplicationContext context = workFlowContextMap.get(workFlowApplicationContextId);
+        if (context == null) {
+            return false;
+        }
+        return context.resetNodeAndDownstream(nodeId);
+    }
+
+    /**
+     * 重置所有上下文内所有节点的状态。
+     */
     public synchronized Boolean resetWorkflowNode() {
-        return null;
+        if (workFlowContextMap.isEmpty()) {
+            return false;
+        }
+        boolean allReset = true;
+        for (WorkFlowApplicationContext context : workFlowContextMap.values()) {
+            allReset &= context.resetAllNodes();
+        }
+        return allReset;
     }
 
     /***
      * 单步执行，执行到指定位置的node,中止
      * */
+    public synchronized Boolean startReferTo(Integer workFlowApplicationContextId, String nodeId) {
+        WorkFlowApplicationContext context = workFlowContextMap.get(workFlowApplicationContextId);
+        if (context == null) {
+            return false;
+        }
+        try {
+            String resultStatus = context.startReferTo(nodeId).getStatus();
+            return !"FAILED".equals(resultStatus);
+        } catch (IllegalArgumentException e) {
+            throw e;
+        }
+    }
+
+    /**
+     * 所有上下文执行到底（或到等待点），返回是否全部未失败。
+     */
     public synchronized Boolean startReferTo() {
-        return null;
+        if (workFlowContextMap.isEmpty()) {
+            return false;
+        }
+        boolean allOk = true;
+        for (WorkFlowApplicationContext context : workFlowContextMap.values()) {
+            try {
+                allOk &= !"FAILED".equals(context.startReferTo(null).getStatus());
+            } catch (RuntimeException e) {
+                allOk = false;
+            }
+        }
+        return allOk;
     }
 
     /**
      * 强制这个上下文暂停，并返回状态
      */
+    public synchronized Boolean forcePause(Integer workFlowApplicationContextId) {
+        WorkFlowApplicationContext context = workFlowContextMap.get(workFlowApplicationContextId);
+        if (context == null) {
+            return false;
+        }
+        return context.forcePause();
+    }
+
+    /**
+     * 强制暂停所有上下文。
+     */
     public synchronized Boolean forcePause() {
-        return null;
+        if (workFlowContextMap.isEmpty()) {
+            return false;
+        }
+        boolean allPaused = true;
+        for (WorkFlowApplicationContext context : workFlowContextMap.values()) {
+            allPaused &= context.forcePause();
+        }
+        return allPaused;
     }
 
     /**
      * 再重新启动这个 工作流的上下文
      */
-    public synchronized Boolean resume() {
-        return null;
+    public synchronized Boolean resume(Integer workFlowApplicationContextId) {
+        WorkFlowApplicationContext context = workFlowContextMap.get(workFlowApplicationContextId);
+        if (context == null) {
+            return false;
+        }
+        return context.resume();
     }
 
     /**
-     * 所有的上下文的状态情况
+     * 恢复所有上下文。
+     */
+    public synchronized Boolean resume() {
+        if (workFlowContextMap.isEmpty()) {
+            return false;
+        }
+        boolean allResumed = true;
+        for (WorkFlowApplicationContext context : workFlowContextMap.values()) {
+            allResumed &= context.resume();
+        }
+        return allResumed;
+    }
+
+    /**
+     * 所有的上下文的状态情况：存在至少一个上下文且全部未处于 FAILED 时返回 true。
      */
     public Boolean status() {
-        return null;
+        if (workFlowContextMap.isEmpty()) {
+            return false;
+        }
+        for (WorkFlowApplicationContext context : workFlowContextMap.values()) {
+            if ("FAILED".equals(context.getStatus())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 获取指定上下文的真实状态字符串，上下文不存在时返回 null。
+     */
+    public String status(Integer workFlowApplicationContextId) {
+        WorkFlowApplicationContext context = workFlowContextMap.get(workFlowApplicationContextId);
+        return context == null ? null : context.getStatus();
+    }
+
+    /**
+     * 获取所有上下文的状态映射（contextId -> status）。
+     */
+    public Map<Integer, String> statusMap() {
+        Map<Integer, String> statusMap = new HashMap<>();
+        for (Map.Entry<Integer, WorkFlowApplicationContext> entry : workFlowContextMap.entrySet()) {
+            statusMap.put(entry.getKey(), entry.getValue().getStatus());
+        }
+        return statusMap;
     }
 
     /**

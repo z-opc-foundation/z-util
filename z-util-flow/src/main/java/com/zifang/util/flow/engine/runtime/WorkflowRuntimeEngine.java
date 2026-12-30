@@ -68,6 +68,7 @@ public class WorkflowRuntimeEngine {
     private int forkSequence;
     private int transitionCount;
     private int maxTransitions = DEFAULT_MAX_TRANSITIONS;
+    private String stopAtNodeId;
 
     /**
      * 构造函数，初始化运行时引擎。
@@ -187,6 +188,51 @@ public class WorkflowRuntimeEngine {
      * @return 执行结果
      */
     public ExecutionResult start() {
+        this.stopAtNodeId = null;
+        return doStart();
+    }
+
+    /**
+     * 执行至指定节点后中止（该节点进入等待态，可通过 resume(nodeId) 继续）。
+     *
+     * @param nodeId 中止节点ID
+     * @return 执行结果
+     */
+    public ExecutionResult startTo(String nodeId) {
+        if (nodeId == null || !nodeMap.containsKey(nodeId)) {
+            throw new IllegalArgumentException("Node not found: " + nodeId);
+        }
+        this.stopAtNodeId = nodeId;
+        return doStart();
+    }
+
+    /**
+     * 强制暂停当前流程状态机。
+     */
+    public void pause() {
+        ProcessState state = processMachine.getCurrentState();
+        if (state == ProcessState.RUNNING) {
+            processMachine.fire(ProcessEvent.SUSPEND, null, false);
+        }
+        if (currentResult.getStatus() == null || STATUS_RUNNING.equals(currentResult.getStatus())) {
+            currentResult.setStatus(STATUS_PAUSED);
+        }
+    }
+
+    /**
+     * 恢复已暂停的流程状态机。
+     */
+    public void resumePaused() {
+        ProcessState state = processMachine.getCurrentState();
+        if (state == ProcessState.PAUSED) {
+            processMachine.fire(ProcessEvent.RESUME, null, false);
+        }
+        if (STATUS_PAUSED.equals(currentResult.getStatus())) {
+            currentResult.setStatus(STATUS_RUNNING);
+        }
+    }
+
+    private ExecutionResult doStart() {
         if (tokenQueue == null) {
             tokenQueue = new ArrayDeque<>();
         }
@@ -272,7 +318,27 @@ public class WorkflowRuntimeEngine {
     private void runTokenQueue() {
         while (!tokenQueue.isEmpty() && !isFailed()) {
             WorkflowToken token = tokenQueue.pollFirst();
+            if (stopAtNodeId != null && stopAtNodeId.equals(token.getNodeId())) {
+                stopAtToken(token);
+                break;
+            }
             processToken(token);
+        }
+    }
+
+    private void stopAtToken(WorkflowToken token) {
+        ExecutableWorkflowNode node = nodeMap.get(token.getNodeId());
+        if (node == null) {
+            return;
+        }
+        prepareNodeForStart(node);
+        waitNode(node);
+        waitingTokens.add(token);
+        currentResult.setCurrentNodeId(node.getNodeId());
+        currentResult.setStatus(STATUS_PAUSED);
+        ProcessState state = processMachine.getCurrentState();
+        if (state == ProcessState.RUNNING) {
+            processMachine.fire(ProcessEvent.SUSPEND, null, false);
         }
     }
 

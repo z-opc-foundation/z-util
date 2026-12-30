@@ -40,11 +40,20 @@ public final class TestPdfs {
         return build("BT /F1 12 Tf 72 700 Td (plain) Tj ET\n", false, false);
     }
 
+    /** trailer 带 /Encrypt（加密 PDF，应被解析器拒绝）。 */
+    public static byte[] encrypted() {
+        return build("BT /F1 12 Tf 72 700 Td (secret) Tj ET\n", false, true, true);
+    }
+
     private static String esc(String s) {
         return s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)");
     }
 
     private static byte[] build(String content, boolean flate, boolean withInfo) {
+        return build(content, flate, withInfo, false);
+    }
+
+    private static byte[] build(String content, boolean flate, boolean withInfo, boolean encrypted) {
         byte[] contentBytes;
         String filterEntry;
         if (flate) {
@@ -102,6 +111,9 @@ public final class TestPdfs {
         xref.append("trailer\n<< /Size ").append(withInfo ? 7 : 6).append(" /Root 1 0 R");
         if (withInfo) {
             xref.append(" /Info ").append(infoObj).append(" 0 R");
+        }
+        if (encrypted) {
+            xref.append(" /Encrypt << /Filter/Standard /V 1 /R 2 >>");
         }
         xref.append(" >>\nstartxref\n").append(xrefPos).append("\n%%EOF\n");
         out.writeBytes(ascii(xref.toString()));

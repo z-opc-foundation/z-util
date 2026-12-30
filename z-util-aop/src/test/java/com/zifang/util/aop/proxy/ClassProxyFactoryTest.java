@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * ClassProxyFactoryTest：自研子类代理（SourceProxyFactory 内存编译链路）的行为面，
  * 覆盖旧 CglibInterceptorTest 仍适用的场景。
  * <p>
- * 与旧 cglib 契约的差异：Aspect 的 boolean 返回值在新链路中被忽略
- * （MethodHook.before 为 void，无拦截语义），故旧 BlockingAspect 场景不再适用。
+ * 返回值语义与 JDK 拦截器统一：before=false 拦截调用（目标方法与 after 均不触发），
+ * after=false 抑制返回值（引用类型返回 null，基本类型返回零值），异常始终重抛。
  */
 public class ClassProxyFactoryTest {
 
@@ -63,6 +63,42 @@ public class ClassProxyFactoryTest {
         assertArrayEquals(new Object[]{"z-util"}, aspect.lastArgs);
     }
 
+    @Test
+    /**
+     * before 返回 false：目标方法不执行、after 不触发，引用类型返回 null。
+     */
+    public void testBeforeFalseBlocksInvocation() {
+        TestTarget target = new TestTarget();
+        RecordingAspect aspect = new RecordingAspect();
+        aspect.beforeResult = false;
+
+        TestTarget proxy = new ClassProxyFactory().proxy(target, aspect);
+
+        assertNull(proxy.sayHello());
+        assertEquals(0, proxy.count());
+        assertTrue(aspect.beforeCalled);
+        assertFalse(aspect.afterCalled);
+        assertFalse(aspect.exceptionCalled);
+    }
+
+    @Test
+    /**
+     * after 返回 false：目标方法正常执行，但返回值被抑制（String -> null，int -> 0）。
+     */
+    public void testAfterFalseSuppressesResult() {
+        TestTarget target = new TestTarget();
+        RecordingAspect aspect = new RecordingAspect();
+        aspect.afterResult = false;
+
+        TestTarget proxy = new ClassProxyFactory().proxy(target, aspect);
+
+        assertNull(proxy.sayHello());
+        assertEquals(0, proxy.count());
+        assertTrue(aspect.beforeCalled);
+        assertTrue(aspect.afterCalled);
+        assertFalse(aspect.exceptionCalled);
+    }
+
     // --- Test Fixtures ---
 
     public static class TestTarget {
@@ -77,6 +113,10 @@ public class ClassProxyFactoryTest {
         public void throwException() {
             throw new RuntimeException("test");
         }
+
+        public int count() {
+            return 7;
+        }
     }
 
     public static class RecordingAspect implements Aspect {
@@ -84,18 +124,20 @@ public class ClassProxyFactoryTest {
         private boolean afterCalled = false;
         private boolean exceptionCalled = false;
         private Object[] lastArgs;
+        private boolean beforeResult = true;
+        private boolean afterResult = true;
 
         @Override
         public boolean before(Object target, Method method, Object[] args) {
             beforeCalled = true;
             lastArgs = args;
-            return true;
+            return beforeResult;
         }
 
         @Override
         public boolean after(Object target, Method method, Object[] args, Object returnVal) {
             afterCalled = true;
-            return true;
+            return afterResult;
         }
 
         @Override

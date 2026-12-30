@@ -149,7 +149,7 @@ public final class CodeShift {
         }
         if (size == -2) {
             int widened = code[pc + 1] & 0xFF;
-            return (widened == Opcodes.IINC || widened == Opcodes.RET || widened == Opcodes.GOTO_W) ? 6 : 4;
+            return widened == Opcodes.IINC ? 6 : 4;
         }
         throw new IllegalArgumentException("不支持的指令流: pc=" + pc + " opcode=0x"
                 + Integer.toHexString(op));

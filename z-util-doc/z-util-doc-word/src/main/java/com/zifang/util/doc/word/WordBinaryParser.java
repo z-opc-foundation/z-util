@@ -17,6 +17,10 @@ public final class WordBinaryParser {
 
     /** 版本校验：只支持 Word 97-2003（nFib >= 193）；更老的 Word 6/95 是另一套 FIB 布局。 */
     public static void checkVersion(byte[] wordDoc) {
+        if (wordDoc == null || wordDoc.length < 4) {
+            throw new DocParseException("不是有效的 Word 二进制文档：FIB 头部缺失或过短"
+                    + "（至少需要 4 字节，实际 " + (wordDoc == null ? 0 : wordDoc.length) + " 字节）");
+        }
         int nFib = u16(wordDoc, 2);
         if (nFib < 193) {
             throw new DocParseException("Word 二进制版本过旧（nFib=" + nFib + "），仅支持 Word 97-2003 及以后");

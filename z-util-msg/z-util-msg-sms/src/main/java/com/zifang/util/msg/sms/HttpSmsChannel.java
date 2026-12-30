@@ -11,8 +11,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 通用短信网关通道：POST JSON 到自建/聚合短信网关。
@@ -21,6 +26,15 @@ import java.util.Map;
  * <pre>{@code { "mobile": "<receiver>", "templateCode": "...", "params": {<Msg.params>} }}</pre>
  * 鉴权头经 {@link Builder#header} 注入（如 {@code Authorization: Bearer xxx}）。
  * 阿里云/腾讯云等带签名的厂商 API 实现自有 SPI 扩展即可，不走本类。
+ * <p>
+ * 多手机号：{@link Msg#getReceivers()} 支持多个元素，单个元素也支持英文/中文逗号（及分号）
+ * 分隔，逐个手机号独立 POST；重复手机号按首次出现顺序去重。任一手机号失败不影响其余发送，
+ * 最终以单个 {@link MsgResult} 汇总失败明细（全部成功才返回 ok）。
+ * <p>
+ * 重试：默认每个手机号最多重试 2 次（共 3 次尝试），每次重试前固定退避 200ms；
+ * 可经 {@link Builder#maxRetries(int)} / {@link Builder#retryBackoff(Duration)} 调整。
+ * 仅对传输异常（{@link IOException}）与可重试 HTTP 状态（408/429/5xx）重试；
+ * 其他 4xx 直接失败，线程被中断时不重试并保留中断标记。
  */
 public class HttpSmsChannel implements MsgChannel {
 
@@ -29,14 +43,21 @@ public class HttpSmsChannel implements MsgChannel {
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
+    private static final int DEFAULT_MAX_RETRIES = 2;
+    private static final Duration DEFAULT_RETRY_BACKOFF = Duration.ofMillis(200);
+
     private final String gatewayUrl;
     private final String templateCode;
     private final Map<String, String> headers;
+    private final int maxRetries;
+    private final Duration retryBackoff;
 
     private HttpSmsChannel(Builder builder) {
         this.gatewayUrl = builder.gatewayUrl;
         this.templateCode = builder.templateCode;
         this.headers = builder.headers;
+        this.maxRetries = builder.maxRetries;
+        this.retryBackoff = builder.retryBackoff;
     }
 
     public static Builder url(String gatewayUrl) {
@@ -50,34 +71,104 @@ public class HttpSmsChannel implements MsgChannel {
 
     @Override
     public MsgResult send(Msg message) {
-        if (message.getReceivers().size() != 1) {
-            return MsgResult.fail(name(), "短信通道每次仅支持一个手机号，实际 " + message.getReceivers().size());
+        List<String> mobiles = expandMobiles(message.getReceivers());
+        if (mobiles.isEmpty()) {
+            return MsgResult.fail(name(), "短信通道至少需要一个手机号");
+        }
+        List<String> failures = new ArrayList<>();
+        for (String mobile : mobiles) {
+            String error = sendToMobile(message, mobile);
+            if (error != null) {
+                failures.add(mobile + "=" + error);
+            }
+        }
+        if (failures.isEmpty()) {
+            return MsgResult.ok(name());
+        }
+        return MsgResult.fail(name(), failures.size() + "/" + mobiles.size()
+                + " 发送失败: " + String.join("; ", failures));
+    }
+
+    /**
+     * 展开并去重手机号：保留元素顺序，元素内按 , ， ; ； 拆分，去空白并跳过空段。
+     */
+    private static List<String> expandMobiles(List<String> receivers) {
+        if (receivers == null || receivers.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<String> unique = new LinkedHashSet<>();
+        for (String entry : receivers) {
+            if (entry == null) {
+                continue;
+            }
+            for (String part : entry.split("[,，;；]")) {
+                String mobile = part.trim();
+                if (!mobile.isEmpty()) {
+                    unique.add(mobile);
+                }
+            }
+        }
+        return new ArrayList<>(unique);
+    }
+
+    /**
+     * 向单个手机号发送，成功返回 null，失败返回最后一次错误信息（含重试）。
+     */
+    private String sendToMobile(Msg message, String mobile) {
+        String lastError = null;
+        for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            if (attempt > 0 && !sleepBackoff()) {
+                return "发送被中断";
+            }
+            try {
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("mobile", mobile);
+                if (templateCode != null) {
+                    payload.put("templateCode", templateCode);
+                }
+                payload.put("params", message.getParams().isEmpty() ? message.getContent() : message.getParams());
+
+                HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(gatewayUrl))
+                        .timeout(Duration.ofSeconds(10))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(JsonUtil.toJson(payload)));
+                headers.forEach(request::header);
+                HttpResponse<String> response = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
+                int status = response.statusCode();
+                if (status >= 200 && status < 300) {
+                    return null;
+                }
+                lastError = "HTTP " + status + ": " + response.body();
+                if (!isRetryableStatus(status)) {
+                    return lastError;
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return "发送被中断";
+            } catch (IOException e) {
+                lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            } catch (RuntimeException e) {
+                // 参数/请求构造错误不重试
+                return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            }
+        }
+        return lastError;
+    }
+
+    private static boolean isRetryableStatus(int status) {
+        return status == 408 || status == 429 || (status >= 500 && status < 600);
+    }
+
+    private boolean sleepBackoff() {
+        if (retryBackoff.isZero() || retryBackoff.isNegative()) {
+            return true;
         }
         try {
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("mobile", message.getReceivers().get(0));
-            if (templateCode != null) {
-                payload.put("templateCode", templateCode);
-            }
-            payload.put("params", message.getParams().isEmpty() ? message.getContent() : message.getParams());
-
-            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(gatewayUrl))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(JsonUtil.toJson(payload)));
-            headers.forEach(request::header);
-            HttpResponse<String> response = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                return MsgResult.fail(name(), "HTTP " + response.statusCode() + ": " + response.body());
-            }
-            return MsgResult.ok(name());
+            Thread.sleep(retryBackoff.toMillis());
+            return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return MsgResult.fail(name(), "发送被中断");
-        } catch (IOException e) {
-            return MsgResult.fail(name(), e.getMessage());
-        } catch (RuntimeException e) {
-            return MsgResult.fail(name(), e.getMessage());
+            return false;
         }
     }
 
@@ -85,6 +176,8 @@ public class HttpSmsChannel implements MsgChannel {
         private final String gatewayUrl;
         private String templateCode;
         private final Map<String, String> headers = new LinkedHashMap<>();
+        private int maxRetries = DEFAULT_MAX_RETRIES;
+        private Duration retryBackoff = DEFAULT_RETRY_BACKOFF;
 
         private Builder(String gatewayUrl) {
             if (gatewayUrl == null || gatewayUrl.isEmpty()) {
@@ -100,6 +193,28 @@ public class HttpSmsChannel implements MsgChannel {
 
         public Builder header(String name, String value) {
             this.headers.put(name, value);
+            return this;
+        }
+
+        /**
+         * 单手机号发送失败后的最大重试次数（默认 2，即共尝试 3 次）；0 表示不重试。
+         */
+        public Builder maxRetries(int maxRetries) {
+            if (maxRetries < 0) {
+                throw new IllegalArgumentException("最大重试次数不能为负数");
+            }
+            this.maxRetries = maxRetries;
+            return this;
+        }
+
+        /**
+         * 每次重试前的固定退避时长（默认 200ms），Duration.ZERO 表示立即重试。
+         */
+        public Builder retryBackoff(Duration retryBackoff) {
+            if (retryBackoff == null || retryBackoff.isNegative()) {
+                throw new IllegalArgumentException("重试退避不能为空或负数");
+            }
+            this.retryBackoff = retryBackoff;
             return this;
         }
 

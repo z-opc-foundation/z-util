@@ -224,9 +224,9 @@ public class WorkFlowApplicationTest {
      * testResetWorkflowNodeMethodExists方法。
      */
     public void testResetWorkflowNodeMethodExists() {
-        // 测试 resetWorkflowNode 方法存在（虽然返回 null）
         Boolean result = workFlowApplication.resetWorkflowNode();
-        assertNull( result, "resetWorkflowNode returns null (not implemented)");
+        assertNotNull(result, "resetWorkflowNode should not return null");
+        assertFalse(result, "resetWorkflowNode should return false when no context exists");
     }
 
     @Test
@@ -234,9 +234,9 @@ public class WorkFlowApplicationTest {
      * testStartReferToMethodExists方法。
      */
     public void testStartReferToMethodExists() {
-        // 测试 startReferTo 方法存在（虽然返回 null）
         Boolean result = workFlowApplication.startReferTo();
-        assertNull( result, "startReferTo returns null (not implemented)");
+        assertNotNull(result, "startReferTo should not return null");
+        assertFalse(result, "startReferTo should return false when no context exists");
     }
 
     @Test
@@ -244,9 +244,9 @@ public class WorkFlowApplicationTest {
      * testForcePauseMethodExists方法。
      */
     public void testForcePauseMethodExists() {
-        // 测试 forcePause 方法存在（虽然返回 null）
         Boolean result = workFlowApplication.forcePause();
-        assertNull( result, "forcePause returns null (not implemented)");
+        assertNotNull(result, "forcePause should not return null");
+        assertFalse(result, "forcePause should return false when no context exists");
     }
 
     @Test
@@ -254,9 +254,9 @@ public class WorkFlowApplicationTest {
      * testResumeMethodExists方法。
      */
     public void testResumeMethodExists() {
-        // 测试 resume 方法存在（虽然返回 null）
         Boolean result = workFlowApplication.resume();
-        assertNull( result, "resume returns null (not implemented)");
+        assertNotNull(result, "resume should not return null");
+        assertFalse(result, "resume should return false when no context exists");
     }
 
     @Test
@@ -264,8 +264,89 @@ public class WorkFlowApplicationTest {
      * testStatusMethodExists方法。
      */
     public void testStatusMethodExists() {
-        // 测试 status 方法存在（虽然返回 null）
         Boolean result = workFlowApplication.status();
-        assertNull( result, "status returns null (not implemented)");
+        assertNotNull(result, "status should not return null");
+        assertFalse(result, "status should return false when no context exists");
+        assertTrue(workFlowApplication.statusMap().isEmpty());
+        assertNull(workFlowApplication.status(999));
+    }
+
+    private com.zifang.util.flow.config.WorkflowConfiguration buildLinearConfig() {
+        com.zifang.util.flow.config.Configurations configurations =
+                new com.zifang.util.flow.config.Configurations();
+        configurations.setEngine(new com.zifang.util.flow.config.Engine("java", "local", null));
+        configurations.setCacheEngine(new com.zifang.util.flow.config.CacheEngine("memory", "local"));
+
+        WorkflowNode start = new WorkflowNode();
+        start.setNodeId("Start");
+        start.setType("startEvent");
+        start.setConnector(new Connector(new ArrayList<>(), new ArrayList<>()));
+        start.getConnector().getPost().add("Task");
+
+        WorkflowNode task = new WorkflowNode();
+        task.setNodeId("Task");
+        task.setType("serviceTask");
+        task.setConnector(new Connector(new ArrayList<>(), new ArrayList<>()));
+        task.getConnector().getPre().add("Start");
+        task.getConnector().getPost().add("End");
+
+        WorkflowNode end = new WorkflowNode();
+        end.setNodeId("End");
+        end.setType("endEvent");
+        end.setConnector(new Connector(new ArrayList<>(), new ArrayList<>()));
+        end.getConnector().getPre().add("Task");
+
+        java.util.List<WorkflowNode> nodes = new ArrayList<>();
+        nodes.add(start);
+        nodes.add(task);
+        nodes.add(end);
+        return new com.zifang.util.flow.config.WorkflowConfiguration(configurations, nodes);
+    }
+
+    @Test
+    /**
+     * testApplicationLifecycleOnRealContext方法。
+     */
+    public void testApplicationLifecycleOnRealContext() {
+        Integer contextId = workFlowApplication.createWorkflowContext(buildLinearConfig());
+        assertNotNull(contextId);
+        assertTrue(workFlowApplication.status());
+        assertEquals("RUNNING", workFlowApplication.status(contextId));
+
+        // 修改节点配置
+        WorkflowNode modifiedTask = new WorkflowNode();
+        modifiedTask.setNodeId("Task");
+        modifiedTask.setName("Updated Task");
+        modifiedTask.setType("serviceTask");
+        modifiedTask.setConnector(new Connector(
+                new ArrayList<>(java.util.Arrays.asList("Start")),
+                new ArrayList<>(java.util.Arrays.asList("End"))));
+        assertTrue(workFlowApplication.modifyWorkflowNodeConfiguration(contextId, modifiedTask));
+        assertFalse(workFlowApplication.modifyWorkflowNodeConfiguration(contextId,
+                new WorkflowNode() {{ setNodeId("NotExists"); setConnector(new Connector(new ArrayList<>(), new ArrayList<>())); }}));
+
+        // 单步执行到 Task 并中止
+        assertTrue(workFlowApplication.startReferTo(contextId, "Task"));
+        assertEquals("PAUSED", workFlowApplication.status(contextId));
+
+        // 暂停 / 恢复 / 重置
+        assertTrue(workFlowApplication.forcePause(contextId));
+        assertEquals("PAUSED", workFlowApplication.status(contextId));
+        assertTrue(workFlowApplication.resume(contextId));
+        assertEquals("RUNNING", workFlowApplication.status(contextId));
+        assertTrue(workFlowApplication.resetWorkflowNode(contextId, "Task"));
+        assertEquals("PREPARED", workFlowApplication.status(contextId));
+        assertFalse(workFlowApplication.resetWorkflowNode(contextId, "NotExists"));
+    }
+
+    @Test
+    /**
+     * testResetAllContexts方法。
+     */
+    public void testResetAllContexts() {
+        Integer id = workFlowApplication.createWorkflowContext(buildLinearConfig());
+        assertTrue(workFlowApplication.resetWorkflowNode());
+        assertEquals("PREPARED", workFlowApplication.status(id));
+        assertTrue(workFlowApplication.statusMap().containsKey(id));
     }
 }

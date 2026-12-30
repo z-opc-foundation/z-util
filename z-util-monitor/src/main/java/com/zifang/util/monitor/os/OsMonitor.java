@@ -87,56 +87,89 @@ public class OsMonitor implements MetricsSampler {
 
     @Override
     public void sample(SampleSink sink) {
-        sink.put("host.cpu.cores", osMXBean.getAvailableProcessors());
-        double systemLoad = osMXBean.getSystemLoadAverage();
-        if (systemLoad >= 0) {
-            sink.put("host.cpu.system.load.average", systemLoad);
+        try {
+            sink.put("host.cpu.cores", osMXBean.getAvailableProcessors());
+        } catch (Throwable ignored) {
+            // 取不到就不产出该指标
+        }
+        try {
+            double systemLoad = osMXBean.getSystemLoadAverage();
+            if (systemLoad >= 0) {
+                sink.put("host.cpu.system.load.average", systemLoad);
+            }
+        } catch (Throwable ignored) {
+            // 部分平台不支持系统平均负载
         }
 
         if (sunOsMXBean != null) {
-            double cpuLoad = sunOsMXBean.getCpuLoad();
-            if (cpuLoad >= 0) {
-                sink.put("host.cpu.load", cpuLoad * 100.0);
-            }
-            long total = sunOsMXBean.getTotalPhysicalMemorySize();
-            long free = sunOsMXBean.getFreePhysicalMemorySize();
-            if (total > 0) {
-                sink.put("host.memory.total", total);
-                sink.put("host.memory.free", free);
-                sink.put("host.memory.used", total - free);
-                sink.put("host.memory.used.percent", (total - free) * 100.0 / total);
-            }
-            long swapTotal = sunOsMXBean.getTotalSwapSpaceSize();
-            if (swapTotal > 0) {
-                sink.put("host.swap.total", swapTotal);
-                sink.put("host.swap.free", sunOsMXBean.getFreeSwapSpaceSize());
-            }
-            long processCpu = sunOsMXBean.getProcessCpuTime();
-            if (processCpu > 0) {
-                sink.put("host.process.cpu.time", processCpu);
+            try {
+                double cpuLoad = sunOsMXBean.getCpuLoad();
+                if (cpuLoad >= 0) {
+                    sink.put("host.cpu.load", cpuLoad * 100.0);
+                }
+                long total = sunOsMXBean.getTotalPhysicalMemorySize();
+                long free = sunOsMXBean.getFreePhysicalMemorySize();
+                if (total > 0) {
+                    sink.put("host.memory.total", total);
+                    sink.put("host.memory.free", free);
+                    sink.put("host.memory.used", total - free);
+                    sink.put("host.memory.used.percent", (total - free) * 100.0 / total);
+                }
+                long swapTotal = sunOsMXBean.getTotalSwapSpaceSize();
+                if (swapTotal > 0) {
+                    sink.put("host.swap.total", swapTotal);
+                    sink.put("host.swap.free", sunOsMXBean.getFreeSwapSpaceSize());
+                }
+                long processCpu = sunOsMXBean.getProcessCpuTime();
+                if (processCpu > 0) {
+                    sink.put("host.process.cpu.time", processCpu);
+                }
+            } catch (Throwable ignored) {
+                // 扩展 MXBean 在部分 JVM/平台不支持个别方法
             }
         }
 
-        long uptime = Platform.host().uptimeMillis();
-        if (uptime > 0) {
-            sink.put("host.uptime", uptime);
+        try {
+            long uptime = Platform.host().uptimeMillis();
+            if (uptime > 0) {
+                sink.put("host.uptime", uptime);
+            }
+        } catch (Throwable ignored) {
+            // 探针契约：拿不到不产出
         }
-        sink.put("host.process.pid", ProcessHandle.current().pid());
+        try {
+            sink.put("host.process.pid", ProcessHandle.current().pid());
+        } catch (Throwable ignored) {
+            // ignore
+        }
 
-        int descriptors = Platform.host().openFileDescriptorCount();
-        if (descriptors >= 0) {
-            sink.put("host.file.descriptors", descriptors);
+        try {
+            int descriptors = Platform.host().openFileDescriptorCount();
+            if (descriptors >= 0) {
+                sink.put("host.file.descriptors", descriptors);
+            }
+        } catch (Throwable ignored) {
+            // ignore
         }
-        long limit = Platform.host().fileDescriptorLimit();
-        if (limit > 0) {
-            sink.put("host.file.descriptors.limit", limit);
+        try {
+            long limit = Platform.host().fileDescriptorLimit();
+            if (limit > 0) {
+                sink.put("host.file.descriptors.limit", limit);
+            }
+        } catch (Throwable ignored) {
+            // ignore
         }
 
-        sink.attribute("host.name", osMXBean.getName());
-        sink.attribute("host.os.name", osMXBean.getName());
-        sink.attribute("host.os.arch", osMXBean.getArch());
-        sink.attribute("host.os.version", osMXBean.getVersion());
-        sink.attribute("host.user.dir", System.getProperty("user.dir"));
-        sink.attribute("host.java.version", System.getProperty("java.version"));
+        try {
+            sink.attribute("host.name", osMXBean.getName());
+            sink.attribute("host.os.name", osMXBean.getName());
+            sink.attribute("host.os.arch", osMXBean.getArch());
+            sink.attribute("host.os.version", osMXBean.getVersion());
+            sink.attribute("host.user.dir", System.getProperty("user.dir"));
+            sink.attribute("host.java.version", System.getProperty("java.version"));
+        } catch (Throwable ignored) {
+            // ignore
+        }
     }
+
 }

@@ -92,7 +92,7 @@ public class ClassInfo {
      * @return 解析后的ClassInfo对象
      */
     public static ClassInfo parser(Class clazz) {
-        return null; // @todo
+        return new com.zifang.util.bc.source.parser.ByteCodeParserImpl().parse(clazz);
     }
 
     /**
@@ -140,6 +140,9 @@ public class ClassInfo {
      * @return 包名.类名的格式
      */
     public String getName() {
+        if (packageName == null || packageName.isEmpty()) {
+            return simpleClassName;
+        }
         return packageName + "." + simpleClassName;
     }
 

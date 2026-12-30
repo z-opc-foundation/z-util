@@ -36,6 +36,153 @@ public class SqlAstBuilder {
         return parseSelect();
     }
 
+    /**
+     * 解析 DML 语句（INSERT / UPDATE / DELETE），返回对应的 DML AST。
+     *
+     * @param sql SQL 文本
+     * @return INSERT / UPDATE / DELETE AST
+     * @throws SqlException 不是 DML 语句或语法错误
+     */
+    public DmlStatement parseDml(String sql) {
+        this.tokens = tokenize(sql);
+        this.pos = 0;
+        Token first = peek();
+        if (first == null) {
+            throw new SqlException("SQL 语句为空");
+        }
+        switch (first.getTokenName()) {
+            case "INSERT":
+                return parseInsertStmt();
+            case "UPDATE":
+                return parseUpdateStmt();
+            case "DELETE":
+                return parseDeleteStmt();
+            default:
+                throw new SqlException("仅支持 INSERT / UPDATE / DELETE DML 语句，实际开头: " + first.getText());
+        }
+    }
+
+    /**
+     * 解析 INSERT 语句。
+     */
+    public InsertStmt parseInsert(String sql) {
+        this.tokens = tokenize(sql);
+        this.pos = 0;
+        return parseInsertStmt();
+    }
+
+    /**
+     * 解析 UPDATE 语句。
+     */
+    public UpdateStmt parseUpdate(String sql) {
+        this.tokens = tokenize(sql);
+        this.pos = 0;
+        return parseUpdateStmt();
+    }
+
+    /**
+     * 解析 DELETE 语句。
+     */
+    public DeleteStmt parseDelete(String sql) {
+        this.tokens = tokenize(sql);
+        this.pos = 0;
+        return parseDeleteStmt();
+    }
+
+    // ==================== DML 语句解析 ====================
+
+    private InsertStmt parseInsertStmt() {
+        expect("INSERT");
+        // INTO 不是保留 token，按 ID 文本识别（兼容省略 INTO 的简写）
+        if (check("ID") && "INTO".equalsIgnoreCase(peek().getText())) {
+            advance();
+        }
+        String tableName = expect("ID").getText();
+
+        List<String> columns = new ArrayList<>();
+        // INSERT INTO t (col1, col2) VALUES ...；表名后的 LPAREN 一定是列清单，
+        // 因为 VALUES 关键字（ID）必须先出现
+        if (match("LPAREN")) {
+            columns.add(expect("ID").getText());
+            while (match("COMMA")) {
+                columns.add(expect("ID").getText());
+            }
+            expect("RPAREN");
+        }
+
+        Token valuesToken = expect("ID");
+        if (!"VALUES".equalsIgnoreCase(valuesToken.getText())) {
+            throw new SqlException("INSERT 语句缺少 VALUES，遇到: " + valuesToken.getText());
+        }
+
+        List<List<Expression>> valueRows = new ArrayList<>();
+        do {
+            expect("LPAREN");
+            valueRows.add(new ArrayList<>(parseCommaSeparatedExprs()));
+            expect("RPAREN");
+        } while (match("COMMA"));
+        consumeOptionalSemicolon();
+        return new InsertStmt(tableName, columns, valueRows);
+    }
+
+    private UpdateStmt parseUpdateStmt() {
+        expect("UPDATE");
+        String tableName = expect("ID").getText();
+        // 可选表别名（SQL 允许 UPDATE t AS a SET ...），虚拟表执行时忽略别名
+        if (match("AS")) {
+            expect("ID");
+        } else if (check("ID") && !"SET".equalsIgnoreCase(peek().getText())) {
+            advance();
+        }
+        Token setToken = expect("ID");
+        if (!"SET".equalsIgnoreCase(setToken.getText())) {
+            throw new SqlException("UPDATE 语句缺少 SET，遇到: " + setToken.getText());
+        }
+
+        List<UpdateStmt.Assignment> assignments = new ArrayList<>();
+        do {
+            String column = expect("ID").getText();
+            // 支持 t.col 形式
+            if (match("DOT")) {
+                column = expect("ID").getText();
+            }
+            if (!match("EQ")) {
+                Token found = peek();
+                String actual = found == null ? "<EOF>" : found.getText() + " (" + found.getTokenName() + ")";
+                throw new SqlException("UPDATE 赋值期望 =，但遇到 " + actual);
+            }
+            Expression value = parseExpression();
+            assignments.add(new UpdateStmt.Assignment(column, value));
+        } while (match("COMMA"));
+
+        Expression where = null;
+        if (match("WHERE")) {
+            where = parseExpression();
+        }
+        consumeOptionalSemicolon();
+        return new UpdateStmt(tableName, assignments, where);
+    }
+
+    private DeleteStmt parseDeleteStmt() {
+        expect("DELETE");
+        if (!match("FROM")) {
+            Token found = peek();
+            String actual = found == null ? "<EOF>" : found.getText() + " (" + found.getTokenName() + ")";
+            throw new SqlException("DELETE 语句缺少 FROM，遇到 " + actual);
+        }
+        String tableName = expect("ID").getText();
+        Expression where = null;
+        if (match("WHERE")) {
+            where = parseExpression();
+        }
+        consumeOptionalSemicolon();
+        return new DeleteStmt(tableName, where);
+    }
+
+    private void consumeOptionalSemicolon() {
+        match("SEMI");
+    }
+
     // ==================== 词法分析 ====================
 
     private Token[] tokenize(String sql) {
@@ -177,6 +324,7 @@ public class SqlAstBuilder {
             stmt.setOffset(Integer.parseInt(expect("NUM").getText()));
         }
 
+        consumeOptionalSemicolon();
         return stmt;
     }
 
@@ -244,8 +392,10 @@ public class SqlAstBuilder {
             String alias = advance().getText();
             return new AliasedExpr(expr, alias);
         }
-        // 如果下一个 token 是 ID 且不是关键字，可能是隐式别名 (SELECT name username)
-        // 暂不支持隐式别名，需要 AS 关键字
+        // 隐式别名：SELECT name username / SELECT price * 2 doubled
+        if (check("ID") && !isClauseKeyword(peek().getTokenName())) {
+            return new AliasedExpr(expr, advance().getText());
+        }
         return expr;
     }
 

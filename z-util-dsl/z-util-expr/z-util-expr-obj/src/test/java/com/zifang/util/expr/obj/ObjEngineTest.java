@@ -2,7 +2,9 @@ package com.zifang.util.expr.obj;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -56,6 +58,38 @@ public class ObjEngineTest {
         } catch (ObjException e) {
             assertTrue(e.getMessage().contains("from.sql"), e.getMessage());
         }
+    }
+
+    @Test
+    public void fromSqlDelegatesToConfiguredExecutor() {
+        List<String> seenSql = new ArrayList<>();
+        TableSource source = TableSource.of(tables("sales", sales), sql -> {
+            seenSql.add(sql);
+            return Collections.singletonList(map("region", "west", "amount", 42));
+        });
+        ObjEngine engine = new ObjEngine(source);
+        Object out = engine.shape(map("op", "from", "sql", "SELECT region, amount FROM v_sales"));
+        List<Map<String, Object>> rows = asRows(out);
+        assertEquals(1, rows.size());
+        assertEquals("west", rows.get(0).get("region"));
+        assertEquals(Collections.singletonList("SELECT region, amount FROM v_sales"), seenSql);
+        // rows 通道仍来自内存表
+        assertEquals(4, asRows(engine.shape(map("op", "from", "table", "sales"))).size());
+    }
+
+    @Test
+    public void withQueryAddsSqlSupportWhileKeepingRows() {
+        TableSource base = TableSource.of(tables("sales", sales));
+        // 默认 of(tables) 不支持 from.sql，报错消息明确
+        try {
+            new ObjEngine(base).shape(map("op", "from", "sql", "select * from sales"));
+            fail("未挂 SQL 执行器时 from.sql 必须报错");
+        } catch (ObjException e) {
+            assertTrue(e.getMessage().contains("from.sql"), e.getMessage());
+        }
+        TableSource withSql = base.withQuery(sql -> sales);
+        assertEquals(4, asRows(new ObjEngine(withSql).shape(map("op", "from", "sql", "select * from sales"))).size());
+        assertEquals(4, asRows(new ObjEngine(withSql).shape(map("op", "from", "table", "SALES"))).size());
     }
 
     @Test

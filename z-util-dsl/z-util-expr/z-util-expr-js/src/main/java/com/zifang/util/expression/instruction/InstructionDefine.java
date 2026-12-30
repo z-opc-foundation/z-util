@@ -31,9 +31,12 @@ public class InstructionDefine {
      * 扫描所有带有{@link CommandAnnotation}注解的方法，并注册到指令映射表中
      */
     public static void init() {
+        instructionMap.clear();
         for (Method method : InstructionDefine.class.getMethods()) {
-            String instructionCode = method.getAnnotation(CommandAnnotation.class).value();
-            instructionMap.put(instructionCode, method);
+            CommandAnnotation annotation = method.getAnnotation(CommandAnnotation.class);
+            if (annotation != null) {
+                instructionMap.put(annotation.value(), method);
+            }
         }
     }
 }

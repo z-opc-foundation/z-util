@@ -73,4 +73,25 @@ public class HMMTest {
         assertEquals(3, B.length);
         assertEquals(4, B[0].length);
     }
+    @Test
+    public void testFitUnsupervisedDelegation() {
+        int[] observations = new int[]{0, 1, 2, 1, 0, 2, 2, 1};
+
+        HMM viaFit = new HMM(2, 3);
+        viaFit.fit(observations, 8);
+
+        HMM direct = new HMM(2, 3);
+        direct.fitUnsupervised(observations, 8);
+
+        assertArrayEquals(direct.getPi(), viaFit.getPi(), 1e-12);
+        for (int i = 0; i < 2; i++) {
+            assertArrayEquals(direct.getA()[i], viaFit.getA()[i], 1e-12);
+            assertArrayEquals(direct.getB()[i], viaFit.getB()[i], 1e-12);
+        }
+        assertTrue(Double.isFinite(viaFit.score(observations)));
+        assertThrows(IllegalArgumentException.class, () -> new HMM(2, 3).fit(null, 1));
+        assertThrows(IllegalArgumentException.class, () -> new HMM(2, 3).fit(new int[0], 1));
+        assertThrows(IllegalArgumentException.class, () -> new HMM(2, 3).fit(observations, -1));
+    }
+
 }

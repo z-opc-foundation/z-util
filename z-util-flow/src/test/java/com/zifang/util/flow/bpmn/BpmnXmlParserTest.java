@@ -763,6 +763,74 @@ public class BpmnXmlParserTest {
 
     @Test
     /**
+     * 测试递归解析嵌套 subProcess 内部节点与序列流。
+     */
+    public void testParseNestedSubProcessNodesAndFlows() {
+        String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+                "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" " +
+                "targetNamespace=\"http://bpmn.io/schema/bpmn\">\n" +
+                "  <process id=\"Process_1\" name=\"Nested Process\">\n" +
+                "    <startEvent id=\"Start\"/>\n" +
+                "    <subProcess id=\"Sub_1\" name=\"Outer Sub\">\n" +
+                "      <startEvent id=\"SubStart\"/>\n" +
+                "      <userTask id=\"SubTask\" name=\"Nested Task\"/>\n" +
+                "      <subProcess id=\"Sub_2\" name=\"Inner Sub\">\n" +
+                "        <serviceTask id=\"DeepTask\" name=\"Deep Task\"/>\n" +
+                "        <sequenceFlow id=\"DeepFlow\" sourceRef=\"DeepTask\" targetRef=\"DeepTask2\"/>\n" +
+                "        <serviceTask id=\"DeepTask2\" name=\"Deep Task 2\"/>\n" +
+                "      </subProcess>\n" +
+                "      <endEvent id=\"SubEnd\"/>\n" +
+                "      <sequenceFlow id=\"SubFlow1\" sourceRef=\"SubStart\" targetRef=\"SubTask\"/>\n" +
+                "      <sequenceFlow id=\"SubFlow2\" sourceRef=\"SubTask\" targetRef=\"Sub_2\"/>\n" +
+                "    </subProcess>\n" +
+                "    <endEvent id=\"End\"/>\n" +
+                "    <sequenceFlow id=\"Flow1\" sourceRef=\"Start\" targetRef=\"Sub_1\"/>\n" +
+                "    <sequenceFlow id=\"Flow2\" sourceRef=\"Sub_1\" targetRef=\"End\"/>\n" +
+                "  </process>\n" +
+                "</definitions>";
+
+        BpmnXmlParser parser = new BpmnXmlParser();
+        BpmnDiagram diagram = parser.parse(xml);
+
+        assertNotNull(diagram.getNodeMap().get("Sub_1"));
+        assertNotNull(diagram.getNodeMap().get("SubStart"));
+        assertNotNull(diagram.getNodeMap().get("SubTask"));
+        assertNotNull(diagram.getNodeMap().get("Sub_2"));
+        assertNotNull(diagram.getNodeMap().get("DeepTask"));
+        assertNotNull(diagram.getNodeMap().get("DeepTask2"));
+        assertNotNull(diagram.getNodeMap().get("SubEnd"));
+        assertEquals("subProcess", diagram.getNodeMap().get("Sub_1").getType());
+        assertEquals("Sub_1", diagram.getNodeMap().get("SubStart").getProperty("parentId"));
+        assertEquals("Sub_2", diagram.getNodeMap().get("DeepTask").getProperty("parentId"));
+        assertEquals("Deep Task", diagram.getNodeMap().get("DeepTask").getName());
+
+        assertTrue(diagram.getSequenceFlows().stream().anyMatch(f -> "SubFlow1".equals(f.getId())));
+        assertTrue(diagram.getSequenceFlows().stream().anyMatch(f -> "DeepFlow".equals(f.getId())));
+        assertTrue(diagram.getSequenceFlows().stream().anyMatch(f -> "Flow1".equals(f.getId())));
+        assertEquals(5, diagram.getSequenceFlows().size());
+    }
+
+    @Test
+    /**
+     * 测试 definitions 与节点缺失 name 时的属性读取。
+     */
+    public void testAttributeReadingWithoutDuplicateFallback() {
+        String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+                "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\">\n" +
+                "  <process id=\"P1\" name=\"Process Name\">\n" +
+                "    <startEvent id=\"S1\"/>\n" +
+                "    <endEvent id=\"E1\" name=\"End Node\"/>\n" +
+                "  </process>\n" +
+                "</definitions>";
+        BpmnDiagram diagram = new BpmnXmlParser().parse(xml);
+
+        assertEquals("Process Name", diagram.getName());
+        assertEquals("", diagram.getNodeMap().get("S1").getName());
+        assertEquals("End Node", diagram.getNodeMap().get("E1").getName());
+    }
+
+    @Test
+    /**
      * testNamespaceAwareVsNonNamespaceAware方法。
      */
     public void testNamespaceAwareVsNonNamespaceAware() {

@@ -21,9 +21,36 @@ public interface TableSource {
 
     /**
      * 执行任意 SELECT 取二维结果。默认不支持：纯行数据的用法没有 SQL 引擎。
+     * <p>
+     * 需要 from.sql 时可用 {@link #withQuery(SqlExecutor)} 为任意 TableSource 挂上 SQL 执行器，
+     * 或用 {@link #of(Map, SqlExecutor)} 一步构造。
      */
     default List<Map<String, Object>> query(String sql) {
         throw new ObjException("当前 TableSource 不支持 from.sql 取数, 请改用 from.rows / from.table, 或绑定 InMemoryTables");
+    }
+
+    /**
+     * 为当前 TableSource 挂接 SQL 执行器：rows 仍走原实现，from.sql 委托给 executor。
+     *
+     * @param executor SQL 执行器（不能为 null）
+     * @return 同时支持 from.table 与 from.sql 的 TableSource
+     */
+    default TableSource withQuery(SqlExecutor executor) {
+        if (executor == null) {
+            throw new ObjException("SQL 执行器不能为 null");
+        }
+        TableSource rowSource = this;
+        return new TableSource() {
+            @Override
+            public List<Map<String, Object>> rows(String tableName) {
+                return rowSource.rows(tableName);
+            }
+
+            @Override
+            public List<Map<String, Object>> query(String sql) {
+                return executor.query(sql);
+            }
+        };
     }
 
     static TableSource none() {
@@ -42,6 +69,42 @@ public interface TableSource {
 
     static TableSource of(Map<String, List<Map<String, Object>>> tables) {
         Map<String, List<Map<String, Object>>> copy = new java.util.LinkedHashMap<>(tables);
-        return name -> copy.getOrDefault(name, Collections.emptyList());
+        return new TableSource() {
+            @Override
+            public List<Map<String, Object>> rows(String tableName) {
+                if (tableName == null) {
+                    return Collections.emptyList();
+                }
+                List<Map<String, Object>> direct = copy.get(tableName);
+                if (direct != null) {
+                    return direct;
+                }
+                // 与内存 SQL 引擎一致：表名大小写不敏感，未命中按空表处理
+                for (Map.Entry<String, List<Map<String, Object>>> entry : copy.entrySet()) {
+                    if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(tableName)) {
+                        return entry.getValue();
+                    }
+                }
+                return Collections.emptyList();
+            }
+        };
+    }
+
+    /**
+     * 构造同时支持 from.table 与 from.sql 的内存 TableSource。
+     *
+     * @param tables   表名 → 行数据（表名大小写不敏感，未命中返回空表）
+     * @param executor SQL 执行器（如 {@code VirtualTableEngineAdapter::query}）
+     */
+    static TableSource of(Map<String, List<Map<String, Object>>> tables, SqlExecutor executor) {
+        return of(tables).withQuery(executor);
+    }
+
+    /**
+     * SQL 执行器适配点：把 from.sql 的 SQL 文本交给具体执行实现。
+     */
+    @FunctionalInterface
+    interface SqlExecutor {
+        List<Map<String, Object>> query(String sql);
     }
 }

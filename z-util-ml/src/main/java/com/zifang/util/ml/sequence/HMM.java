@@ -120,11 +120,16 @@ public class HMM {
      * @param nIterations  Number of iterations (for Baum-Welch if implementing unsupervised)
      */
     public void fit(int[] observations, int nIterations) {
-        // For supervised learning, we need states. This method is for
-        // Baum-Welch (unsupervised) training which is optional.
-        // Here we just perform one iteration of EM-like update if states were provided.
-        throw new UnsupportedOperationException(
-                "Supervised fit requires states. Use fit(int[] observations, int[] states, int nIterations)");
+        if (observations == null) {
+            throw new IllegalArgumentException("observations must not be null");
+        }
+        if (observations.length == 0) {
+            throw new IllegalArgumentException("observations must not be empty");
+        }
+        if (nIterations < 0) {
+            throw new IllegalArgumentException("nIterations must be >= 0");
+        }
+        fitUnsupervised(observations, nIterations);
     }
 
     /**

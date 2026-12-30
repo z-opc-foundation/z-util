@@ -31,12 +31,14 @@ public class LinuxHostProbe implements HostProbe {
 
     @Override
     public int openFileDescriptorCount() {
-        if (!Files.isDirectory(PROC_SELF_FD)) {
-            return -1;
-        }
-        try (java.util.stream.Stream<Path> stream = Files.list(PROC_SELF_FD)) {
-            return (int) stream.count();
-        } catch (IOException e) {
+        try {
+            if (!Files.isDirectory(PROC_SELF_FD)) {
+                return -1;
+            }
+            try (java.util.stream.Stream<Path> stream = Files.list(PROC_SELF_FD)) {
+                return (int) stream.count();
+            }
+        } catch (Throwable e) {
             return -1;
         }
     }
@@ -91,12 +93,12 @@ public class LinuxHostProbe implements HostProbe {
     }
 
     private static List<String> readLines(Path path) {
-        if (!Files.isReadable(path)) {
-            return Collections.emptyList();
-        }
         try {
+            if (!Files.isReadable(path)) {
+                return Collections.emptyList();
+            }
             return Files.readAllLines(path, StandardCharsets.UTF_8);
-        } catch (IOException e) {
+        } catch (Throwable e) {
             return Collections.emptyList();
         }
     }

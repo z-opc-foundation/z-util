@@ -26,6 +26,19 @@ public class SqlEngine {
     private static final Set<String> AGGREGATE_FUNCTIONS = new HashSet<>(
             Arrays.asList("COUNT", "SUM", "AVG", "MAX", "MIN", "GROUP_CONCAT"));
 
+    /** SELECT 投影阶段嵌套窗口求值上下文（行号 + 已预计算的窗口列），线程私有。 */
+    private final ThreadLocal<WindowEvalContext> windowEvalContext = new ThreadLocal<>();
+
+    private static final class WindowEvalContext {
+        final int rowIndex;
+        final Map<WindowFuncExpr, List<Object>> values;
+
+        WindowEvalContext(int rowIndex, Map<WindowFuncExpr, List<Object>> values) {
+            this.rowIndex = rowIndex;
+            this.values = values;
+        }
+    }
+
     private final TableRegistry registry;
     private final AtomicLong derivedTableCounter = new AtomicLong();
 
@@ -510,27 +523,32 @@ public class SqlEngine {
         for (int rowIndex = 0; rowIndex < rows.size(); rowIndex++) {
             Map<String, Object> row = rows.get(rowIndex);
             LinkedHashMap<String, Object> projected = new LinkedHashMap<>();
-            for (Expression item : selectItems) {
-                String outputName;
-                Expression expr;
-                if (item instanceof AliasedExpr) {
-                    AliasedExpr aliased = (AliasedExpr) item;
-                    outputName = aliased.getAlias();
-                    expr = aliased.getExpression();
-                } else if (item instanceof ColumnRef) {
-                    ColumnRef col = (ColumnRef) item;
-                    outputName = col.getColumn();
-                    expr = col;
-                } else {
-                    outputName = item.toString();
-                    expr = item;
+            windowEvalContext.set(new WindowEvalContext(rowIndex, windowValues));
+            try {
+                for (Expression item : selectItems) {
+                    String outputName;
+                    Expression expr;
+                    if (item instanceof AliasedExpr) {
+                        AliasedExpr aliased = (AliasedExpr) item;
+                        outputName = aliased.getAlias();
+                        expr = aliased.getExpression();
+                    } else if (item instanceof ColumnRef) {
+                        ColumnRef col = (ColumnRef) item;
+                        outputName = col.getColumn();
+                        expr = col;
+                    } else {
+                        outputName = item.toString();
+                        expr = item;
+                    }
+                    if (expr instanceof WindowFuncExpr) {
+                        List<Object> vals = windowValues.get(expr);
+                        projected.put(outputName, vals != null ? vals.get(rowIndex) : null);
+                    } else {
+                        projected.put(outputName, evaluate(expr, row));
+                    }
                 }
-                if (expr instanceof WindowFuncExpr) {
-                    List<Object> vals = windowValues.get(expr);
-                    projected.put(outputName, vals != null ? vals.get(rowIndex) : null);
-                } else {
-                    projected.put(outputName, evaluate(expr, row));
-                }
+            } finally {
+                windowEvalContext.remove();
             }
             result.add(projected);
         }
@@ -542,16 +560,15 @@ public class SqlEngine {
     /**
      * 对 SELECT 列表里的窗口函数做整体预计算，返回每个窗口调用对应当前行序的取值列。
      * 窗口在 WHERE/GROUP 之后、投影之前的行集上求值；行序保持原样，
-     * 窗口内部的 ORDER BY 只影响编号分配，不改变输出行序（同 SQL 语义）。
+     * 窗口内部的 ORDER BY 只影响编号分配或累计顺序，不改变输出行序（同 SQL 语义）。
+     * <p>
+     * 递归收集 SELECT 表达式里嵌套的窗口调用（如 {@code SUM(x) OVER (...) * 100}）。
      */
     private Map<WindowFuncExpr, List<Object>> computeWindowValues(List<Map<String, Object>> rows,
                                                                   List<Expression> selectItems) {
         List<WindowFuncExpr> windows = new ArrayList<>();
         for (Expression item : selectItems) {
-            Expression expr = item instanceof AliasedExpr ? ((AliasedExpr) item).getExpression() : item;
-            if (expr instanceof WindowFuncExpr) {
-                windows.add((WindowFuncExpr) expr);
-            }
+            collectWindowFunctions(item, windows);
         }
         if (windows.isEmpty()) {
             return Collections.emptyMap();
@@ -561,6 +578,53 @@ public class SqlEngine {
             out.put(w, evaluateWindow(w, rows));
         }
         return out;
+    }
+
+    private void collectWindowFunctions(Expression expr, List<WindowFuncExpr> out) {
+        if (expr == null) {
+            return;
+        }
+        if (expr instanceof WindowFuncExpr) {
+            out.add((WindowFuncExpr) expr);
+            return;
+        }
+        if (expr instanceof AliasedExpr) {
+            collectWindowFunctions(((AliasedExpr) expr).getExpression(), out);
+        } else if (expr instanceof BinaryExpr) {
+            collectWindowFunctions(((BinaryExpr) expr).getLeft(), out);
+            collectWindowFunctions(((BinaryExpr) expr).getRight(), out);
+        } else if (expr instanceof UnaryExpr) {
+            collectWindowFunctions(((UnaryExpr) expr).getOperand(), out);
+        } else if (expr instanceof CastExpr) {
+            collectWindowFunctions(((CastExpr) expr).getExpression(), out);
+        } else if (expr instanceof IsNullExpr) {
+            collectWindowFunctions(((IsNullExpr) expr).getExpression(), out);
+        } else if (expr instanceof BetweenExpr) {
+            BetweenExpr b = (BetweenExpr) expr;
+            collectWindowFunctions(b.getExpression(), out);
+            collectWindowFunctions(b.getLow(), out);
+            collectWindowFunctions(b.getHigh(), out);
+        } else if (expr instanceof InExpr) {
+            InExpr in = (InExpr) expr;
+            collectWindowFunctions(in.getExpression(), out);
+            for (Expression v : in.getValues()) {
+                collectWindowFunctions(v, out);
+            }
+        } else if (expr instanceof CaseExpr) {
+            CaseExpr c = (CaseExpr) expr;
+            collectWindowFunctions(c.getOperand(), out);
+            for (Expression cond : c.getConditions()) {
+                collectWindowFunctions(cond, out);
+            }
+            for (Expression res : c.getResults()) {
+                collectWindowFunctions(res, out);
+            }
+            collectWindowFunctions(c.getElseResult(), out);
+        } else if (expr instanceof FunctionCall) {
+            for (Expression arg : ((FunctionCall) expr).getArguments()) {
+                collectWindowFunctions(arg, out);
+            }
+        }
     }
 
     private List<Object> evaluateWindow(WindowFuncExpr w, List<Map<String, Object>> rows) {
@@ -584,6 +648,17 @@ public class SqlEngine {
         });
 
         String funcName = w.getName().toUpperCase();
+        boolean rankingWindow = "ROW_NUMBER".equals(funcName) || "RANK".equals(funcName)
+                || "DENSE_RANK".equals(funcName);
+        boolean aggregateWindow = isWindowAggregate(funcName);
+        if (!rankingWindow && !aggregateWindow) {
+            throw new SqlException("不支持的窗口函数: " + w.getName()
+                    + "（支持 ROW_NUMBER / RANK / DENSE_RANK，以及 SUM / COUNT / AVG / MAX / MIN 聚合窗口）");
+        }
+        if (aggregateWindow) {
+            validateWindowAggregateArgs(w, funcName);
+        }
+
         List<Object> values = new ArrayList<>(Collections.nCopies(n, null));
         int pos = 0;
         while (pos < n) {
@@ -593,38 +668,92 @@ public class SqlEngine {
                 pos++;
             }
             int end = pos;
-            long rank = 0;
-            long denseRank = 0;
-            for (int i = start; i < end; i++) {
-                int rowIdx = order[i];
-                if (i == start) {
-                    rank = 1;
-                    denseRank = 1;
-                } else {
-                    int prev = order[i - 1];
-                    boolean tied = orderKeysEqual(orderByKeys, finalRows.get(prev), finalRows.get(rowIdx));
-                    if (!tied) {
-                        rank = i - start + 1;
-                        denseRank++;
+            if (rankingWindow) {
+                long rank = 0;
+                long denseRank = 0;
+                for (int i = start; i < end; i++) {
+                    int rowIdx = order[i];
+                    if (i == start) {
+                        rank = 1;
+                        denseRank = 1;
+                    } else {
+                        int prev = order[i - 1];
+                        boolean tied = orderKeysEqual(orderByKeys, finalRows.get(prev), finalRows.get(rowIdx));
+                        if (!tied) {
+                            rank = i - start + 1;
+                            denseRank++;
+                        }
+                    }
+                    switch (funcName) {
+                        case "ROW_NUMBER":
+                            values.set(rowIdx, (long) (i - start + 1));
+                            break;
+                        case "RANK":
+                            values.set(rowIdx, rank);
+                            break;
+                        case "DENSE_RANK":
+                            values.set(rowIdx, denseRank);
+                            break;
+                        default:
+                            break;
                     }
                 }
-                switch (funcName) {
-                    case "ROW_NUMBER":
-                        values.set(rowIdx, (long) (i - start + 1));
-                        break;
-                    case "RANK":
-                        values.set(rowIdx, rank);
-                        break;
-                    case "DENSE_RANK":
-                        values.set(rowIdx, denseRank);
-                        break;
-                    default:
-                        throw new SqlException("不支持的窗口函数: " + w.getName()
-                                + "（当前支持 ROW_NUMBER / RANK / DENSE_RANK）");
+            } else {
+                List<Map<String, Object>> frame = new ArrayList<>();
+                if (orderByKeys.isEmpty()) {
+                    // 无 ORDER BY：整分区聚合，分区内所有行得到同一个值
+                    for (int i = start; i < end; i++) {
+                        frame.add(finalRows.get(order[i]));
+                    }
+                    Object agg = evaluateAggregateFunction(windowAggregateCall(w, funcName), frame);
+                    for (int i = start; i < end; i++) {
+                        values.set(order[i], agg);
+                    }
+                } else {
+                    // 有 ORDER BY：默认 RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW，
+                    // 同序（peer）行一起进入当前帧，累计聚合值相同
+                    int i = start;
+                    while (i < end) {
+                        int peerEnd = i + 1;
+                        while (peerEnd < end && orderKeysEqual(orderByKeys,
+                                finalRows.get(order[i]), finalRows.get(order[peerEnd]))) {
+                            peerEnd++;
+                        }
+                        for (int j = i; j < peerEnd; j++) {
+                            frame.add(finalRows.get(order[j]));
+                        }
+                        Object agg = evaluateAggregateFunction(windowAggregateCall(w, funcName), frame);
+                        for (int j = i; j < peerEnd; j++) {
+                            values.set(order[j], agg);
+                        }
+                        i = peerEnd;
+                    }
                 }
             }
         }
         return values;
+    }
+
+    private boolean isWindowAggregate(String funcName) {
+        return "SUM".equals(funcName) || "COUNT".equals(funcName) || "AVG".equals(funcName)
+                || "MAX".equals(funcName) || "MIN".equals(funcName);
+    }
+
+    private void validateWindowAggregateArgs(WindowFuncExpr w, String funcName) {
+        List<Expression> args = w.getArguments();
+        if (args.isEmpty()) {
+            throw new SqlException("窗口函数 " + w.getName() + " 缺少参数");
+        }
+        if (!"COUNT".equals(funcName) && args.size() != 1) {
+            throw new SqlException("窗口函数 " + w.getName() + " 只支持单参数，实际参数数量: " + args.size());
+        }
+        if (args.size() > 1) {
+            throw new SqlException("窗口函数 " + w.getName() + " 只支持单参数，实际参数数量: " + args.size());
+        }
+    }
+
+    private FunctionCall windowAggregateCall(WindowFuncExpr w, String funcName) {
+        return new FunctionCall(funcName, w.getArguments(), false);
     }
 
     private boolean partitionChanged(List<Expression> partitionBy, Map<String, Object> a, Map<String, Object> b) {
@@ -1229,8 +1358,15 @@ public class SqlEngine {
         }
 
         if (expr instanceof WindowFuncExpr) {
+            WindowEvalContext ctx = windowEvalContext.get();
+            if (ctx != null) {
+                List<Object> vals = ctx.values.get(expr);
+                if (vals != null) {
+                    return vals.get(ctx.rowIndex);
+                }
+            }
             throw new SqlException("窗口函数 " + ((WindowFuncExpr) expr).getName()
-                    + " 仅支持在 SELECT 列表中使用（不支持 WHERE/HAVING/GROUP BY）");
+                    + " 仅支持在 SELECT 列表中使用（不支持 WHERE/HAVING/GROUP BY；ORDER BY 请先起别名再引用）");
         }
 
         throw new SqlException("不支持的表达式类型: " + expr.getClass().getSimpleName());

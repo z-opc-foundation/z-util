@@ -140,11 +140,13 @@ final class OpcodeEffects {
             case Opcodes.IINC:
             case Opcodes.GOTO:
             case Opcodes.GOTO_W:
+            case Opcodes.RETURN:
+                return;
             case Opcodes.JSR:
             case Opcodes.JSR_W:
             case Opcodes.RET:
-            case Opcodes.RETURN:
-                return;
+                throw new ClassVerifyException("帧计算不支持 jsr/ret 指令: "
+                        + Opcodes.mnemonic(opcode) + " (0x" + Integer.toHexString(opcode) + ")", pc);
             // ---------------- 常量
             case Opcodes.ACONST_NULL:
                 ops.push(VerificationType.nullType());
@@ -579,7 +581,7 @@ final class OpcodeEffects {
      * wide 前缀：下标变成 u2
      */
     private static void applyWide(Instruction insn, int pc, StackOps ops) {
-        int widened = insn.byteOperand() & 0xFF;
+        int widened = insn.operandByte(-1) & 0xFF;
         int index = insn.shortOperand();
         switch (widened) {
             case Opcodes.ILOAD:
@@ -606,9 +608,10 @@ final class OpcodeEffects {
             case Opcodes.DSTORE:
                 ops.storeLocal(index, ops.pop(pc));
                 return;
-            case Opcodes.RET:
             case Opcodes.IINC:
                 return;
+            case Opcodes.RET:
+                throw new ClassVerifyException("帧计算不支持 jsr/ret 指令: wide ret", pc);
             default:
                 throw new ClassVerifyException("wide 修饰了非法操作码: 0x" + Integer.toHexString(widened), pc);
         }

@@ -13,12 +13,17 @@ import org.slf4j.LoggerFactory;
 import com.zifang.util.flow.bpmn.BpmnDiagram;
 import com.zifang.util.flow.bpmn.BpmnModelConverter;
 import com.zifang.util.flow.bpmn.BpmnXmlParser;
+import com.zifang.util.flow.config.CacheEngine;
+import com.zifang.util.flow.config.Connector;
+import com.zifang.util.flow.config.Engine;
 import com.zifang.util.flow.config.ExecutableWorkflowNode;
 import com.zifang.util.flow.config.WorkflowConfiguration;
 import com.zifang.util.flow.config.WorkflowNode;
 import com.zifang.util.flow.engine.interfaces.AbstractEngine;
 import com.zifang.util.flow.engine.interfaces.AbstractEngineService;
 import com.zifang.util.flow.engine.interfaces.EngineFactory;
+import com.zifang.util.flow.engine.runtime.ExecutionResult;
+import com.zifang.util.flow.engine.runtime.WorkflowRuntimeEngine;
 
 
 
@@ -80,6 +85,18 @@ public class WorkFlowApplicationContext {
 
     //当前的配置信息,最重要的核心元配置，所有的与执行节点相关的信息全部包裹在执行单元内
     private WorkflowConfiguration workflowConfiguration;
+
+    //缓存引擎配置（缺省使用本地内存实现）
+    private CacheEngine cacheEngine;
+
+    //上下文级本地缓存存储，供内存缓存引擎/节点缓存读写
+    private final Map<String, Object> cacheStore = new LinkedHashMap<>();
+
+    //运行期状态机引擎，驱动执行/暂停/恢复/状态查询
+    private WorkflowRuntimeEngine runtimeEngine;
+
+    //上下文当前的运行状态
+    private volatile String status = "INITIALIZED";
 
     /**
      * WorkFlowApplicationContext方法。
@@ -346,15 +363,95 @@ public class WorkFlowApplicationContext {
 
         //生成可执行task组件
         produceExecutableTask();
+
+        //初始化运行期状态机引擎
+        initialRuntimeEngine();
+    }
+
+    private void initialRuntimeEngine() {
+        this.runtimeEngine = new WorkflowRuntimeEngine();
+        this.runtimeEngine.initialize(workflowConfiguration);
     }
 
     private void initialCacheEngine() {
-        // spark 已弃（2026-10-02）；缓存能力由 executor 模块自行提供，
-        // 这里只占位以保 WorkflowConfiguration.cacheEngine 字段仍有意义。
+        CacheEngine configured = workflowConfiguration.getConfigurations().getCacheEngine();
+        if (configured == null) {
+            this.cacheEngine = new CacheEngine("memory", "local");
+            log.debug("未配置缓存引擎，使用上下文内存缓存");
+        } else {
+            String type = configured.getEngineType();
+            if (type == null || type.trim().isEmpty()) {
+                configured.setEngineType("memory");
+            }
+            if (configured.getCacheEngineService() == null || configured.getCacheEngineService().trim().isEmpty()) {
+                configured.setCacheEngineService("local");
+            }
+            this.cacheEngine = configured;
+        }
+        cacheStore.clear();
+        status = "INITIALIZED";
     }
 
     private void validate() {
+        if (workflowConfiguration == null) {
+            throw new IllegalArgumentException("工作流配置不能为空");
+        }
+        if (workflowConfiguration.getConfigurations() == null) {
+            throw new IllegalArgumentException("工作流全局配置 configurations 不能为空");
+        }
+        Engine engine = workflowConfiguration.getConfigurations().getEngine();
+        if (engine == null || engine.getType() == null || engine.getType().trim().isEmpty()) {
+            throw new IllegalArgumentException("执行引擎配置 engine.type 不能为空");
+        }
+        CacheEngine configuredCache = workflowConfiguration.getConfigurations().getCacheEngine();
+        if (configuredCache != null && configuredCache.getEngineType() != null
+                && configuredCache.getEngineType().trim().isEmpty()) {
+            throw new IllegalArgumentException("缓存引擎类型不能为空白字符串");
+        }
+        List<WorkflowNode> nodeList = workflowConfiguration.getWorkflowNodeList();
+        if (nodeList == null) {
+            throw new IllegalArgumentException("工作流节点列表 workflowNodeList 不能为空");
+        }
+        Set<String> ids = new HashSet<>();
+        for (WorkflowNode node : nodeList) {
+            if (node == null) {
+                throw new IllegalArgumentException("工作流节点列表包含 null 节点");
+            }
+            String nodeId = node.getNodeId();
+            if (nodeId == null || nodeId.trim().isEmpty()) {
+                throw new IllegalArgumentException("节点 nodeId 不能为空");
+            }
+            if (!ids.add(nodeId)) {
+                throw new IllegalArgumentException("存在重名节点: " + nodeId);
+            }
+            Connector connector = node.getConnector();
+            if (connector != null) {
+                checkConnections(nodeId, connector.getPre(), ids, nodeList, "pre");
+                checkConnections(nodeId, connector.getPost(), ids, nodeList, "post");
+            }
+        }
+    }
 
+    private void checkConnections(String nodeId, List<String> targets, Set<String> knownIds,
+                                  List<WorkflowNode> nodeList, String direction) {
+        if (targets == null) {
+            return;
+        }
+        Set<String> allIds = new HashSet<>(knownIds);
+        for (WorkflowNode n : nodeList) {
+            allIds.add(n.getNodeId());
+        }
+        for (String target : targets) {
+            if (target == null || target.trim().isEmpty()) {
+                throw new IllegalArgumentException("节点 " + nodeId + " 的 " + direction + " 连接包含空节点ID");
+            }
+            if (target.equals(nodeId)) {
+                throw new IllegalArgumentException("节点 " + nodeId + " 的 " + direction + " 连接不能指向自身");
+            }
+            if (!allIds.contains(target)) {
+                throw new IllegalArgumentException("节点 " + nodeId + " 的 " + direction + " 连接引用了不存在的节点: " + target);
+            }
+        }
     }
 
     private void initialEngine() {
@@ -411,19 +508,31 @@ public class WorkFlowApplicationContext {
 
     private void initialConnectionNetWord() {
         for (ExecutableWorkflowNode executableWorkNode : executableWorkNodes) {
-
+            if (executableWorkNode.getConnector() == null) {
+                continue;
+            }
             List<String> pre = executableWorkNode.getConnector().getPre();
 
             List<String> post = executableWorkNode.getConnector().getPost();
 
             //将每个前置节点内的后置节点列表增加自身
-            for (String connectNodeId : pre) {
-                executableWorkNodeIdMap.get(connectNodeId).putPost(executableWorkNode);
+            if (pre != null) {
+                for (String connectNodeId : pre) {
+                    ExecutableWorkflowNode preNode = executableWorkNodeIdMap.get(connectNodeId);
+                    if (preNode != null) {
+                        preNode.putPost(executableWorkNode);
+                    }
+                }
             }
 
             //将每个后置节点的前置节点列表增加自身
-            for (String connectNodeId : post) {
-                executableWorkNodeIdMap.get(connectNodeId).putPre(executableWorkNode);
+            if (post != null) {
+                for (String connectNodeId : post) {
+                    ExecutableWorkflowNode postNode = executableWorkNodeIdMap.get(connectNodeId);
+                    if (postNode != null) {
+                        postNode.putPre(executableWorkNode);
+                    }
+                }
             }
         }
     }
@@ -431,10 +540,19 @@ public class WorkFlowApplicationContext {
     private void initialEngineService() {
         for (ExecutableWorkflowNode executableWorkNode : executableWorkNodes) {
             if (executableWorkNode.getAbstractEngineService() == null) {
+                if (executableWorkNode.getAbstractEngine() == null) {
+                    log.warn("节点 {} 没有可用执行引擎，跳过服务绑定", executableWorkNode.getNodeId());
+                    continue;
+                }
                 //通过每个节点自己的引擎与 执行单元， 得到真正的单元执行服务者
                 AbstractEngineService abstractEngineService = executableWorkNode
                         .getAbstractEngine()
                         .getRegisteredEngineService(executableWorkNode.getServiceUnit());
+                if (abstractEngineService == null) {
+                    log.warn("节点 {} 的服务单元 {} 未注册执行服务，跳过服务绑定",
+                            executableWorkNode.getNodeId(), executableWorkNode.getServiceUnit());
+                    continue;
+                }
                 //对执行上下文 放入当前的实例
                 abstractEngineService.setWorkFlowApplicationContext(this);
                 //对执行单元赋予单元执行服务者
@@ -444,7 +562,9 @@ public class WorkFlowApplicationContext {
     }
 
     private void transformWorkFlowNode() {
-
+        if (workflowConfiguration.getWorkflowNodeList() == null) {
+            return;
+        }
         //遍历nodeList,将每一个节点的信息使用可执行node进行包装
         for (WorkflowNode workflowNode : workflowConfiguration.getWorkflowNodeList()) {
 
@@ -478,7 +598,31 @@ public class WorkFlowApplicationContext {
      * 返回当前的上下文的全量信息
      */
     public Object getDescriptionMsg() {
-        return null;
+        Map<String, Object> description = new LinkedHashMap<>();
+        description.put("workFlowApplicationContextId", workFlowApplicationContextId);
+        description.put("filePath", filePath);
+        description.put("status", getStatus());
+        description.put("cacheEngine", cacheEngine);
+        description.put("nodeCount", executableWorkNodes == null ? 0 : executableWorkNodes.size());
+        if (workflowConfiguration != null && workflowConfiguration.getConfigurations() != null) {
+            Engine engine = workflowConfiguration.getConfigurations().getEngine();
+            description.put("engineType", engine == null ? null : engine.getType());
+            description.put("engineMode", engine == null ? null : engine.getMode());
+            description.put("workflowConfigurationId",
+                    workflowConfiguration.getConfigurations().getWorkflowConfigurationId());
+        }
+        Map<String, String> nodeStatus = new LinkedHashMap<>();
+        if (executableWorkNodes != null) {
+            for (ExecutableWorkflowNode node : executableWorkNodes) {
+                nodeStatus.put(node.getNodeId(), node.getStatus());
+            }
+        }
+        description.put("nodeStatus", nodeStatus);
+        if (runtimeEngine != null) {
+            description.put("runtimeStatus", runtimeEngine.getCurrentResult().getStatus());
+            description.put("pendingUserTasks", new ArrayList<>(runtimeEngine.getPendingUserTasks()));
+        }
+        return description;
     }
 
     /**
@@ -494,18 +638,31 @@ public class WorkFlowApplicationContext {
 
         for (WorkflowNode workflowNode : workflowConfiguration.getWorkflowNodeList()) {
 
+            if (workflowNode.getConnector() == null) {
+                continue;
+            }
             List<String> pre = workflowNode.getConnector().getPre();
 
             List<String> post = workflowNode.getConnector().getPost();
 
             //将每个前置节点内的后置节点列表增加自身
-            for (String connectNodeId : pre) {
-                workflowNodeMap.get(connectNodeId).putPost(workflowNode.getNodeId());
+            if (pre != null) {
+                for (String connectNodeId : pre) {
+                    WorkflowNode preNode = workflowNodeMap.get(connectNodeId);
+                    if (preNode != null && preNode.getConnector() != null) {
+                        preNode.putPost(workflowNode.getNodeId());
+                    }
+                }
             }
 
             //将每个后置节点的前置节点列表增加自身
-            for (String connectNodeId : post) {
-                executableWorkNodeIdMap.get(connectNodeId).putPre(connectNodeId);
+            if (post != null) {
+                for (String connectNodeId : post) {
+                    WorkflowNode postNode = workflowNodeMap.get(connectNodeId);
+                    if (postNode != null && postNode.getConnector() != null) {
+                        postNode.putPre(workflowNode.getNodeId());
+                    }
+                }
             }
         }
     }
@@ -531,26 +688,208 @@ public class WorkFlowApplicationContext {
      * refreshExecutableNodeByWorkflowConfiguration方法。
      */
     public void refreshExecutableNodeByWorkflowConfiguration() {
+        //配置变更后重建可执行节点，避免残留已删除节点或重复的 pre/post 引用
+        executableWorkNodes = new ArrayList<>();
+        executableWorkNodeIdMap = new LinkedHashMap<>();
         transformWorkFlowNode();
         connectWorkFlowNode();
+        produceExecutableTask();
+        initialRuntimeEngine();
     }
 
+    /**
+     * 判断节点是否存在。
+     */
+    public boolean containsWorkflowNode(String nodeId) {
+        if (nodeId == null || workflowConfiguration == null
+                || workflowConfiguration.getWorkflowNodeList() == null) {
+            return false;
+        }
+        for (WorkflowNode node : workflowConfiguration.getWorkflowNodeList()) {
+            if (nodeId.equals(node.getNodeId())) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /**
      * replaceWorkflowNode方法。
      * * @param workflowNode WorkflowNode类型参数
      */
     public void replaceWorkflowNode(WorkflowNode workflowNode) {
-
-        Integer nodeId = Integer.parseInt(workflowNode.getNodeId());
+        if (workflowNode == null || workflowNode.getNodeId() == null) {
+            throw new IllegalArgumentException("待替换节点及其 nodeId 不能为空");
+        }
+        String nodeId = workflowNode.getNodeId();
 
         List<WorkflowNode> workflowNodes = workflowConfiguration.getWorkflowNodeList();
 
-        //先删除
-        workflowNodes.removeIf(e -> nodeId.equals(e.getNodeId()));
+        int index = -1;
+        for (int i = 0; i < workflowNodes.size(); i++) {
+            if (nodeId.equals(workflowNodes.get(i).getNodeId())) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) {
+            throw new IllegalArgumentException("节点不存在: " + nodeId);
+        }
+        workflowNodes.set(index, workflowNode);
+    }
 
-        //再增加
-        workflowNodes.add(workflowNode);
+    // -------- 缓存引擎访问 --------
+
+    public CacheEngine getCacheEngine() {
+        return cacheEngine;
+    }
+
+    public Map<String, Object> getCacheStore() {
+        return cacheStore;
+    }
+
+    public Object cacheGet(String key) {
+        return cacheStore.get(key);
+    }
+
+    public void cachePut(String key, Object value) {
+        if (key != null) {
+            cacheStore.put(key, value);
+        }
+    }
+
+    public Object cacheRemove(String key) {
+        return cacheStore.remove(key);
+    }
+
+    public int cacheSize() {
+        return cacheStore.size();
+    }
+
+    // -------- 运行控制 --------
+
+    protected WorkflowRuntimeEngine getRuntimeEngine() {
+        return runtimeEngine;
+    }
+
+    public String getStatus() {
+        if (runtimeEngine != null) {
+            return runtimeEngine.getCurrentResult().getStatus();
+        }
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    /**
+     * 执行工作流至结束或等待点。
+     */
+    public ExecutionResult start() {
+        ensureRuntimeEngine();
+        ExecutionResult result = runtimeEngine.start();
+        status = result.getStatus();
+        return result;
+    }
+
+    /**
+     * 单步执行到指定节点后中止；nodeId 为空时执行至结束/等待点。
+     */
+    public ExecutionResult startReferTo(String nodeId) {
+        ensureRuntimeEngine();
+        ExecutionResult result;
+        if (nodeId == null || nodeId.trim().isEmpty()) {
+            result = runtimeEngine.start();
+        } else {
+            if (!containsWorkflowNode(nodeId)) {
+                throw new IllegalArgumentException("目标节点不存在: " + nodeId);
+            }
+            result = runtimeEngine.startTo(nodeId);
+        }
+        status = result.getStatus();
+        return result;
+    }
+
+    /**
+     * 强制暂停当前上下文。
+     */
+    public boolean forcePause() {
+        if (runtimeEngine == null) {
+            status = "PAUSED";
+            return true;
+        }
+        runtimeEngine.pause();
+        status = runtimeEngine.getCurrentResult().getStatus();
+        return "PAUSED".equals(status);
+    }
+
+    /**
+     * 恢复已暂停的上下文。
+     */
+    public boolean resume() {
+        if (runtimeEngine == null) {
+            status = "RUNNING";
+            return true;
+        }
+        runtimeEngine.resumePaused();
+        status = runtimeEngine.getCurrentResult().getStatus();
+        return "RUNNING".equals(status);
+    }
+
+    private void ensureRuntimeEngine() {
+        if (runtimeEngine == null) {
+            if (workflowConfiguration == null) {
+                throw new IllegalStateException("工作流上下文尚未初始化配置");
+            }
+            initialRuntimeEngine();
+        }
+    }
+
+    /**
+     * 重置指定节点及其所有下游节点回初始状态。
+     */
+    public boolean resetNodeAndDownstream(String nodeId) {
+        if (nodeId == null || !executableWorkNodeIdMap.containsKey(nodeId)) {
+            return false;
+        }
+        Deque<String> queue = new ArrayDeque<>();
+        Set<String> visited = new HashSet<>();
+        queue.add(nodeId);
+        while (!queue.isEmpty()) {
+            String current = queue.poll();
+            if (!visited.add(current)) {
+                continue;
+            }
+            ExecutableWorkflowNode node = executableWorkNodeIdMap.get(current);
+            if (node == null) {
+                continue;
+            }
+            node.setStatus(com.zifang.util.flow.config.NodeLifeCycle.PREPARED);
+            node.setIsCalled(0);
+            for (ExecutableWorkflowNode post : node.getPost()) {
+                queue.add(post.getNodeId());
+            }
+        }
+        //清空执行记录，下次执行时按当前配置重建运行时引擎
+        runtimeEngine = null;
+        status = "PREPARED";
+        return true;
+    }
+
+    /**
+     * 重置上下文内所有节点。
+     */
+    public boolean resetAllNodes() {
+        if (executableWorkNodes != null) {
+            for (ExecutableWorkflowNode node : executableWorkNodes) {
+                node.setStatus(com.zifang.util.flow.config.NodeLifeCycle.PREPARED);
+                node.setIsCalled(0);
+            }
+        }
+        runtimeEngine = null;
+        status = "PREPARED";
+        return true;
     }
 
     /**

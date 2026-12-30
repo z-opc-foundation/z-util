@@ -41,4 +41,24 @@ public class OperatorStack {
         return stack.pop();
     }
 
+    /**
+     * 查看栈顶元素，不弹出；空栈返回 null
+     */
+    public Object peek() {
+        return stack.isEmpty() ? null : stack.peek();
+    }
+
+    /**
+     * 是否为空栈
+     */
+    public boolean isEmpty() {
+        return stack.isEmpty();
+    }
+
+    /**
+     * 当前栈深度
+     */
+    public int size() {
+        return stack.size();
+    }
 }

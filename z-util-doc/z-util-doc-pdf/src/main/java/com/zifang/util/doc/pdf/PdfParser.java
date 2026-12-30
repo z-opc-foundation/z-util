@@ -33,9 +33,9 @@ public final class PdfParser implements PdfDict.RefResolver {
         while (xrefPos > 0 && guard++ < 64) {
             xrefPos = parseXrefSection(xrefPos);
         }
-        PdfDict encrypt = getTrailerDict("Encrypt");
-        if (encrypt != null) {
-            throw new DocParseException("encrypted PDF is not supported");
+        if (trailer != null && trailer.has("Encrypt")) {
+            throw new DocParseException("encrypted PDF is not supported: trailer 含 /Encrypt，"
+                    + "当前仅支持未加密 PDF（不支持 PDF 标准安全处理器解密）");
         }
         return trailer;
     }

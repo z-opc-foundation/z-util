@@ -6,7 +6,6 @@ import com.zifang.util.flow.bpmn.BpmnXmlParser;
 import com.zifang.util.flow.config.WorkflowConfiguration;
 import com.zifang.util.flow.persistence.FileWorkflowPersistencePlugin;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.Rule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

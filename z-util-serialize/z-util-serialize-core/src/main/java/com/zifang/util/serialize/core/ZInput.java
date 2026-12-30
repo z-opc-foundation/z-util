@@ -1,5 +1,6 @@
 package com.zifang.util.serialize.core;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,22 +13,46 @@ import java.io.InputStream;
 public final class ZInput {
 
     private final InputStream in;
+    /** 单字节预读缓存：-2 表示无缓存，-1 表示已到 EOF，>=0 为预读字节。 */
+    private int lookahead = -2;
 
     public ZInput(InputStream in) {
         this.in = in;
     }
 
+    public ZInput(byte[] data) {
+        this(new ByteArrayInputStream(data));
+    }
+
+    private int readRawByte() throws IOException {
+        if (lookahead != -2) {
+            int b = lookahead;
+            if (b >= 0) {
+                lookahead = -2;
+            }
+            return b;
+        }
+        return in.read();
+    }
+
+    private int peekByte() throws IOException {
+        if (lookahead == -2) {
+            lookahead = in.read();
+        }
+        return lookahead;
+    }
+
     /** 读 1 字节。返回 -1 表示 EOF。 */
     public int readByte() throws IOException {
-        return in.read();
+        return readRawByte();
     }
 
     /** 读固定 4 字节（小端）。 */
     public int readFixed32() throws IOException {
-        int b0 = in.read();
-        int b1 = in.read();
-        int b2 = in.read();
-        int b3 = in.read();
+        int b0 = readRawByte();
+        int b1 = readRawByte();
+        int b2 = readRawByte();
+        int b3 = readRawByte();
         if ((b0 | b1 | b2 | b3) < 0) {
             throw new IOException("Unexpected EOF reading fixed32");
         }
@@ -47,7 +72,7 @@ public final class ZInput {
         int shift = 0;
         int b;
         do {
-            b = in.read();
+            b = readRawByte();
             if (b < 0) throw new IOException("Unexpected EOF in varint");
             value |= (b & 0x7F) << shift;
             shift += 7;
@@ -62,7 +87,7 @@ public final class ZInput {
         int shift = 0;
         int b;
         do {
-            b = in.read();
+            b = readRawByte();
             if (b < 0) throw new IOException("Unexpected EOF in varint");
             value |= ((long) (b & 0x7F)) << shift;
             shift += 7;
@@ -92,6 +117,9 @@ public final class ZInput {
     /** 读 length-delimited 字段：varint(length) + bytes。 */
     public byte[] readLengthDelimited() throws IOException {
         int len = readVarInt();
+        if (len < 0) {
+            throw new IOException("Negative length: " + len);
+        }
         byte[] data = new byte[len];
         readFully(data, 0, len);
         return data;
@@ -100,6 +128,9 @@ public final class ZInput {
     /** 读 length-delimited 字段到提供的字节数组（避免分配）。 */
     public int readLengthDelimited(byte[] dst, int dstOffset) throws IOException {
         int len = readVarInt();
+        if (len < 0) {
+            throw new IOException("Negative length: " + len);
+        }
         readFully(dst, dstOffset, len);
         return len;
     }
@@ -126,16 +157,46 @@ public final class ZInput {
 
     /** 读完全部 N 字节（阻塞直至填满或 EOF）。 */
     public void readFully(byte[] buf, int offset, int length) throws IOException {
+        if (length <= 0) {
+            return;
+        }
         int total = 0;
+        if (lookahead != -2) {
+            int b = readRawByte();
+            if (b < 0) {
+                throw new IOException("Unexpected EOF");
+            }
+            buf[offset] = (byte) b;
+            total = 1;
+        }
         while (total < length) {
             int n = in.read(buf, offset + total, length - total);
             if (n < 0) throw new IOException("Unexpected EOF");
-            total += n;
+            if (n == 0) {
+                int b = in.read();
+                if (b < 0) {
+                    throw new IOException("Unexpected EOF");
+                }
+                buf[offset + total] = (byte) b;
+                total++;
+            } else {
+                total += n;
+            }
         }
     }
 
     public long skip(long n) throws IOException {
+        if (n <= 0) {
+            return 0;
+        }
         long total = 0;
+        if (lookahead != -2) {
+            if (lookahead < 0) {
+                return 0;
+            }
+            lookahead = -2;
+            total = 1;
+        }
         while (total < n) {
             long skipped = in.skip(n - total);
             if (skipped <= 0) {
@@ -149,20 +210,16 @@ public final class ZInput {
     }
 
     /** 是否还有数据可读（流未到末尾）。
-     * <p>实现：peek 1 字节，看是否返回 -1。</p>
+     * <p>使用单字节预读缓存，兼容 {@code markSupported()==false} 的流。</p>
      */
     public boolean hasMore() throws IOException {
+        if (lookahead != -2) {
+            return lookahead >= 0;
+        }
         if (in instanceof java.io.ByteArrayInputStream) {
             return ((java.io.ByteArrayInputStream) in).available() > 0;
         }
-        // 通用实现：mark/reset 支持，或临时读取
-        if (in.markSupported()) {
-            in.mark(1);
-            int b = in.read();
-            in.reset();
-            return b >= 0;
-        }
-        return false;  // 不支持 mark 的流按 EOF 处理
+        return peekByte() >= 0;
     }
 
     /** 把当前流剩余读到一个 ByteArrayOutputStream（用于 tag-skipping）。 */

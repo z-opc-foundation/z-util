@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WordDocReaderTest {
@@ -286,6 +287,29 @@ class WordDocReaderTest {
         String text = reader.read(cfb.build()).toPlainText();
         assertTrue(text.contains("See the link end"), text);
         assertFalse(text.contains("HYPERLINK"), text);
+    }
+
+    @Test
+    void wordVersionBoundaryAndShortFibRejectedClearly() {
+        com.zifang.util.doc.DocParseException old = assertThrows(
+                com.zifang.util.doc.DocParseException.class, () -> {
+                    byte[] b = new byte[16];
+                    u16(b, 2, 0x00C0); // nFib = 192 (Word 6/95)
+                    WordBinaryParser.checkVersion(b);
+                });
+        assertTrue(old.getMessage().contains("nFib=192"), old.getMessage());
+        assertTrue(old.getMessage().contains("Word 97-2003"), old.getMessage());
+
+        byte[] ok = new byte[16];
+        u16(ok, 2, 0x00C1); // nFib = 193
+        WordBinaryParser.checkVersion(ok);
+
+        assertThrows(com.zifang.util.doc.DocParseException.class,
+                () -> WordBinaryParser.checkVersion(null));
+        assertThrows(com.zifang.util.doc.DocParseException.class,
+                () -> WordBinaryParser.checkVersion(new byte[0]));
+        assertThrows(com.zifang.util.doc.DocParseException.class,
+                () -> WordBinaryParser.checkVersion(new byte[]{1, 2, 3}));
     }
 
     private static void u16le(ByteArrayOutputStream out, int v) {

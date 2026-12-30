@@ -1,10 +1,16 @@
 package com.zifang.util.expr.sql.engine;
 
 import com.zifang.util.expr.sql.SqlException;
+import com.zifang.util.expr.sql.engine.ast.DeleteStmt;
+import com.zifang.util.expr.sql.engine.ast.DmlStatement;
 import com.zifang.util.expr.sql.engine.ast.Expression;
+import com.zifang.util.expr.sql.engine.ast.InsertStmt;
 import com.zifang.util.expr.sql.engine.ast.SelectStmt;
+import com.zifang.util.expr.sql.engine.ast.UpdateStmt;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -149,6 +155,105 @@ public class VirtualTableEngine {
     public List<Map<String, Object>> query(String sql) {
         SelectStmt stmt = astBuilder.parse(sql);
         return engine.execute(stmt);
+    }
+
+    /**
+     * 执行 DML 语句（INSERT / UPDATE / DELETE），返回受影响行数。
+     * <p>
+     * 语义说明：
+     * <ul>
+     *   <li>INSERT：支持单行/多行 VALUES，支持显式列清单（缺省列置 null）；无列清单时按表列顺序绑定</li>
+     *   <li>UPDATE：SET 中所有右侧表达式都基于修改前的行求值（同 SQL 语义），WHERE 过滤目标行</li>
+     *   <li>DELETE：WHERE 为空时删除全表行</li>
+     *   <li>增删改后同步表列集合与已创建的列索引</li>
+     * </ul>
+     *
+     * @param sql INSERT / UPDATE / DELETE 语句
+     * @return 插入/更新/删除的行数
+     * @throws SqlException 语句不是 DML、表不存在或表达式求值失败
+     */
+    public int executeUpdate(String sql) {
+        DmlStatement stmt = astBuilder.parseDml(sql);
+        if (stmt instanceof InsertStmt) {
+            return executeInsert((InsertStmt) stmt);
+        }
+        if (stmt instanceof UpdateStmt) {
+            return executeUpdateStmt((UpdateStmt) stmt);
+        }
+        if (stmt instanceof DeleteStmt) {
+            return executeDelete((DeleteStmt) stmt);
+        }
+        throw new SqlException("不支持的 DML 语句类型: " + stmt.getClass().getSimpleName());
+    }
+
+    private int executeInsert(InsertStmt stmt) {
+        VirtualTable table = registry.getTable(stmt.getTableName());
+        List<String> targetColumns;
+        if (!stmt.getColumns().isEmpty()) {
+            targetColumns = stmt.getColumns();
+        } else {
+            targetColumns = table.getColumnNames();
+            if (targetColumns.isEmpty()) {
+                throw new SqlException("表 " + stmt.getTableName()
+                        + " 没有列定义（空表），INSERT 需显式指定列清单");
+            }
+        }
+        if (stmt.getValueRows().isEmpty()) {
+            throw new SqlException("INSERT 缺少 VALUES 行");
+        }
+
+        List<Map<String, Object>> newRows = new ArrayList<>();
+        for (List<Expression> valueRow : stmt.getValueRows()) {
+            if (valueRow.size() != targetColumns.size()) {
+                throw new SqlException("INSERT 值数量(" + valueRow.size() + ")与列数量("
+                        + targetColumns.size() + ")不匹配");
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            // 显式列清单未覆盖的现有列按 SQL 语义置 null
+            for (String existing : table.getColumnNames()) {
+                row.put(existing, null);
+            }
+            for (int i = 0; i < targetColumns.size(); i++) {
+                Object val = engine.evaluate(valueRow.get(i), Collections.emptyMap());
+                row.put(targetColumns.get(i), val);
+            }
+            newRows.add(row);
+        }
+        table.addRows(newRows);
+        return newRows.size();
+    }
+
+    private int executeUpdateStmt(UpdateStmt stmt) {
+        VirtualTable table = registry.getTable(stmt.getTableName());
+        if (stmt.getAssignments().isEmpty()) {
+            throw new SqlException("UPDATE 缺少 SET 赋值项");
+        }
+        List<Map<String, Object>> rows = table.getRows();
+        Map<Integer, Map<String, Object>> updates = new LinkedHashMap<>();
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> row = rows.get(i);
+            if (stmt.getWhereClause() == null || engine.evaluateBool(stmt.getWhereClause(), row)) {
+                Map<String, Object> values = new LinkedHashMap<>();
+                // RHS 全部基于修改前的行求值，避免 SET a = b, b = a 受前一项影响
+                for (UpdateStmt.Assignment assignment : stmt.getAssignments()) {
+                    values.put(assignment.getColumn(), engine.evaluate(assignment.getValue(), row));
+                }
+                updates.put(i, values);
+            }
+        }
+        return table.applyUpdates(updates);
+    }
+
+    private int executeDelete(DeleteStmt stmt) {
+        VirtualTable table = registry.getTable(stmt.getTableName());
+        List<Map<String, Object>> rows = table.getRows();
+        List<Integer> toRemove = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            if (stmt.getWhereClause() == null || engine.evaluateBool(stmt.getWhereClause(), rows.get(i))) {
+                toRemove.add(i);
+            }
+        }
+        return table.removeRows(toRemove);
     }
 
     /**

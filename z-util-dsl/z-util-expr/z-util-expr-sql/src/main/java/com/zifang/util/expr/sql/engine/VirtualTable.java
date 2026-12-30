@@ -16,7 +16,15 @@ public class VirtualTable {
     private final Map<String, Map<Object, List<Integer>>> indexes = new HashMap<>();
 
     public VirtualTable(List<Map<String, Object>> rows) {
-        this.rows = rows != null ? rows : Collections.emptyList();
+        // 内部持有可变副本，INSERT/UPDATE/DELETE 直接维护表数据（不反向修改调用方传入的集合与行 Map）
+        this.rows = new ArrayList<>();
+        if (rows != null) {
+            for (Map<String, Object> row : rows) {
+                if (row != null) {
+                    this.rows.add(new LinkedHashMap<>(row));
+                }
+            }
+        }
         this.columns = inferColumns(this.rows);
     }
 
@@ -117,6 +125,95 @@ public class VirtualTable {
         if (columnName == null) return null;
         Map<Object, List<Integer>> index = indexes.get(columnName.toLowerCase());
         return index != null ? index.keySet() : null;
+    }
+
+    // ==================== 数据维护（DML 用） ====================
+
+    /**
+     * 插入多行（行内容做浅拷贝，避免调用方后续修改影响表数据），并同步列集合与索引。
+     */
+    public void addRows(List<Map<String, Object>> newRows) {
+        if (newRows == null || newRows.isEmpty()) {
+            return;
+        }
+        for (Map<String, Object> row : newRows) {
+            if (row == null) {
+                continue;
+            }
+            Map<String, Object> copy = new LinkedHashMap<>(row);
+            rows.add(copy);
+            columns.addAll(copy.keySet());
+        }
+        rebuildIndexes();
+    }
+
+    /**
+     * 批量更新指定行索引上的列值，并同步列集合与索引。
+     *
+     * @param updates 行索引 → 需要覆盖的列值
+     * @return 实际更新的行数
+     */
+    public int applyUpdates(Map<Integer, Map<String, Object>> updates) {
+        if (updates == null || updates.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (Map.Entry<Integer, Map<String, Object>> entry : updates.entrySet()) {
+            int index = entry.getKey();
+            if (index < 0 || index >= rows.size()) {
+                continue;
+            }
+            Map<String, Object> values = entry.getValue();
+            if (values == null) {
+                continue;
+            }
+            rows.get(index).putAll(values);
+            columns.addAll(values.keySet());
+            count++;
+        }
+        if (count > 0) {
+            rebuildIndexes();
+        }
+        return count;
+    }
+
+    /**
+     * 删除指定行索引（无序），并同步索引。
+     *
+     * @return 实际删除的行数
+     */
+    public int removeRows(Collection<Integer> indices) {
+        if (indices == null || indices.isEmpty()) {
+            return 0;
+        }
+        List<Integer> sorted = new ArrayList<>(new LinkedHashSet<>(indices));
+        sorted.sort(Collections.reverseOrder());
+        int removed = 0;
+        for (int index : sorted) {
+            if (index >= 0 && index < rows.size()) {
+                rows.remove(index);
+                removed++;
+            }
+        }
+        if (removed > 0) {
+            rebuildIndexes();
+        }
+        return removed;
+    }
+
+    /**
+     * 按当前行数据重建全部已创建索引（行增删改后调用）。
+     */
+    public void rebuildIndexes() {
+        for (String colLower : new ArrayList<>(indexes.keySet())) {
+            Map<Object, List<Integer>> index = new HashMap<>();
+            for (int i = 0; i < rows.size(); i++) {
+                Object val = getCellValue(rows.get(i), colLower);
+                if (val == null) continue;
+                index.computeIfAbsent(val, k -> new ArrayList<>()).add(i);
+            }
+            indexes.put(colLower, index);
+        }
     }
 
     // ==================== 数据访问 ====================
