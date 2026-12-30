@@ -3,7 +3,7 @@
 """反向钉：check_ignored_bugs.py 必须「该拦的拦住 + 不该拦的放行」。
 
 判据口径（与守卫一致）：
-  - 只扫 `/src/test/` 下的 @Ignore / @org.junit.Ignore；
+  - 只扫 `/src/test/` 下的 @Ignore / @org.junit.Ignore / @Disabled / @org.junit.jupiter.api.Disabled；
   - 只在 reason 文本命中禁用词（实现 bug / 是 stub / 逻辑问题 / 待修复 …）时判违规；
   - 裸 @Ignore（无 reason）不在范围内；正当理由（需要数据库等）不命中。
 """
@@ -87,6 +87,38 @@ def green_bare_ignore(root):
           '}\n')
 
 
+def red_disabled_known_bug(root):
+    write(root, "mod/src/test/java/com/x/FooTest.java",
+          'public class FooTest {\n'
+          '    @Disabled("实现 bug，结果与预期不符")\n'
+          '    void t() {}\n'
+          '}\n')
+
+
+def red_qualified_disabled_english(root):
+    write(root, "mod/src/test/java/com/x/FooTest.java",
+          'public class FooTest {\n'
+          '    @org.junit.jupiter.api.Disabled("known bug in sum()")\n'
+          '    void t() {}\n'
+          '}\n')
+
+
+def green_disabled_legit_reason(root):
+    write(root, "mod/src/test/java/com/x/FooTest.java",
+          'public class FooTest {\n'
+          '    @Disabled("需要 MySQL 数据库连接")\n'
+          '    void t() {}\n'
+          '}\n')
+
+
+def green_bare_disabled(root):
+    write(root, "mod/src/test/java/com/x/FooTest.java",
+          'public class FooTest {\n'
+          '    @Disabled\n'
+          '    void t() {}\n'
+          '}\n')
+
+
 def green_main_source_not_scanned(root):
     write(root, "mod/src/main/java/com/x/Foo.java",
           'public class Foo {\n'
@@ -102,6 +134,10 @@ def main():
         case("reason 是正当理由 ⇒ 必须绿", green_legit_reason, 0),
         case("裸 @Ignore（无 reason）⇒ 必须绿（不在判据内）", green_bare_ignore, 0),
         case("主源码里的 @Ignore ⇒ 必须绿（只扫测试源码）", green_main_source_not_scanned, 0),
+        case("@Disabled 写「实现 bug」⇒ 必须红", red_disabled_known_bug, 1),
+        case("@org.junit.jupiter.api.Disabled 写 known bug ⇒ 必须红", red_qualified_disabled_english, 1),
+        case("@Disabled 是正当理由 ⇒ 必须绿", green_disabled_legit_reason, 0),
+        case("裸 @Disabled（无 reason）⇒ 必须绿（不在判据内）", green_bare_disabled, 0),
     ]
     failed = results.count(False)
     print("\n== 反向钉 %s：%d/%d 通过 ==" % (GUARD_NAME, len(results) - failed, len(results)))

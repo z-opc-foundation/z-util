@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-守卫：断言测试源码中不存在「用 @Ignore 掩盖已知缺陷」的写法。
+守卫：断言测试源码中不存在「用 @Ignore / @Disabled 掩盖已知缺陷」的写法。
+
+2026-12-30：全仓 JUnit4 已迁 JUnit Jupiter，跳过注解从 @Ignore 换成了 @Disabled；
+本守卫原先只认 @Ignore，迁移后等于空转。现两种注解一并扫描，并把 JUnit5 的
+@org.junit.jupiter.api.Disabled 纳入。
 
 背景 —— 本守卫不是凭空加的。z-util 曾在 5 处 @Ignore 的 reason 里直接写下
 实现缺陷（作者原话），然后靠跳过让构建永远绿：
@@ -16,9 +20,9 @@
 本守卫的作用是把它们挂到明面上：谁再写一个「已知有 bug」的 @Ignore，CI 当场红。
 
 判定口径（刻意收窄，避免误伤）：
-  - 只扫测试源码下的 @Ignore / @org.junit.Ignore 注解；
+  - 只扫测试源码下的 @Ignore / @org.junit.Ignore / @Disabled / @org.junit.jupiter.api.Disabled 注解；
   - 只在 **reason 文本** 命中禁用词时判违规；
-  - 裸 @Ignore（无 reason）**不在本守卫范围** —— 那是另一类欠账
+  - 裸 @Ignore / 裸 @Disabled（无 reason）**不在本守卫范围** —— 那是另一类欠账
     「不知道为什么跳过」，需要单独治理，不与本守卫混为一谈；
   - reason 写「环境不具备」这类正当理由（需要数据库、需要外部磁盘等）
     不会命中，因为不含禁用词。
@@ -52,9 +56,9 @@ FORBIDDEN = [
     "known bug",
 ]
 
-# @Ignore / @org.junit.Ignore，后面可跟一个带引号的 reason
+# @Ignore / @org.junit.Ignore / @Disabled / @org.junit.jupiter.api.Disabled，后面可跟一个带引号的 reason
 IGNORE_RE = re.compile(
-    r'@(?:org\.junit\.)?Ignore\s*\(\s*"([^"]*)"\s*\)'
+    r'(?:@(?:org\.junit\.)?Ignore|@(?:org\.junit\.jupiter\.api\.)?Disabled)\s*\(\s*"([^"]*)"\s*\)'
 )
 
 SELF = os.path.abspath(__file__)
@@ -112,11 +116,11 @@ def main():
     print("扫描测试源码 %d 个 .java 文件" % scanned)
 
     if not violations:
-        print("PASS: 未发现用 @Ignore 掩盖的已知缺陷")
+        print("PASS: 未发现用 @Ignore / @Disabled 掩盖的已知缺陷")
         return 0
 
     print("")
-    print("FAIL: 发现 %d 处 @Ignore 把已知缺陷藏了起来 ——" % len(violations))
+    print("FAIL: 发现 %d 处 @Ignore / @Disabled 把已知缺陷藏了起来 ——" % len(violations))
     print("      这些用例永远跳过，构建永远绿，欠账也就永远看不见。")
     print("")
     for path, lineno, reason, hit in violations:
@@ -124,7 +128,7 @@ def main():
         print("  %s:%d" % (shown, lineno))
         print("      reason: %s" % reason)
         print("      命中  : %s" % ", ".join(hit))
-        print("      处置  : 修好并去掉 @Ignore；若确属正当跳过，")
+        print("      处置  : 修好并去掉 @Ignore / @Disabled；若确属正当跳过，")
         print("              请把 reason 改写成不含上述禁用词的说明。")
     return 1
 

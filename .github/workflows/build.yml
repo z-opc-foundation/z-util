@@ -10,11 +10,9 @@
 #   - 不带 -Pcentral：central profile 会开启 gpg 签名与 javadoc 附件，CI 不需要
 #   - 不加 -T   ：单线程日志可读，出错时上下文不会被并行交错打散
 #
-# ⚠️ 本 CI **抓不到被 @Ignore 掩盖的既有缺陷**：
-# z-util 现有 21 处 @Ignore（展开成 33 个跳过用例），其中作者自己写明原因的包括
-# 「Num.sum/multiply 实现 bug」「DockerCommandResult 实现 bug」
-# 「findPooledObject 是 stub，返回 null」「KeyedObjectPool.getNumIdle 逻辑问题」。
-# 这些用例永远跳过，构建永远绿。CI 只能拦住**新的**坏依赖与**新引入的**失败。
+# ⚠️ 跳过用例的欠账由 check_ignored_bugs.py 守门（扫描 @Ignore 与 JUnit5 @Disabled，
+# reason 命中「实现 bug / 是 stub / 逻辑问题 …」即红）。现状：@Disabled 仅 5 处，
+# 全是正当理由（需 MySQL 连接 ×2、故意触发 OOM/StackOverflow ×2、Lambda 泛型擦除作业 ×1）。
 
 name: build
 
@@ -58,7 +56,7 @@ jobs:
         shell: bash
         run: python3 _doc/003_script/check_duplicate_classes.py
 
-      - name: Guard — no @Ignore hiding known defects
+      - name: Guard — no @Ignore/@Disabled hiding known defects
         shell: bash
         run: python3 _doc/003_script/check_ignored_bugs.py
 
