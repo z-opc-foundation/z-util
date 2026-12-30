@@ -1,5 +1,6 @@
 package com.zifang.util.core.pattern.cache;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -372,9 +373,14 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
 
     private boolean isExpired(Node<K, V> n, boolean forRefresh) {
         long now = System.nanoTime();
+        // 自定义 Expiry 优先（与 MemoryCache 同口径：写后时长看 expireAfterUpdate、读后时长看 expireAfterRead；
+        // ZERO/负值/Null 表示该段不设限）
         if (expiry != null) {
-            // 简化：创建/读/写 都用同一接口（ExpirePolicy 不实现完整三段式）
-            return false;   // TODO: 接 Expiry 三段式
+            Duration d = expiry.expireAfterUpdate(n.key, n.value, now);
+            if (d != null && d.toNanos() > 0 && now - n.writeNanos >= d.toNanos()) return true;
+            d = expiry.expireAfterRead(n.key, n.value, now);
+            if (d != null && d.toNanos() > 0 && now - n.accessNanos >= d.toNanos()) return true;
+            return false;
         }
         if (expireAfterWriteNanos > 0 && now - n.writeNanos >= expireAfterWriteNanos) return true;
         if (expireAfterAccessNanos > 0 && now - n.accessNanos >= expireAfterAccessNanos) return true;
@@ -418,11 +424,12 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
                 while (it.hasNext() && cleaned < 64) {
                     java.util.Map.Entry<K, Node<K, V>> e = it.next();
                     Node<K, V> n = e.getValue();
-                    if (now - n.writeNanos >= expireAfterWriteNanos && expireAfterWriteNanos > 0) {
-                        removeLocked(e.getKey(), RemovalListener.RemovalCause.EXPIRED);
-                        cleaned++;
-                    } else if (now - n.accessNanos >= expireAfterAccessNanos && expireAfterAccessNanos > 0) {
-                        removeLocked(e.getKey(), RemovalListener.RemovalCause.ACCESS_EXPIRED);
+                    if (isExpired(n, false)) {
+                        boolean writeSide = expiry != null
+                                || (expireAfterWriteNanos > 0 && now - n.writeNanos >= expireAfterWriteNanos);
+                        removeLocked(e.getKey(), writeSide
+                                ? RemovalListener.RemovalCause.EXPIRED
+                                : RemovalListener.RemovalCause.ACCESS_EXPIRED);
                         cleaned++;
                     }
                 }

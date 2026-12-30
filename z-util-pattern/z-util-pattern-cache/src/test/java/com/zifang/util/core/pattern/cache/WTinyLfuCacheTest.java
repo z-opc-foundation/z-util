@@ -187,6 +187,60 @@ public class WTinyLfuCacheTest {
         }
     }
 
+    @Test
+    public void testCustomExpiry_drivesExpiration() throws InterruptedException {
+        Expiry<String, String> shortLived = new Expiry<String, String>() {
+            @Override
+            public Duration expireAfterCreate(String key, String value) {
+                return Duration.ofMillis(150);
+            }
+
+            @Override
+            public Duration expireAfterUpdate(String key, String value, long currentTimeNanos) {
+                return Duration.ofMillis(150);
+            }
+
+            @Override
+            public Duration expireAfterRead(String key, String value, long currentTimeNanos) {
+                return Duration.ofMillis(150);
+            }
+        };
+        Cache<String, String> c = CacheBuilder.<String, String>newBuilder()
+                .name("w-exp-custom")
+                .algorithm(CacheBuilder.Algorithm.WTINYLFU)
+                .expireAfter(shortLived)
+                .recordStats()
+                .build();
+        try {
+            c.put("k", "v");
+            assertEquals("v", c.get("k"));
+            Thread.sleep(350);
+            assertNull(c.get("k"));
+            assertTrue(c.stats().expirationCount() >= 1);
+        } finally {
+            c.shutdown();
+        }
+    }
+
+    @Test
+    public void testCustomExpiry_takesPrecedenceOverWriteTtl() throws InterruptedException {
+        Expiry<String, String> never = Expiry.NEVER;
+        Cache<String, String> c = CacheBuilder.<String, String>newBuilder()
+                .name("w-exp-precedence")
+                .algorithm(CacheBuilder.Algorithm.WTINYLFU)
+                .expireAfterWrite(Duration.ofMillis(100))
+                .expireAfter(never)
+                .build();
+        try {
+            c.put("k", "v");
+            Thread.sleep(250);
+            // Expiry 优先：写 TTL 已过，但 Expiry.NEVER 不判过期
+            assertEquals("v", c.get("k"));
+        } finally {
+            c.shutdown();
+        }
+    }
+
     // ==================== 监听器 ====================
 
     @Test
