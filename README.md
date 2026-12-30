@@ -416,7 +416,7 @@ _Maintained by the z-opc-foundation organization._
   - [`06-wire-format.md`](_doc/001_arch/06-wire-format.md) — Z-Serialize 线格式规范（header/varint/schemaId/压缩加密；zstd、lz4 尚未落地为代码）
   - [`01-pivot-handler.md`](_doc/001_arch/01-pivot-handler.md) — `engine.service.pivot` 的 `pivot` / `unpivot` 参数说明
   - [`02-resource-handler.md`](_doc/001_arch/02-resource-handler.md) — `engine.service.resourceHandler`：本地文件 / MySQL / 集群 / HDFS 读写与表映射
-  - [`05-churn-target.md`](_doc/001_arch/05-churn-target.md) — `engine.service.target`：churn 的 target 生成
+  - [`10-churn-target.md`](_doc/001_arch/10-churn-target.md) — `engine.service.target`：churn 的 target 生成
   - [`09-codegen-engine.md`](_doc/001_arch/09-codegen-engine.md) — 编译期代码生成引擎：javac AST 注入机制、`-XDaccessInternalAPI` 前提、与 Lombok/MapStruct 的偏离清单
   - [`04-strategy-engine.md`](_doc/001_arch/04-strategy-engine.md) — 决策引擎：决策包/灰度/试运行/对照组
   - [`05-strategy-center.md`](_doc/001_arch/05-strategy-center.md) — 总决策中心统筹层（裁定 12 / 011 ②）：场景/分发/检索路由/REST 面/laya 对接
