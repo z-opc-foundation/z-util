@@ -94,7 +94,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 
 | 子模块 | 入口 | 用途 |
 |--------|------|------|
-| `z-util-expr-zlang` | `ZLang` | **自研语言 ZScript**（2026-12-29 新增）：动态类型、if/while/for-in、具名与匿名函数（一等值+闭包）、list/map/range 字面量、字符串插值 `"hi {name}"`/`"hi ${name}"`、Elvis `?:`、安全导航 `?.`、内置类型方法式调用（`"a,b".split(",").join("-")`）、Java 对象绑定互操作（getter/public 字段直读）、40+ 内置白名单函数；**语法糖（2026-12-31）**：`??` 空合并、`**` 幂、`+=`/`-=`/`*=`/`/=`/`%=` 复合赋值、`and`/`or`/`not` 关键字运算符、`->` lambda、`in` 成员判定、`${expr}` 插值、`for (x in y)` 括号可选；**G4 全管线（2026-12-31）**：`ZlangLexer.g4` + DynamicLexer 词法、`ZlangParser.g4` + G4TreeParser 语法（均 G4 驱动），`ZHandler` 枚举逐语法点产 `ZOpcode` 最小指令集执行码，`ZOptimizer` 多趟不动点优化（常量折叠/分支化简/跳转线程化/死代码消除/窥孔），`ZVm` 栈式执行含行断点与单步调试面（`breakpoint`/`onBreak`/`onStep`/`ZDebugFrame`）；`CrossEngineParityTest` 39 场景 zlang/groovy/lua 三引擎对拍（groovy/luaj 仅 test 域） |
+| `z-util-expr-zlang` | `ZLang` | **自研语言 ZScript**（2026-12-29 新增）：动态类型、if/while/for-in、具名与匿名函数（一等值+闭包）、list/map/range 字面量、字符串插值 `"hi {name}"`/`"hi ${name}"`、Elvis `?:`、安全导航 `?.`、内置类型方法式调用（`"a,b".split(",").join("-")`）、Java 对象绑定互操作（getter/public 字段直读）、40+ 内置白名单函数；**语法糖（2026-12-31）**：`??` 空合并、`**` 幂、`+=`/`-=`/`*=`/`/=`/`%=` 复合赋值、`and`/`or`/`not` 关键字运算符、`->` lambda、`in` 成员判定、`${expr}` 插值、`for (x in y)` 括号可选；**G4 全管线（2026-12-31）**：`ZlangLexer.g4` + DynamicLexer 词法、`ZlangParser.g4` + G4TreeParser 语法（均 G4 驱动），`ZHandler` 枚举逐语法点产 `ZOpcode` 最小指令集执行码，`ZOptimizer` 多趟不动点优化（常量折叠/分支化简/跳转线程化/死代码消除/窥孔），`ZVm` 栈式执行含行断点与单步调试面（`breakpoint`/`onBreak`/`onStep`/`ZDebugFrame`）；`CrossEngineParityTest` 39 场景 zlang/groovy/lua 三引擎对拍（groovy/luaj 仅 test 域）；**AI-friendly（2026-12-31）**：函数前后置契约 `require expr: msg` / `ensure expr: msg`（提升到入口/所有出口）、运行期断言 `check expr: msg`、显式能力声明 `caps [io, clock, host]`（未声明=不受限）、意图声明 `intent "..."`、结构化诊断 `ZLangException.code()/function()/stack()/hint()/toDiagnostic()`（`E_CONTRACT`/`E_ASSERT`/`E_CAP`/`E_CAPS`/`E_INTENT`/`E_SYNTAX` 等）、机器可读清单 `ZLang.manifest()`（确定性 JSON：intent/caps/函数契约/规模） |
 | `z-util-expr-el` | `ElEvaluator` | 自研 EL，`${a}` / 算术 / 比较 / 三元 |
 | `z-util-expr-js` | `ExpressionEngine` | 自研 JS 引擎雏形（lexer + instruction + PlayScript 参考） |
 | `z-util-expr-groovy` | `GroovyExecutor` | Groovy 参考宿主（2026-12-29 起 **test 域**，运行时零依赖）：Executor 与对拍脚本仅存在于测试 classpath，作为 ZScript 的语法/语义参考 |
@@ -420,6 +420,7 @@ _Maintained by the z-opc-foundation organization._
   - [`04-strategy-engine.md`](_doc/001_arch/04-strategy-engine.md) — 决策引擎：决策包/灰度/试运行/对照组
   - [`05-strategy-center.md`](_doc/001_arch/05-strategy-center.md) — 总决策中心统筹层（裁定 12 / 011 ②）：场景/分发/检索路由/REST 面/laya 对接
   - [`11-zlang-syntax-absorption.md`](_doc/001_arch/11-zlang-syntax-absorption.md) — ZScript 多引擎语法特性对比与吸收建议：7 个 expr 引擎语法盘点、吸收 8 项语法糖、G4→ZHandler→ZOpcode→ZOptimizer→ZVm 架构与断点调试面
+  - [`12-zlang-ai-friendly.md`](_doc/001_arch/12-zlang-ai-friendly.md) — ZScript 的 AI-friendly 特性：Agent 友好语言共性调研、require/ensure/check 契约、caps 能力门禁、intent、结构化诊断、manifest 机器可读清单
 - [`_doc/003_script/`](_doc/003_script/) — 脚本：
   - [`deploy_maven_center.sh`](_doc/003_script/deploy_maven_center.sh) — 发布入口（`gpg-init` / `publish` / `verify` / `readme` / `help`；须在仓库根目录上下文运行，凭据取 `.env`）
   - [`install-settings.sh`](_doc/003_script/install-settings.sh) — 把 `<server id="central">` 写进 `~/.m2/settings.xml`

@@ -107,6 +107,8 @@ public enum ZOpcode {
     JUMP_IF_FALSE,
     /** 弹出条件，为真时跳转（a=目标 PC） */
     JUMP_IF_TRUE,
+    /** 契约/断言校验：栈 [cond, msg] → []；a=种类（0=check 1=require 2=ensure），失败抛 ZLangException */
+    ASSERT,
     /** 弹出条件，为 null 时跳转（a=目标 PC） */
     JUMP_IF_NULL,
     /** 弹出条件，不为 null 时跳转（a=目标 PC） */

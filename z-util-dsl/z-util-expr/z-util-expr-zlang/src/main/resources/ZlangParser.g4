@@ -31,9 +31,36 @@ statement
     | returnStmt
     | breakStmt
     | continueStmt
+    | checkStmt
+    | requireStmt
+    | ensureStmt
+    | capsStmt
+    | intentStmt
     | block
     | assignment
     | exprStmt
+    ;
+
+// ---------------- AI-friendly 契约 / 能力 / 意图 ----------------
+
+checkStmt
+    : KW_CHECK expression (COLON expression)?
+    ;
+
+requireStmt
+    : KW_REQUIRE expression (COLON expression)?
+    ;
+
+ensureStmt
+    : KW_ENSURE expression (COLON expression)?
+    ;
+
+capsStmt
+    : KW_CAPS LBRACKET (IDENT (COMMA IDENT)*)? RBRACKET
+    ;
+
+intentStmt
+    : KW_INTENT (DqString | SqString)
     ;
 
 ifStmt

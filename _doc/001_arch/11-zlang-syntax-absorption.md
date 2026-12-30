@@ -53,7 +53,7 @@
 G4TreeParser + ZlangParser.g4   保留规则层级的语法树（节点类型=规则名）
   │
   ▼
-ZHandler 枚举（34 个常量）        每个语法规则一个 handler：compile(ZCompiler, ASTNode) 发射 ZOpcode
+ZHandler 枚举（39 个常量）        每个语法规则一个 handler：compile(ZCompiler, ASTNode) 发射 ZOpcode
   │  如 RANGE→MAKE_RANGE、COALESCE→DUP/JUMP_IF_NOT_NULL、LAMBDA→compileLambda+MAKE_CLOSURE
   ▼
 ZChunk（code + constants + names）
@@ -62,7 +62,7 @@ ZChunk（code + constants + names）
 ZOptimizer 多趟不动点            常量折叠 → 分支化简 → 跳转线程化 → 死代码消除 → 窥孔
   │  所有改写经 splice 同步重映射跳转目标（含 ITER_NEXT）
   ▼
-ZVm 栈式虚拟机                     逐指令执行 ZOpcode（47 个枚举）；帧/词法链/闭包/异常行号
+ZVm 栈式虚拟机                     逐指令执行 ZOpcode（48 个枚举；含 ASSERT 契约/断言校验）；帧/词法链/闭包/异常行号
   │  调试面：行断点（按行进入触发一次）、函数断点、单步回调、ZDebugFrame 快照
   ▼
 执行结果
@@ -70,7 +70,7 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（47 个枚举�
 
 - 词法、语法均由 `.g4` 驱动：`ZlangLexer.g4`（23 个 `.g4` 之一）+ `ZlangParser.g4`；
   新增语法点 = **改 g4 增规则 + 加 ZHandler 常量**，VM 指令集不变时无需改 `ZVm`。
-- 底层最小指令集完全枚举：`ZOpcode` 47 个，编码统一为 `(opcode, a, b, line)`；
+- 底层最小指令集完全枚举：`ZOpcode` 48 个，编码统一为 `(opcode, a, b, line)`；
   `a` 为常量/名字池下标或跳转目标或计数，`b` 为调用参数个数，`line` 为源码行号（调试/报错定位）。
 - 优化可观察：`1 + 2 * 3` 被常量折叠成单条 `CONST 7`；`if false {...}` 死分支清除后结果不变。
 

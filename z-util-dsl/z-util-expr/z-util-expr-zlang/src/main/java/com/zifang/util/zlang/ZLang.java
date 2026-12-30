@@ -99,12 +99,131 @@ public class ZLang {
             throw new ZLangException("不可调用的值: " + functionName);
         }
         List<Object> argList = new ArrayList<>(Arrays.asList(args));
+        vm.applyProgramCaps(program);
         return vm.callClosure((ZClosure) fn, argList, -1);
     }
 
     /** 已编译产物的字节码片段（调试/测试/反汇编用）；未编译返回 null */
     public ZChunk chunk() {
         return program;
+    }
+
+    /**
+     * 面向 AI Agent 的机器可读程序清单（确定性 JSON）：intent、caps、函数契约、指令规模。
+     * 未编译返回 null。Agent 可据此回读意图/能力/契约，无需解析源码文本。
+     */
+    public String manifest() {
+        if (program == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"language\":\"zscript\",\"version\":1");
+        sb.append(",\"intent\":").append(quote(program.intent));
+        sb.append(",\"caps\":");
+        if (program.capabilities == null) {
+            sb.append("null");
+        } else {
+            sb.append('[');
+            boolean first = true;
+            for (String cap : program.capabilities) {
+                if (!first) {
+                    sb.append(',');
+                }
+                sb.append(quote(cap));
+                first = false;
+            }
+            sb.append(']');
+        }
+        sb.append(",\"unrestricted\":").append(program.capabilities == null);
+        sb.append(",\"instructions\":").append(program.code.size());
+        sb.append(",\"functions\":[");
+        java.util.List<com.zifang.util.zlang.bytecode.ZFunctionProto> protos = new ArrayList<>();
+        for (Object c : program.constants) {
+            collectProtos(c, protos);
+        }
+        boolean firstFn = true;
+        for (com.zifang.util.zlang.bytecode.ZFunctionProto p : protos) {
+            if (!firstFn) {
+                sb.append(',');
+            }
+            sb.append("{\"name\":").append(quote(p.name));
+            sb.append(",\"params\":[");
+            for (int i = 0; i < p.params.size(); i++) {
+                if (i > 0) {
+                    sb.append(',');
+                }
+                sb.append(quote(p.params.get(i)));
+            }
+            sb.append("],\"arity\":").append(p.params.size());
+            sb.append(",\"line\":").append(p.line);
+            sb.append(",\"requires\":");
+            appendStringArray(sb, p.requires);
+            sb.append(",\"ensures\":");
+            appendStringArray(sb, p.ensures);
+            sb.append(",\"instructions\":").append(p.body.code.size());
+            sb.append('}');
+            firstFn = false;
+        }
+        sb.append("]}");
+        return sb.toString();
+    }
+
+    private static void collectProtos(Object c, List<com.zifang.util.zlang.bytecode.ZFunctionProto> out) {
+        if (!(c instanceof com.zifang.util.zlang.bytecode.ZFunctionProto)) {
+            return;
+        }
+        com.zifang.util.zlang.bytecode.ZFunctionProto p =
+                (com.zifang.util.zlang.bytecode.ZFunctionProto) c;
+        out.add(p);
+        for (Object inner : p.body.constants) {
+            collectProtos(inner, out);
+        }
+    }
+
+    private static void appendStringArray(StringBuilder sb, List<String> items) {
+        sb.append('[');
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(quote(items.get(i)));
+        }
+        sb.append(']');
+    }
+
+    private static String quote(String s) {
+        if (s == null) {
+            return "null";
+        }
+        StringBuilder sb = new StringBuilder("\"");
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"':
+                    sb.append("\\\"");
+                    break;
+                case '\\':
+                    sb.append("\\\\");
+                    break;
+                case '\n':
+                    sb.append("\\n");
+                    break;
+                case '\r':
+                    sb.append("\\r");
+                    break;
+                case '\t':
+                    sb.append("\\t");
+                    break;
+                default:
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+            }
+        }
+        sb.append('"');
+        return sb.toString();
     }
 
     // ---------------------------------------------------------------- 调试面

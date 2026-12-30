@@ -104,7 +104,8 @@ z-util/
 
 - **kernel**：自研词法 / 语法 / AST，运行时可动态加载 `.g4` 语法文件（`DynamicLexer` / `G4TreeParser`）；
 - **expr**：7 个引擎各管一种语言、**彼此不共用 SPI**：`zlang`（自研 ZScript，主力，词法 `ZlangLexer.g4` + 语法
-  `ZlangParser.g4` 均 G4 驱动，`ZHandler` 枚举逐语法点产 `ZOpcode` 指令，`ZOptimizer` 多趟优化，`ZVm` 栈式执行含行断点/单步调试）、
+  `ZlangParser.g4` 均 G4 驱动，`ZHandler` 枚举逐语法点产 `ZOpcode` 指令，`ZOptimizer` 多趟优化，`ZVm` 栈式执行含行断点/单步调试；
+  AI-friendly：`require`/`ensure` 契约、`check` 断言、`caps` 能力声明、`intent` 意图、结构化诊断 `toDiagnostic()`、`ZLang.manifest()` 机器可读清单，见 `12-zlang-ai-friendly.md`）、
   `ElEvaluator`、`ExpressionEngine`（自研 JS 引擎雏形）、`VirtualTableEngine`（内存 SQL）、`ObjEngine`（对象整形）；
   groovy / luaj 已降 test 域作语义参考宿主（39 场景三引擎对拍）。
 - **parser**：8 种格式各一个解析器（JSON / XML / YAML / CSV / TOML / INI / properties / proto），

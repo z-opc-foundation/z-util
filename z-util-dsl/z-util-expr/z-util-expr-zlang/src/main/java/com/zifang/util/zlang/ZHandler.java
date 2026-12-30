@@ -186,6 +186,12 @@ public enum ZHandler {
             } else {
                 c.compileExpr(value);
             }
+            // 后置契约覆盖所有显式 return 出口：返回值留在栈上，ASSERT 只消耗自身的 cond/msg
+            if (c.activeEnsures != null) {
+                for (ASTNode ens : c.activeEnsures) {
+                    ZCompiler.compileAssertion(c, ens, "ensureStmt", 2);
+                }
+            }
             c.emit(ZOpcode.RETURN, n.getLine());
         }
     },
@@ -205,6 +211,86 @@ public enum ZHandler {
             } else {
                 loop.continueJumps.add(c.emitJump(ZOpcode.JUMP, n.getLine()));
             }
+        }
+    },
+
+    // ---------------- AI-friendly 契约 / 能力 / 意图 ----------------
+    CHECK {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            ZCompiler.compileAssertion(c, n, "checkStmt", 0);
+        }
+    },
+    REQUIRE {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            if (c.isHoistedContract(n)) {
+                return;
+            }
+            if (c.functionDepth == 0) {
+                throw ZLangException.of("E_CONTRACT", "require 只能在函数内使用", n.getLine());
+            }
+            throw ZLangException.of("E_CONTRACT", "require 只能放在函数体顶层语句中", n.getLine());
+        }
+    },
+    ENSURE {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            if (c.isHoistedContract(n)) {
+                return;
+            }
+            if (c.functionDepth == 0) {
+                throw ZLangException.of("E_CONTRACT", "ensure 只能在函数内使用", n.getLine());
+            }
+            throw ZLangException.of("E_CONTRACT", "ensure 只能放在函数体顶层语句中", n.getLine());
+        }
+    },
+    CAPS {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            if (c.functionDepth > 0) {
+                throw ZLangException.of("E_CAPS", "caps 只能在程序顶层声明", n.getLine());
+            }
+            if (c.chunk().capabilities != null) {
+                throw ZLangException.of("E_CAPS", "caps 只能声明一次", n.getLine());
+            }
+            java.util.Set<String> declared = new java.util.LinkedHashSet<>();
+            for (ASTNode child : n.getChildren()) {
+                if (!"IDENT".equals(child.getType())) {
+                    continue;
+                }
+                String cap = child.getText();
+                if (!ZCapabilities.KNOWN.contains(cap)) {
+                    throw ZLangException.of("E_CAPS",
+                            "未知能力: " + cap + "（支持 " + String.join(" / ", ZCapabilities.KNOWN) + "）",
+                            child.getLine());
+                }
+                if (!declared.add(cap)) {
+                    throw ZLangException.of("E_CAPS", "能力重复声明: " + cap, child.getLine());
+                }
+            }
+            c.chunk().capabilities = declared;
+            c.chunk().capabilitiesLine = n.getLine();
+        }
+    },
+    INTENT {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            if (c.functionDepth > 0) {
+                throw ZLangException.of("E_INTENT", "intent 只能在程序顶层声明", n.getLine());
+            }
+            if (c.chunk().intent != null) {
+                throw ZLangException.of("E_INTENT", "intent 只能声明一次", n.getLine());
+            }
+            List<ASTNode> kids = n.getChildren();
+            ASTNode stringNode = kids.size() > 1 ? kids.get(1) : null;
+            ZToken token = stringNode == null ? null : c.tokenOf(stringNode);
+            if (token != null && token.type == ZTokenType.INTERP_STRING) {
+                throw ZLangException.of("E_INTENT", "intent 不支持插值字符串，请用静态文案", n.getLine());
+            }
+            String text = token != null && token.value != null ? String.valueOf(token.value)
+                    : stringNode == null ? "" : stringNode.getText();
+            c.chunk().intent = text;
         }
     },
     ASSIGNMENT {
@@ -240,7 +326,7 @@ public enum ZHandler {
                 params = parseParams(kids.get(0));
                 bodyExpr = kids.get(2);
             }
-            var proto = c.compileLambda(params, bodyExpr);
+            var proto = c.compileLambda(params, bodyExpr, n.getLine());
             c.emit(ZOpcode.MAKE_CLOSURE, c.chunk().addConst(proto), n.getLine());
         }
     },
@@ -588,6 +674,16 @@ public enum ZHandler {
                 return BREAK;
             case "continueStmt":
                 return CONTINUE;
+            case "checkStmt":
+                return CHECK;
+            case "requireStmt":
+                return REQUIRE;
+            case "ensureStmt":
+                return ENSURE;
+            case "capsStmt":
+                return CAPS;
+            case "intentStmt":
+                return INTENT;
             case "assignment":
                 return ASSIGNMENT;
             case "exprStmt":

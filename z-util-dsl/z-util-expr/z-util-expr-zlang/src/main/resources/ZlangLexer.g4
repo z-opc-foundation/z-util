@@ -42,6 +42,12 @@ KW_NULL: 'null';
 KW_NOT: 'not';
 KW_AND: 'and';
 KW_OR: 'or';
+// AI-friendly 契约与元信息关键字
+KW_CHECK: 'check';
+KW_REQUIRE: 'require';
+KW_ENSURE: 'ensure';
+KW_CAPS: 'caps';
+KW_INTENT: 'intent';
 
 // 单字符符号
 ASSIGN: '=';

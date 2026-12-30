@@ -112,6 +112,16 @@ public class ZTokenizer {
                 return sym(ZTokenType.KW_OR, t);
             case "KW_NOT":
                 return sym(ZTokenType.KW_NOT, t);
+            case "KW_CHECK":
+                return sym(ZTokenType.KW_CHECK, t);
+            case "KW_REQUIRE":
+                return sym(ZTokenType.KW_REQUIRE, t);
+            case "KW_ENSURE":
+                return sym(ZTokenType.KW_ENSURE, t);
+            case "KW_CAPS":
+                return sym(ZTokenType.KW_CAPS, t);
+            case "KW_INTENT":
+                return sym(ZTokenType.KW_INTENT, t);
             // 单字符符号
             case "ASSIGN":
                 return sym(ZTokenType.ASSIGN, t);
@@ -316,6 +326,16 @@ public class ZTokenizer {
                 return ZTokenType.KW_FALSE;
             case "null":
                 return ZTokenType.KW_NULL;
+            case "check":
+                return ZTokenType.KW_CHECK;
+            case "require":
+                return ZTokenType.KW_REQUIRE;
+            case "ensure":
+                return ZTokenType.KW_ENSURE;
+            case "caps":
+                return ZTokenType.KW_CAPS;
+            case "intent":
+                return ZTokenType.KW_INTENT;
             default:
                 return null;
         }

@@ -1,6 +1,7 @@
 package com.zifang.util.zlang.vm;
 
 import com.zifang.util.zlang.ZBuiltins;
+import com.zifang.util.zlang.ZCapabilities;
 import com.zifang.util.zlang.ZLangException;
 import com.zifang.util.zlang.bytecode.ZChunk;
 import com.zifang.util.zlang.bytecode.ZFunctionProto;
@@ -40,6 +41,8 @@ public final class ZVm {
     private final Deque<ZFrame> frames = new ArrayDeque<>();
     private ZScope lastGlobalScope;
     private ZClosure lastProgram;
+    /** 当前程序声明的能力集合（null=未声明=不受限；Script 级 caps 生效） */
+    private java.util.Set<String> activeCaps;
 
     // 断点：函数名（program 入口用 "<main>"）→ 行号集合；null 函数名表示任意函数
     private final Map<String, java.util.Set<Integer>> breakpoints = new LinkedHashMap<>();
@@ -107,11 +110,15 @@ public final class ZVm {
         ZScope global = new ZScope(null);
         global.putAll(globals);
         lastGlobalScope = global;
+        // 脚本级能力声明生效（caps 未声明时保持不受限）
+        this.activeCaps = program.capabilities;
         ZFrame frame = new ZFrame("<main>", program, global);
         frames.push(frame);
         try {
             execute(frame);
             return frame.lastValue;
+        } catch (RuntimeException e) {
+            throw enrichIfZLang(e);
         } finally {
             frames.pop();
         }
@@ -152,9 +159,35 @@ public final class ZVm {
         try {
             execute(frame);
             return frame.lastValue;
+        } catch (RuntimeException e) {
+            throw enrichIfZLang(e);
         } finally {
             frames.pop();
         }
+    }
+
+    /** 抛出边界补全 ZLangException 的 function 与 ZScript 调用栈（只补一次） */
+    private RuntimeException enrichIfZLang(RuntimeException e) {
+        if (e instanceof ZLangException) {
+            ZLangException zle = (ZLangException) e;
+            String fn = frames.isEmpty() ? null : frames.peek().functionName;
+            zle.enrich(fn, stackTraceText());
+        }
+        return e;
+    }
+
+    /** 当前调用栈文本：各帧「函数名:行号」（<main> 在前、被调帧在后，与 ZDebugFrame 一致） */
+    private String stackTraceText() {
+        List<ZFrame> stack = new ArrayList<>(frames);
+        StringBuilder sb = new StringBuilder();
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            ZFrame f = stack.get(i);
+            if (sb.length() > 0) {
+                sb.append("\n at ");
+            }
+            sb.append(f.functionName).append(":").append(f.lastLine);
+        }
+        return sb.toString();
     }
 
     private Object callFnValue(Object callee, List<Object> args, int line) {
@@ -281,11 +314,15 @@ public final class ZVm {
             }
             case MEMBER_GET: {
                 Object target = pop(st);
+                requireHostIfJava(target, frame.chunk.names.get(insn.a), line);
                 st.add(ZRuntime.memberValue(target, frame.chunk.names.get(insn.a), line));
                 return false;
             }
             case MEMBER_GET_SAFE: {
                 Object target = pop(st);
+                if (target != null) {
+                    requireHostIfJava(target, frame.chunk.names.get(insn.a), line);
+                }
                 st.add(target == null ? null : ZRuntime.memberValue(target, frame.chunk.names.get(insn.a), line));
                 return false;
             }
@@ -321,6 +358,7 @@ public final class ZVm {
                 }
                 ZBuiltins.Builtin builtin = ZBuiltins.lookup(name);
                 if (builtin != null) {
+                    ZCapabilities.requireAllowed(activeCaps, ZCapabilities.builtinCapability(name), "内置函数 " + name, line);
                     st.add(ZBuiltins.apply(builtin, callClosureCallback, args, line));
                     return false;
                 }
@@ -334,12 +372,14 @@ public final class ZVm {
                 boolean builtinReceiver = receiver instanceof String || receiver instanceof List
                         || receiver instanceof Map || receiver instanceof ZRange;
                 if (builtin != null && builtinReceiver) {
+                    ZCapabilities.requireAllowed(activeCaps, ZCapabilities.builtinCapability(name), "内置函数 " + name, line);
                     List<Object> full = new ArrayList<>(args.size() + 1);
                     full.add(receiver);
                     full.addAll(args);
                     st.add(ZBuiltins.apply(builtin, callClosureCallback, full, line));
                     return false;
                 }
+                ZCapabilities.requireAllowed(activeCaps, ZCapabilities.HOST, "Java 方法 ." + name + "()", line);
                 st.add(ZRuntime.invokeJavaMethod(receiver, name, args, line));
                 return false;
             }
@@ -462,6 +502,17 @@ public final class ZVm {
                 }
                 return false;
             }
+            case ASSERT: {
+                Object msg = pop(st);
+                Object cond = pop(st);
+                if (!ZRuntime.truthy(cond)) {
+                    String kind = insn.a == 1 ? "前置条件不满足" : insn.a == 2 ? "后置条件不满足" : "断言失败";
+                    String code = insn.a == 1 || insn.a == 2 ? "E_CONTRACT" : "E_ASSERT";
+                    String detail = msg == null || "".equals(ZRuntime.str(msg)) ? kind : kind + ": " + ZRuntime.str(msg);
+                    throw ZLangException.of(code, detail, line);
+                }
+                return false;
+            }
             case JUMP_IF_NULL: {
                 if (pop(st) == null) {
                     frame.pc = insn.a;
@@ -501,6 +552,21 @@ public final class ZVm {
 
     private static int codeSize(ZFrame frame) {
         return frame.chunk.code.size();
+    }
+
+    /** 宿主 Java 对象互操作需 host 能力（脚本自有值模型不算宿主访问） */
+    private void requireHostIfJava(Object target, String member, int line) {
+        if (target == null || target instanceof Map || target instanceof ZRange || target instanceof ZEntry
+                || target instanceof String || target instanceof List
+                || target instanceof Number || target instanceof Boolean || target instanceof ZClosure) {
+            return;
+        }
+        ZCapabilities.requireAllowed(activeCaps, ZCapabilities.HOST, "Java 成员 ." + member, line);
+    }
+
+    /** 供 ZLang.call 复用：宿主直接调脚本函数时也沿用程序的 caps 约束 */
+    public void applyProgramCaps(ZChunk program) {
+        this.activeCaps = program == null ? null : program.capabilities;
     }
 
     private static Object pop(List<Object> st) {

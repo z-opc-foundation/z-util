@@ -30,6 +30,23 @@ public final class ZCompiler {
 
     private final ZChunk chunk;
     private final List<LoopContext> loops = new ArrayList<>();
+    /** 嵌套函数编译深度：0=程序顶层层（intent/caps 只能在此声明），函数体为 1 */
+    int functionDepth = 0;
+
+    /** 已被提升为函数契约的 require/ensure 节点（函数体遍历时跳过，避免重复求值） */
+    private final java.util.Set<ASTNode> hoistedContracts =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    /** 当前函数收集到的后置契约（顶层为 null：函数外禁止 require/ensure） */
+    List<ASTNode> activeEnsures;
+
+    boolean isHoistedContract(ASTNode node) {
+        return hoistedContracts.contains(node);
+    }
+
+    void hoistContract(ASTNode node) {
+        hoistedContracts.add(node);
+    }
 
     /** 循环上下文：break 跳到 end；continue 跳到 continueTarget */
     static final class LoopContext {
@@ -209,20 +226,175 @@ public final class ZCompiler {
 
     /** 编译同块内的函数体：新 ZCompiler 共享 proto 常量池无关，生成独立 chunk */
     ZFunctionProto compileFunction(String name, List<String> params, ASTNode blockNode, int line) {
+        List<ASTNode> requires = new ArrayList<>();
+        List<ASTNode> ensures = new ArrayList<>();
+        collectContracts(blockNode, requires, ensures);
+        ZFunctionProto proto = compileFunctionBody(name, params, blockNode, requires, ensures, line);
+        return proto;
+    }
+
+    /** 契约提升：顶层 require 汇入入口、ensure 汇入所有出口；嵌套函数体由各自 compileFunction 处理 */
+    private void collectContracts(ASTNode blockNode, List<ASTNode> requires, List<ASTNode> ensures) {
+        if (blockNode == null) {
+            return;
+        }
+        for (ASTNode child : blockNode.getChildren()) {
+            if (!"content".equals(child.getType())) {
+                continue;
+            }
+            for (ASTNode stmt : child.getChildren()) {
+                if (!"statement".equals(stmt.getType())) {
+                    continue;
+                }
+                ASTNode st = unwrapStatement(stmt);
+                String type = st.getType();
+                if ("requireStmt".equals(type)) {
+                    requires.add(st);
+                } else if ("ensureStmt".equals(type)) {
+                    ensures.add(st);
+                }
+            }
+        }
+    }
+
+    /** 沿 statement 单子节点链下钻到实际语句节点 */
+    static ASTNode unwrapStatement(ASTNode stmt) {
+        ASTNode cur = stmt;
+        while (cur != null && "statement".equals(cur.getType()) && cur.getChildren().size() == 1) {
+            cur = cur.getChildren().get(0);
+        }
+        return cur == null ? stmt : cur;
+    }
+
+    private ZFunctionProto compileFunctionBody(String name, List<String> params, ASTNode blockNode,
+                                               List<ASTNode> requires, List<ASTNode> ensures, int line) {
         ZChunk body = new ZChunk();
         ZCompiler fnCompiler = new ZCompiler(body);
+        fnCompiler.functionDepth = 1;
+        fnCompiler.activeEnsures = ensures;
+        for (ASTNode req : requires) {
+            fnCompiler.hoistContract(req);
+        }
+        for (ASTNode ens : ensures) {
+            fnCompiler.hoistContract(ens);
+        }
+        // 入口前置契约：先于函数体首条语句求值
+        for (ASTNode req : requires) {
+            compileAssertion(fnCompiler, req, "requireStmt", 1);
+        }
         ZHandler.of(blockNode.getType()).compileBlock(fnCompiler, blockNode);
+        // 出口后置契约：所有显式 return 已在 RETURN handler 中注入，此处覆盖隐式返回出口
+        for (ASTNode ens : ensures) {
+            compileAssertion(fnCompiler, ens, "ensureStmt", 2);
+        }
         fnCompiler.emitImplicitReturn();
-        return new ZFunctionProto(name, params, body);
+        List<String> reqTexts = new ArrayList<>();
+        for (ASTNode req : requires) {
+            reqTexts.add(describeCondition(req));
+        }
+        List<String> ensTexts = new ArrayList<>();
+        for (ASTNode ens : ensures) {
+            ensTexts.add(describeCondition(ens));
+        }
+        return new ZFunctionProto(name, params, body, reqTexts, ensTexts, line);
     }
 
     /** lambda 体为单个表达式：编译后直接 RETURN */
-    ZFunctionProto compileLambda(List<String> params, ASTNode bodyExpr) {
+    ZFunctionProto compileLambda(List<String> params, ASTNode bodyExpr, int line) {
         ZChunk body = new ZChunk();
         ZCompiler fnCompiler = new ZCompiler(body);
+        fnCompiler.functionDepth = 1;
         fnCompiler.compileExpr(bodyExpr);
-        body.emit(ZOpcode.RETURN, -1);
-        return new ZFunctionProto("anonymous", params, body);
+        body.emit(ZOpcode.RETURN, bodyExpr.getLine());
+        return new ZFunctionProto("anonymous", params, body,
+                null, null, line);
+    }
+
+    /**
+     * 编译一条契约断言（require/ensure）：条件表达式 → 消息（缺省用默认文案）→ ASSERT 指令。
+     * require=1、ensure=2；check 语句由 ZHandler.CHECK 直接编译（kind=0）。
+     */
+    static void compileAssertion(ZCompiler c, ASTNode assertNode, String nodeType, int kind) {
+        List<ASTNode> kids = assertNode.getChildren();
+        ASTNode cond = kids.get(1);
+        int colon = -1;
+        for (int i = 2; i < kids.size(); i++) {
+            if ("COLON".equals(kids.get(i).getType())) {
+                colon = i;
+                break;
+            }
+        }
+        ASTNode msgExpr = colon >= 0 && colon + 1 < kids.size() ? kids.get(colon + 1) : null;
+        c.compileExpr(cond);
+        if (msgExpr == null) {
+            c.emit(ZOpcode.NULL, assertNode.getLine());
+        } else {
+            c.compileExpr(msgExpr);
+        }
+        c.emit(ZOpcode.ASSERT, kind, 0, assertNode.getLine());
+    }
+
+    /** 契约条件表达式源码文本（写入函数原型元数据 / manifest，供 Agent 回读） */
+    static String describeCondition(ASTNode assertNode) {
+        List<ASTNode> kids = assertNode.getChildren();
+        return kids.size() > 1 ? renderExpr(kids.get(1)) : "";
+    }
+
+    /** 轻量 AST 表达式渲染：还原可读源码形态（词元间自动补空格，括号/索引/成员紧贴） */
+    static String renderExpr(ASTNode node) {
+        if (node == null) {
+            return "";
+        }
+        List<String> tokens = new ArrayList<>();
+        collectRenderTokens(node, tokens);
+        if (tokens.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(tokens.get(0));
+        for (int i = 1; i < tokens.size(); i++) {
+            String prev = tokens.get(i - 1);
+            String cur = tokens.get(i);
+            if (!noSpaceBetween(prev, cur)) {
+                sb.append(' ');
+            }
+            sb.append(cur);
+        }
+        return sb.toString();
+    }
+
+    private static void collectRenderTokens(ASTNode node, List<String> out) {
+        if (node == null) {
+            return;
+        }
+        List<ASTNode> kids = node.getChildren();
+        if (kids.isEmpty()) {
+            String type = node.getType();
+            String text = node.getText();
+            if (text == null) {
+                return;
+            }
+            if ("DqString".equals(type)) {
+                out.add("\"" + text + "\"");
+            } else if ("SqString".equals(type)) {
+                out.add("'" + text + "'");
+            } else {
+                out.add(text);
+            }
+            return;
+        }
+        for (ASTNode k : kids) {
+            collectRenderTokens(k, out);
+        }
+    }
+
+    private static boolean noSpaceBetween(String prev, String cur) {
+        if (")".equals(cur) || "]".equals(cur) || ",".equals(cur) || ".".equals(cur)) {
+            return true;
+        }
+        if ("(".equals(prev) || "[".equals(prev) || ".".equals(prev)) {
+            return true;
+        }
+        return "(".equals(cur) || "[".equals(cur);
     }
 
     /** 编译表达式片段（插值 {expr}）到当前 chunk */

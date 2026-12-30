@@ -15,6 +15,12 @@ public final class ZChunk {
     public final List<ZInsn> code = new ArrayList<>();
     public final List<Object> constants = new ArrayList<>();
     public final List<String> names = new ArrayList<>();
+    /** 程序级意图声明（intent "..."，null=未声明；仅顶层 chunk 使用） */
+    public String intent;
+    /** 程序级能力声明（caps [...], null=未声明=不受限；仅顶层 chunk 使用） */
+    public java.util.Set<String> capabilities;
+    /** 能力声明所在行号（错误定位用，-1=未声明） */
+    public int capabilitiesLine = -1;
 
     public int emit(ZOpcode op, int a, int b, int line) {
         code.add(new ZInsn(op, a, b, line));
@@ -112,6 +118,9 @@ public final class ZChunk {
                     sb.append(' ').append(insn.a).append(" (").append(describeConst(c)).append(')');
                     break;
                 }
+                case ASSERT:
+                    sb.append(' ').append(insn.a == 1 ? "require" : insn.a == 2 ? "ensure" : "check");
+                    break;
                 default:
                     if (insn.a != 0 || insn.b != 0) {
                         sb.append(' ').append(insn.a).append(',').append(insn.b);
