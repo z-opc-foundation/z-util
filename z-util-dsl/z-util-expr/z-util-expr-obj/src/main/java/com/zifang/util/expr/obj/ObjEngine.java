@@ -60,6 +60,11 @@ public final class ObjEngine {
             "from", "select", "where", "order", "limit", "one", "group", "fold",
             "map", "keyBy", "tree", "pivot", "unpivot", "get", "set"));
 
+    /** 是否是已认得的算子名：模板对象里只有 op 命中它才算嵌套子程序 */
+    static boolean isKnownOp(String op) {
+        return op != null && OPS.contains(op);
+    }
+
     private final TableSource source;
 
     private final ElEvaluator el = new ElEvaluator();
@@ -504,10 +509,10 @@ public final class ObjEngine {
         Map<String, Object> out = new LinkedHashMap<>();
         for (Map<String, Object> row : Values.asRows(value, "keyBy")) {
             String k = Values.key(evalSlot(key, row));
-            Object v = into == null ? new LinkedHashMap<String, Object>(row) : templates.eval(into, row);
-            if (out.put(k, v) != null) {
+            if (out.containsKey(k)) {
                 throw new ObjException("keyBy 的 key 重复: " + k + " (表达式 " + key + ")");
             }
+            out.put(k, into == null ? new LinkedHashMap<String, Object>(row) : templates.eval(into, row));
         }
         return out;
     }

@@ -21,12 +21,14 @@ public class SelectStmt {
     private Integer limit;                    // LIMIT
     private Integer offset;                   // OFFSET
     private List<JoinClause> joins;           // JOIN 列表
+    private List<UnionBranch> unions;         // UNION [ALL] 分支（首分支挂在这里）
 
     public SelectStmt() {
         this.selectItems = new ArrayList<>();
         this.groupBy = new ArrayList<>();
         this.orderBy = new ArrayList<>();
         this.joins = new ArrayList<>();
+        this.unions = new ArrayList<>();
     }
 
     // ==================== getters / setters ====================
@@ -142,6 +144,18 @@ public class SelectStmt {
         this.joins.add(join);
     }
 
+    public List<UnionBranch> getUnions() {
+        return unions;
+    }
+
+    public void setUnions(List<UnionBranch> unions) {
+        this.unions = unions;
+    }
+
+    public void addUnion(UnionBranch union) {
+        this.unions.add(union);
+    }
+
     /**
      * 检查 SELECT 列表是否包含 *（全列选择）。
      */
@@ -186,6 +200,9 @@ public class SelectStmt {
         }
         if (limit != null) sb.append(" LIMIT ").append(limit);
         if (offset != null) sb.append(" OFFSET ").append(offset);
+        for (UnionBranch union : unions) {
+            sb.append(union);
+        }
         return sb.toString();
     }
 }

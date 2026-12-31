@@ -2,6 +2,7 @@ package com.zifang.util.expr.el;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * EL (Expression Language) evaluator，兼容 SpEL 子集。
@@ -23,6 +24,27 @@ import java.util.Map;
  */
 public class ElEvaluator {
 
+    /**
+     * 编译结果缓存：表达式字符串 → 不可变 AST。
+     * 同一表达式会在行/列循环里被反复求值（如 OBJ 的 select.fields 每行每列一条 EL），
+     * 每次重新解析成本远高于求值本身；AST 节点字段全为 final 且求值不写节点，可安全复用。
+     * 失败不缓存；容量封顶防止长驻进程被海量临时表达式撑爆。
+     */
+    private static final int CACHE_LIMIT = 1024;
+    private static final ConcurrentHashMap<String, ElExpression> COMPILED = new ConcurrentHashMap<>();
+
+    private static ElExpression compile(String expression) {
+        ElExpression cached = COMPILED.get(expression);
+        if (cached != null) {
+            return cached;
+        }
+        ElExpression compiled = ElExpression.compile(expression);
+        if (COMPILED.size() < CACHE_LIMIT) {
+            COMPILED.putIfAbsent(expression, compiled);
+        }
+        return compiled;
+    }
+
     private final ElExpression.Context context;
     private final Map<String, Object> variableMap;
 
@@ -36,7 +58,7 @@ public class ElEvaluator {
      */
     public Object eval(String expression) {
         try {
-            return ElExpression.compile(expression).evaluate(context);
+            return compile(expression).evaluate(context);
         } catch (ElException e) {
             // 用统一信息包装，保持原异常作为 cause
             throw new ElException("Failed to evaluate EL expression: " + expression, e);
@@ -52,7 +74,7 @@ public class ElEvaluator {
         ElExpression.Context ctx = new ElExpression.Context(variableMap);
         ctx.setRoot(rootObject);
         try {
-            return ElExpression.compile(expression).evaluate(ctx);
+            return compile(expression).evaluate(ctx);
         } catch (ElException e) {
             throw e;
         } catch (Exception e) {
@@ -67,7 +89,7 @@ public class ElEvaluator {
         ElExpression.Context ctx = new ElExpression.Context();
         ctx.putAll(variables);
         try {
-            return ElExpression.compile(expression).evaluate(ctx);
+            return compile(expression).evaluate(ctx);
         } catch (ElException e) {
             throw e;
         } catch (Exception e) {

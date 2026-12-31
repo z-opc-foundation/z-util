@@ -30,6 +30,19 @@ public class TableRegistry {
     }
 
     /**
+     * 注册由调用方独占的行数据（可直接被表接管，跳过逐行拷贝，见表 {@link VirtualTable#owned}）。
+     *
+     * @param name 表名
+     * @param data 独占行数据（调用方之后不得再引用或修改）
+     */
+    public void registerOwned(String name, java.util.List<Map<String, Object>> data) {
+        if (name == null || name.trim().isEmpty()) {
+            throw new SqlException("表名不能为空");
+        }
+        tables.put(name.toLowerCase(), VirtualTable.owned(data));
+    }
+
+    /**
      * 注销虚拟表。
      */
     public void unregister(String name) {

@@ -22,7 +22,7 @@ import java.util.Map;
  * 花括号/美元花括号字符串插值；Elvis、安全导航、方法式内置调用；
  * 语法糖：{@code ??} 空合并、{@code **} 幂、{@code +=}-{@code %=} 复合赋值、
  * {@code and/or/not} 关键字、{@code ->} lambda、{@code in} 成员判定；
- * Java 对象绑定后的属性访问与方法调用；40+ 内置函数白名单。
+ * Java 对象绑定后的属性访问与方法调用；40 个内置函数白名单。
  * <p>
  * 用法：
  * <pre>

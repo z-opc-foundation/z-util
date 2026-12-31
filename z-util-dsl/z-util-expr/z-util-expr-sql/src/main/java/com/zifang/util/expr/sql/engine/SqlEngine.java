@@ -57,12 +57,132 @@ public class SqlEngine {
         try {
             stmt = materializeSubqueries(stmt, derivedTables);
             stmt = materializeInSubqueries(stmt);
+            if (!stmt.getUnions().isEmpty()) {
+                return executeUnion(stmt);
+            }
             return executePlan(stmt);
         } finally {
             for (String name : derivedTables) {
                 registry.unregister(name);
             }
         }
+    }
+
+    /**
+     * UNION [ALL] 执行：各分支按列位置对齐合并，非 ALL 去重；外层 ORDER BY / LIMIT / OFFSET
+     * 作用于合并后的结果行（列名取首分支的输出列名）。
+     */
+    private List<Map<String, Object>> executeUnion(SelectStmt stmt) {
+        List<Map<String, Object>> combined = new ArrayList<>();
+        List<String> columnNames = null;
+        boolean distinct = false;
+
+        List<SelectStmt> branches = new ArrayList<>(stmt.getUnions().size() + 1);
+        branches.add(stmt);
+        for (UnionBranch branch : stmt.getUnions()) {
+            branches.add(branch.getSelect());
+        }
+        for (int b = 0; b < branches.size(); b++) {
+            SelectStmt branch = branches.get(b);
+            boolean first = b == 0;
+            boolean branchAll = first || stmt.getUnions().get(b - 1).isAll();
+            SelectStmt single = copySelect(branch);
+            single.getUnions().clear();
+            if (first) {
+                // 外层子句只作用于整个复合结果，首分支自身不带 ORDER BY / LIMIT
+                single.setOrderBy(new ArrayList<>());
+                single.setLimit(null);
+                single.setOffset(null);
+            }
+            List<Map<String, Object>> branchRows = execute(single);
+            if (first) {
+                columnNames = new ArrayList<>();
+                List<Expression> items = branch.getSelectItems();
+                if (items.size() == 1 && items.get(0) instanceof ColumnRef
+                        && "*".equals(((ColumnRef) items.get(0)).getColumn())) {
+                    if (!branchRows.isEmpty()) {
+                        columnNames.addAll(branchRows.get(0).keySet());
+                    }
+                } else {
+                    for (Expression item : items) {
+                        columnNames.add(getExprOutputName(item));
+                    }
+                }
+            }
+            if (!branchAll) {
+                distinct = true;
+            }
+            int expected = columnNames.size();
+            for (Map<String, Object> row : branchRows) {
+                List<Object> values = new ArrayList<>(row.values());
+                if (values.size() != expected) {
+                    throw new SqlException("UNION 两侧列数不一致: 首分支 " + expected + " 列，后续分支 "
+                            + values.size() + " 列");
+                }
+                Map<String, Object> aligned = new LinkedHashMap<>();
+                for (int i = 0; i < expected; i++) {
+                    aligned.put(columnNames.get(i), values.get(i));
+                }
+                combined.add(aligned);
+            }
+        }
+
+        if (distinct) {
+            LinkedHashMap<String, Map<String, Object>> unique = new LinkedHashMap<>();
+            for (Map<String, Object> row : combined) {
+                unique.putIfAbsent(unionRowKey(row), row);
+            }
+            combined = new ArrayList<>(unique.values());
+        }
+        if (!stmt.getOrderBy().isEmpty()) {
+            combined = applyOrderBy(combined, stmt.getOrderBy());
+        }
+        if (stmt.getOffset() != null || stmt.getLimit() != null) {
+            combined = applyLimitOffset(combined, stmt.getOffset(), stmt.getLimit());
+        }
+        return combined;
+    }
+
+    /** UNION 去重键：数值按数值归一（Integer 1 与 Long 1 同值），其余按字符串类型前缀区分。 */
+    private String unionRowKey(Map<String, Object> row) {
+        StringBuilder sb = new StringBuilder();
+        for (Object v : row.values()) {
+            sb.append('\0');
+            if (v == null) {
+                sb.append("null");
+            } else if (v instanceof Number) {
+                double d = ((Number) v).doubleValue();
+                if (d == Math.rint(d) && !Double.isInfinite(d)) {
+                    sb.append('n').append((long) d);
+                } else {
+                    sb.append('n').append(d);
+                }
+            } else if (v instanceof String) {
+                sb.append('s').append(v);
+            } else {
+                sb.append(v.getClass().getSimpleName()).append(':').append(v);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 浅拷贝 SELECT 语句（字段列表完整复制，集合换新容器，供 UNION 分支与物化改写使用）。 */
+    private SelectStmt copySelect(SelectStmt stmt) {
+        SelectStmt copy = new SelectStmt();
+        copy.setDistinct(stmt.isDistinct());
+        copy.setSelectItems(stmt.getSelectItems());
+        copy.setTableName(stmt.getTableName());
+        copy.setTableAlias(stmt.getTableAlias());
+        copy.setFromSubquery(stmt.getFromSubquery());
+        copy.setWhereClause(stmt.getWhereClause());
+        copy.setGroupBy(stmt.getGroupBy());
+        copy.setHavingClause(stmt.getHavingClause());
+        copy.setOrderBy(stmt.getOrderBy());
+        copy.setLimit(stmt.getLimit());
+        copy.setOffset(stmt.getOffset());
+        copy.setJoins(stmt.getJoins());
+        copy.setUnions(new ArrayList<>(stmt.getUnions()));
+        return copy;
     }
 
     /**
@@ -88,18 +208,10 @@ public class SqlEngine {
         if (!changed) {
             return stmt;
         }
-        SelectStmt copy = new SelectStmt();
-        copy.setDistinct(stmt.isDistinct());
+        SelectStmt copy = copySelect(stmt);
         copy.setSelectItems(newSelectItems);
-        copy.setTableName(stmt.getTableName());
-        copy.setTableAlias(stmt.getTableAlias());
         copy.setWhereClause(newWhere);
-        copy.setGroupBy(stmt.getGroupBy());
         copy.setHavingClause(newHaving);
-        copy.setOrderBy(stmt.getOrderBy());
-        copy.setLimit(stmt.getLimit());
-        copy.setOffset(stmt.getOffset());
-        copy.setJoins(stmt.getJoins());
         return copy;
     }
 
@@ -220,17 +332,8 @@ public class SqlEngine {
             return stmt;
         }
 
-        SelectStmt copy = new SelectStmt();
-        copy.setDistinct(stmt.isDistinct());
-        copy.setSelectItems(stmt.getSelectItems());
+        SelectStmt copy = copySelect(stmt);
         copy.setTableName(mainName);
-        copy.setTableAlias(stmt.getTableAlias());
-        copy.setWhereClause(stmt.getWhereClause());
-        copy.setGroupBy(stmt.getGroupBy());
-        copy.setHavingClause(stmt.getHavingClause());
-        copy.setOrderBy(stmt.getOrderBy());
-        copy.setLimit(stmt.getLimit());
-        copy.setOffset(stmt.getOffset());
         copy.setJoins(newJoins);
         return copy;
     }
@@ -265,9 +368,12 @@ public class SqlEngine {
         // 5. GROUP BY（HAVING 在分组结果行上过滤，聚合调用先物化进行内）
         boolean hasGroupBy = !stmt.getGroupBy().isEmpty();
         boolean aggregated = false;
+        boolean orderedInGroup = false;
         if (hasGroupBy) {
-            rows = applyGroupBy(rows, stmt.getGroupBy(), stmt.getSelectItems(), stmt.getHavingClause());
+            rows = applyGroupBy(rows, stmt.getGroupBy(), stmt.getSelectItems(),
+                    stmt.getHavingClause(), stmt.getOrderBy());
             aggregated = true;
+            orderedInGroup = !stmt.getOrderBy().isEmpty();
         } else if (hasAggregateFunction(stmt.getSelectItems())) {
             // 6. HAVING（隐式聚合：聚合调用对全集求值）
             rows = applyImplicitAggregate(rows, stmt.getSelectItems());
@@ -287,8 +393,8 @@ public class SqlEngine {
             rows = applySelect(rows, stmt.getSelectItems(), stmt.isDistinct(), windowValues);
         }
 
-        // 8. ORDER BY
-        if (!stmt.getOrderBy().isEmpty()) {
+        // 8. ORDER BY（分组路径已在组上下文里完成排序，避免聚合表达式在投影后的行上失效）
+        if (!stmt.getOrderBy().isEmpty() && !orderedInGroup) {
             rows = applyOrderBy(rows, stmt.getOrderBy());
         }
 
@@ -966,7 +1072,8 @@ public class SqlEngine {
     private List<Map<String, Object>> applyGroupBy(List<Map<String, Object>> rows,
                                                     List<Expression> groupByExprs,
                                                     List<Expression> selectItems,
-                                                    Expression havingClause) {
+                                                    Expression havingClause,
+                                                    List<SortKey> orderBy) {
         Map<String, List<Map<String, Object>>> groups = new LinkedHashMap<>();
         for (Map<String, Object> row : rows) {
             String key = computeGroupKey(groupByExprs, row);
@@ -974,6 +1081,7 @@ public class SqlEngine {
         }
 
         List<Map<String, Object>> result = new ArrayList<>();
+        List<List<Map<String, Object>>> resultGroups = new ArrayList<>();
         for (Map.Entry<String, List<Map<String, Object>>> entry : groups.entrySet()) {
             List<Map<String, Object>> groupRows = entry.getValue();
             Map<String, Object> firstRow = groupRows.get(0);
@@ -991,23 +1099,81 @@ public class SqlEngine {
                 }
             }
 
-            // HAVING 里的聚合调用（含 SELECT 未出现的）先物化到组结果行，
-            // 再走普通行级求值——HAVING SUM(x) 直接引用与别名引用都可达。
+            // HAVING 里的聚合调用（含 SELECT 未出现的）先在求值副本里物化，
+            // 再走普通行级求值——HAVING SUM(x) 直接引用与别名引用都可达，
+            // 副本用完即弃，不会把仅用于比较的聚合键漏进输出行。
             if (havingClause != null) {
-                for (FunctionCall agg : collectAggregateCalls(havingClause)) {
-                    String key = getExprOutputName(agg);
-                    if (!resultRow.containsKey(key)) {
-                        resultRow.put(key, evaluateAggregateFunction(agg, groupRows));
-                    }
-                }
-                if (!evaluateBool(havingClause, resultRow)) {
+                Map<String, Object> havingRow = groupEvalRow(resultRow, groupRows, havingClause);
+                if (!evaluateBool(havingClause, havingRow)) {
                     continue;
                 }
             }
 
             result.add(resultRow);
+            resultGroups.add(groupRows);
+        }
+
+        if (orderBy != null && !orderBy.isEmpty()) {
+            // 分组后 ORDER BY 在组上下文里求值：SUM(v) 这类未起别名的聚合表达式
+            // 在投影后的行上拿不到值（stash 未命中会按列求值得到 null），必须回组内取数。
+            List<Integer> idx = new ArrayList<>(result.size());
+            for (int i = 0; i < result.size(); i++) {
+                idx.add(i);
+            }
+            List<Map<String, Object>> sortRows = new ArrayList<>(result.size());
+            for (int i = 0; i < result.size(); i++) {
+                sortRows.add(sortedEvalRow(result.get(i), resultGroups.get(i), orderBy));
+            }
+            idx.sort((a, b) -> {
+                Map<String, Object> ra = sortRows.get(a);
+                Map<String, Object> rb = sortRows.get(b);
+                for (SortKey key : orderBy) {
+                    Object va = evaluate(key.getExpression(), ra);
+                    Object vb = evaluate(key.getExpression(), rb);
+                    int cmp = compareValues(va, vb);
+                    if (cmp != 0) {
+                        return key.isDescending() ? -cmp : cmp;
+                    }
+                }
+                return 0;
+            });
+            List<Map<String, Object>> sorted = new ArrayList<>(result.size());
+            for (Integer i : idx) {
+                sorted.add(result.get(i));
+            }
+            result = sorted;
         }
         return result;
+    }
+
+    /** 在 resultRow 副本上补齐表达式中聚合调用的组内求值结果（不写回 resultRow）。 */
+    private Map<String, Object> groupEvalRow(Map<String, Object> resultRow,
+                                             List<Map<String, Object>> groupRows,
+                                             Expression expr) {
+        Map<String, Object> evalRow = new LinkedHashMap<>(resultRow);
+        for (FunctionCall agg : collectAggregateCalls(expr)) {
+            String key = getExprOutputName(agg);
+            if (!evalRow.containsKey(key)) {
+                evalRow.put(key, evaluateAggregateFunction(agg, groupRows));
+            }
+        }
+        return evalRow;
+    }
+
+    /** 分组排序求值行：结果行 + 所有排序键表达式里聚合调用的组内值（副本，不污染输出）。 */
+    private Map<String, Object> sortedEvalRow(Map<String, Object> resultRow,
+                                              List<Map<String, Object>> groupRows,
+                                              List<SortKey> orderBy) {
+        Map<String, Object> evalRow = new LinkedHashMap<>(resultRow);
+        for (SortKey key : orderBy) {
+            for (FunctionCall agg : collectAggregateCalls(key.getExpression())) {
+                String stashKey = getExprOutputName(agg);
+                if (!evalRow.containsKey(stashKey)) {
+                    evalRow.put(stashKey, evaluateAggregateFunction(agg, groupRows));
+                }
+            }
+        }
+        return evalRow;
     }
 
     /**
@@ -1083,6 +1249,11 @@ public class SqlEngine {
 
         if (expr instanceof FunctionCall && isAggregateCall((FunctionCall) expr)) {
             return evaluateAggregateFunction((FunctionCall) expr, groupRows);
+        }
+        // 聚合包裹在表达式里（如 SUM(x)*1.0/COUNT(*)）：先把组内聚合值物化进求值副本再算
+        if (containsAggregate(expr)) {
+            Map<String, Object> evalRow = groupEvalRow(firstRow, groupRows, expr);
+            return evaluate(expr, evalRow);
         }
         // 非聚合函数（DATE/IF/INSTR/JSON_* 等）按标量对组代表行求值（MySQL 宽松语义）
         return evaluate(expr, firstRow);

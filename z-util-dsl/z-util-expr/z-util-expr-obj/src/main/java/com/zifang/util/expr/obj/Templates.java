@@ -47,7 +47,10 @@ final class Templates {
         }
         if (template instanceof Map) {
             Map<String, Object> map = (Map<String, Object>) template;
-            if (map.get("op") instanceof String) {
+            // 只有 op 命中已知算子名才是嵌套子程序；普通数据字段恰好叫 op（如日志级别）
+            // 必须按模板字段处理，否则会被当作未知步骤报错
+            Object op = map.get("op");
+            if (op instanceof String && ObjEngine.isKnownOp((String) op)) {
                 return engine.run(map, context);
             }
             Map<String, Object> out = new LinkedHashMap<>();

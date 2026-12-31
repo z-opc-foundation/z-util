@@ -70,6 +70,14 @@ public class VirtualTableEngine {
     }
 
     /**
+     * 注册由调用方独占的行数据（表直接接管，跳过逐行拷贝）。
+     * 调用方必须保证注册后不再引用或修改这组行（含行内 Map）。
+     */
+    public void registerOwned(String name, List<Map<String, Object>> data) {
+        registry.registerOwned(name, data);
+    }
+
+    /**
      * 注册 Table 对象。
      */
     public void register(String name, Table table) {

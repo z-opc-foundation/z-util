@@ -24,16 +24,29 @@ public class SqlAstBuilder {
 
     private static final String G4_PATH = "/g4/SQLLexer.g4";
 
+    /**
+     * 每线程复用一个已加载 G4 的词法器：加载要读资源并重新解析、编译约 70 条正则，
+     * 曾让每条 SQL 语句都付一次词法编译成本。DynamicLexer 的 G4 定义只读，
+     * setInput+tokenize 会重置输入与位置状态，按线程隔离复用安全。
+     */
+    private static final ThreadLocal<DynamicLexer> LEXER = ThreadLocal.withInitial(() -> {
+        DynamicLexer lexer = new DynamicLexer();
+        lexer.loadG4(loadG4());
+        return lexer;
+    });
+
     private Token[] tokens;
     private int pos;
 
     /**
-     * 解析 SQL 文本，返回 SELECT 语句 AST。
+     * 解析 SQL 文本，返回 SELECT 语句 AST（UNION 分支挂在首分支的 unions 上）。
      */
     public SelectStmt parse(String sql) {
         this.tokens = tokenize(sql);
         this.pos = 0;
-        return parseSelect();
+        SelectStmt stmt = parseSelect();
+        expectEOF();
+        return stmt;
     }
 
     /**
@@ -50,16 +63,22 @@ public class SqlAstBuilder {
         if (first == null) {
             throw new SqlException("SQL 语句为空");
         }
+        DmlStatement stmt;
         switch (first.getTokenName()) {
             case "INSERT":
-                return parseInsertStmt();
+                stmt = parseInsertStmt();
+                break;
             case "UPDATE":
-                return parseUpdateStmt();
+                stmt = parseUpdateStmt();
+                break;
             case "DELETE":
-                return parseDeleteStmt();
+                stmt = parseDeleteStmt();
+                break;
             default:
                 throw new SqlException("仅支持 INSERT / UPDATE / DELETE DML 语句，实际开头: " + first.getText());
         }
+        expectEOF();
+        return stmt;
     }
 
     /**
@@ -187,8 +206,7 @@ public class SqlAstBuilder {
 
     private Token[] tokenize(String sql) {
         try {
-            DynamicLexer lexer = new DynamicLexer();
-            lexer.loadG4(loadG4());
+            DynamicLexer lexer = LEXER.get();
             lexer.setInput(sql);
             List<Token> rawTokens = lexer.tokenize();
             return rawTokens.toArray(new Token[0]);
@@ -197,9 +215,9 @@ public class SqlAstBuilder {
         }
     }
 
-    private String loadG4() {
+    private static String loadG4() {
         try {
-            InputStream is = getClass().getResourceAsStream(G4_PATH);
+            InputStream is = SqlAstBuilder.class.getResourceAsStream(G4_PATH);
             if (is == null) throw new SqlException("G4 文件未找到: " + G4_PATH);
             byte[] bytes = new byte[is.available()];
             is.read(bytes);
@@ -250,9 +268,23 @@ public class SqlAstBuilder {
         return pos >= tokens.length;
     }
 
+    /**
+     * 语句末尾校验：解析器只认已知语法，多余 token 不能静默丢弃
+     * （例如 {@code SELECT ...; SELECT ...}、{@code ... LIMIT 1 extra}）。
+     */
+    private void expectEOF() {
+        if (!isEOF()) {
+            Token t = peek();
+            int remaining = tokens.length - pos;
+            throw new SqlException("SQL 尾部存在多余内容: \"" + t.getText() + "\"（" + t.getTokenName()
+                    + "，" + remaining + " 个未消费 token）。若是 UNION 请写作 UNION [ALL] SELECT ...");
+        }
+    }
+
     // ==================== SELECT 语句解析 ====================
 
-    private SelectStmt parseSelect() {
+    /** 单个 SELECT 分支：SELECT ... [FROM ...] [JOIN] [WHERE] [GROUP BY] [HAVING] */
+    private SelectStmt parseSelectBranch() {
         SelectStmt stmt = new SelectStmt();
 
         // SELECT
@@ -308,6 +340,27 @@ public class SqlAstBuilder {
             stmt.setHavingClause(parseOrExpr());
         }
 
+        return stmt;
+    }
+
+    /**
+     * 顶层 SELECT 解析：单分支或 UNION [ALL] 链；末尾的 ORDER BY / LIMIT / OFFSET
+     * 作用于整个复合结果（各分支在 UNION 后没有自己的 ORDER BY / LIMIT）。
+     */
+    private SelectStmt parseSelect() {
+        SelectStmt stmt = parseSelectBranch();
+        while (check("ID") && "UNION".equalsIgnoreCase(peek().getText())) {
+            advance();
+            boolean all = false;
+            if (check("ID") && "ALL".equalsIgnoreCase(peek().getText())) {
+                advance();
+                all = true;
+            } else {
+                match("DISTINCT"); // UNION DISTINCT 等价于 UNION
+            }
+            stmt.addUnion(new UnionBranch(parseSelectBranch(), all));
+        }
+
         // [ORDER BY sortKey, ...]
         if (match("ORDER")) {
             expect("BY");
@@ -336,7 +389,9 @@ public class SqlAstBuilder {
             advance(); // consume AS
             return expect("ID").getText();
         }
-        if (check("ID") && !isClauseKeyword(peek().getTokenName())) {
+        // UNION 在词法上就是 ID，不能当表别名吞掉（否则 UNION 分支会静默进别名）
+        if (check("ID") && !isClauseKeyword(peek().getTokenName())
+                && !"UNION".equalsIgnoreCase(peek().getText())) {
             return advance().getText();
         }
         return null;

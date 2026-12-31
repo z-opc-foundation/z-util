@@ -49,7 +49,8 @@ public final class ZEngine {
         if (args.size() > 1 && args.get(1) != null) {
             for (Map.Entry<String, List<Map<String, Object>>> entry
                     : tablesOf(args.get(1), "query", line).entrySet()) {
-                engine.register(entry.getKey(), entry.getValue());
+                // tablesOf 每次调用都产出全新行 Map（独占），直接交给虚拟表接管，不再逐行拷贝第二遍
+                engine.registerOwned(entry.getKey(), entry.getValue());
             }
         }
         try {
@@ -72,7 +73,8 @@ public final class ZEngine {
         Object input = args.size() > 1 ? args.get(1) : null;
         TableSource source = TableSource.none();
         if (args.size() > 2 && args.get(2) != null) {
-            source = TableSource.of(tablesOf(args.get(2), "shape", line));
+            // tablesOf 产出的行由本次调用独占；TableSource 延迟建 SQL 引擎，只用 from.table 时零额外拷贝
+            source = TableSource.ofOwned(tablesOf(args.get(2), "shape", line));
         }
         ObjEngine engine = new ObjEngine(source, v -> v instanceof ZClosure
                 ? closure(caller, (ZClosure) v, line) : null);
@@ -85,11 +87,22 @@ public final class ZEngine {
         }
     }
 
-    /** ZScript 闭包 → 槽位函数：0 参闭包不收上下文，1 参收当前行 / 行数组 / 模板上下文 */
+    /**
+     * ZScript 闭包 → 槽位函数：0 参闭包不收上下文，1 参收当前行 / 行数组 / 模板上下文。
+     * 上下文先经 {@link #adapt} 收敛进值模型——from.sql 里 AVG 之类的 BigDecimal 若漏进来，
+     * 脚本里的算术与比较会因为不认它而出错或静默判 false。
+     */
     private static ObjFunction closure(ZCaller caller, ZClosure closure, int line) {
+        int arity = closure.proto.params == null ? 0 : closure.proto.params.size();
+        if (arity > 1) {
+            // 槽位调用只传 1 个上下文，多参 lambda 在 VM 层才会报「期望 N 个参数，实际 1 个」；
+            // 提前在包装处报错并点明槽位 lambda 的参数上限，避免用户对着匿名函数的报错不明所以
+            throw ZLangException.of("E_ARG_COUNT", "函数 " + closure.proto.name + " 期望 " + arity
+                    + " 个参数，实际 1 个（槽位 lambda 最多 1 参：只接收当前行 / 组内行数组 / 模板上下文）", line);
+        }
         return input -> {
-            List<String> params = closure.proto.params;
-            List<Object> callArgs = params.isEmpty() ? Collections.emptyList() : Collections.singletonList(input);
+            List<Object> callArgs = arity == 0 ? Collections.emptyList()
+                    : Collections.singletonList(adapt(input));
             return caller.call(closure, callArgs, line);
         };
     }

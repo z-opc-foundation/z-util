@@ -94,7 +94,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 
 | 子模块 | 入口 | 用途 |
 |--------|------|------|
-| `z-util-expr-zlang` | `ZLang` | **自研语言 ZScript**（2026-12-29 新增）：动态类型、if/while/for-in、具名与匿名函数（一等值+闭包）、list/map/range 字面量、字符串插值 `"hi {name}"`/`"hi ${name}"`、Elvis `?:`、安全导航 `?.`、内置类型方法式调用（`"a,b".split(",").join("-")`）、Java 对象绑定互操作（getter/public 字段直读）、40+ 内置白名单函数；**语法糖（2026-12-31）**：`??` 空合并、`**` 幂、`+=`/`-=`/`*=`/`/=`/`%=` 复合赋值、`and`/`or`/`not` 关键字运算符、`->` lambda、`in` 成员判定、`${expr}` 插值、`for (x in y)` 括号可选；**G4 全管线（2026-12-31）**：`ZlangLexer.g4` + DynamicLexer 词法、`ZlangParser.g4` + G4TreeParser 语法（均 G4 驱动），`ZHandler` 枚举逐语法点产 `ZOpcode` 最小指令集执行码，`ZOptimizer` 多趟不动点优化（常量折叠/分支化简/跳转线程化/死代码消除/窥孔），`ZVm` 栈式执行含行断点与单步调试面（`breakpoint`/`onBreak`/`onStep`/`ZDebugFrame`）；`CrossEngineParityTest` 39 场景 zlang/groovy/lua 三引擎对拍（groovy/luaj 仅 test 域）；**AI-friendly（2026-12-31）**：函数前后置契约 `require expr: msg` / `ensure expr: msg`（提升到入口/所有出口）、运行期断言 `check expr: msg`、显式能力声明 `caps [io, clock, host]`（未声明=不受限）、意图声明 `intent "..."`、结构化诊断 `ZLangException.code()/function()/stack()/hint()/toDiagnostic()`（`E_CONTRACT`/`E_ASSERT`/`E_CAP`/`E_CAPS`/`E_INTENT`/`E_SYNTAX` 等）、机器可读清单 `ZLang.manifest()`（确定性 JSON：intent/caps/函数契约/规模）；**三 DSL 融合（2026-12-31，见 `13-dsl-fusion.md`）**：EL 表达式即 ZScript 原生表达式/`->` lambda，内置 `query(sql, tables?)` 调内存 SQL（`VirtualTableEngine`），内置 `shape(spec, input?, tables?)` 调对象整形（`ObjEngine`）且槽位可写 ZScript lambda |
+| `z-util-expr-zlang` | `ZLang` | **自研语言 ZScript**（2026-12-29 新增）：动态类型、if/while/for-in、具名与匿名函数（一等值+闭包）、list/map/range 字面量、字符串插值 `"hi {name}"`/`"hi ${name}"`、Elvis `?:`、安全导航 `?.`、内置类型方法式调用（`"a,b".split(",").join("-")`）、Java 对象绑定互操作（getter/public 字段直读）、40 个内置白名单函数；**语法糖（2026-12-31）**：`??` 空合并、`**` 幂、`+=`/`-=`/`*=`/`/=`/`%=` 复合赋值、`and`/`or`/`not` 关键字运算符、`->` lambda、`in` 成员判定、`${expr}` 插值、`for (x in y)` 括号可选；**G4 全管线（2026-12-31）**：`ZlangLexer.g4` + DynamicLexer 词法、`ZlangParser.g4` + G4TreeParser 语法（均 G4 驱动），`ZHandler` 枚举逐语法点产 `ZOpcode` 最小指令集执行码，`ZOptimizer` 多趟不动点优化（常量折叠/分支化简/跳转线程化/死代码消除/窥孔），`ZVm` 栈式执行含行断点与单步调试面（`breakpoint`/`onBreak`/`onStep`/`ZDebugFrame`）；`CrossEngineParityTest` 39 场景 zlang/groovy/lua 三引擎对拍（groovy/luaj 仅 test 域）；**AI-friendly（2026-12-31）**：函数前后置契约 `require expr: msg` / `ensure expr: msg`（提升到入口/所有出口）、运行期断言 `check expr: msg`、显式能力声明 `caps [io, clock, host]`（未声明=不受限）、意图声明 `intent "..."`、结构化诊断 `ZLangException.code()/function()/stack()/hint()/toDiagnostic()`（`E_CONTRACT`/`E_ASSERT`/`E_CAP`/`E_CAPS`/`E_INTENT`/`E_SYNTAX` 等）、机器可读清单 `ZLang.manifest()`（确定性 JSON：intent/caps/函数契约/规模）；**三 DSL 融合（2026-12-31，见 `13-dsl-fusion.md`）**：EL 表达式即 ZScript 原生表达式/`->` lambda，内置 `query(sql, tables?)` 调内存 SQL（`VirtualTableEngine`），内置 `shape(spec, input?, tables?)` 调对象整形（`ObjEngine`）且槽位可写 ZScript lambda |
 | `z-util-expr-el` | `ElEvaluator` | 自研 EL，`${a}` / 算术 / 比较 / 三元 |
 | `z-util-expr-js` | `ExpressionEngine` | 自研 JS 引擎雏形（lexer + instruction + PlayScript 参考） |
 | `z-util-expr-groovy` | `GroovyExecutor` | Groovy 参考宿主（2026-12-29 起 **test 域**，运行时零依赖）：Executor 与对拍脚本仅存在于测试 classpath，作为 ZScript 的语法/语义参考 |
@@ -194,9 +194,10 @@ z-util/
 ├── pom.xml                # 根聚合 POM：无 parent，<revision> 统一版本，DM 自供全部第三方+自家构件版本
 ├── z-util-core/           # 基础库（43 个包：lang/io/jwt/encrypt/ratelimit/resilience/meta/...）
 ├── z-util-{aop,ioc,proxy,cache,validation,bc}/          # 容器、切面、代理、缓存、校验、字节码+源码工具
-├── z-util-parser/         # 聚合 POM → 8 个格式子模块
-├── z-util-expr/           # 聚合 POM → 6 个表达式子模块（含 -sql / -obj）
 ├── z-util-dsl/            # 自研 lexer/parser/AST，运行时加载 .g4
+│   ├── z-util-dsl-kernel/ #   自研词法/语法/AST 内核（DynamicLexer/DynamicParser）
+│   ├── z-util-expr/       #   聚合 POM → 7 个表达式子模块（含 -sql / -obj / -zlang）
+│   └── z-util-parser/     #   聚合 POM → 8 个格式子模块
 ├── z-util-jdbc/           # 数据源/方言/动态查询/内存表/ORM/分页插件/代码生成/读写分离/分库分表/分布式事务
 ├── z-util-http/           # JDK HttpClient 封装 + curl 解析 + JDK http server + SSE
 ├── z-util-serialize/      # 聚合 POM → 5 个编解码子模块
@@ -327,16 +328,16 @@ mvn clean install -pl z-util-core -am -DskipTests   # 单模块（含其上游�
 ```bash
 mvn test                     # 全量：请在 JDK 17 上跑（见下）
 mvn test -pl z-util-pattern/z-util-pattern-cache -am
-mvn test -Dtest=JsonUtilTest -pl z-util-parser/z-util-parser-json
+mvn test -Dtest=JsonUtilTest -pl z-util-dsl/z-util-parser/z-util-parser-json
 ```
 
-- 规模（2026-12-30 实测）：主源 **1648** 个 `.java`、测试 **835** 个 `.java`；
-  `z-util-core`(232)、`z-util-dsl`(91)、`z-util-ml`(76)、`z-util-bc`(68)、`z-util-jdbc`(37) 占了大头（按测试文件数）。
+- 规模（2027-01-01 实测）：主源 **1664** 个 `.java`、测试 **845** 个 `.java`；
+  `z-util-core`(232)、`z-util-dsl`(107)、`z-util-ml`(78)、`z-util-bc`(69)、`z-util-jdbc`(39)/`z-util-monitor`(39) 占了大头（按测试文件数）。
   `@Disabled` 共 5 处，全部是有理由的：需 MySQL 连接（`z-util-jdbc` 2 处）、故意触发 OOM / StackOverflow 的 JVM 作业（`z-util-core` 2 处）、Lambda 泛型擦除作业（`z-util-core` 1 处）。
 - surefire `argLine` 只留 `-Xss4m`（无 `--add-opens`）：项目口径是 Java 17（`compile.version=17`），全量 `mvn test` 需在 JDK 17 上跑。
 - 部分用例碰外部世界，离线或无凭据环境会红：`z-util-http`（真实出网）、`z-util-devops`（GitHub API / docker 命令）、
   `z-util-jdbc`（MySQL 连接串，另有一批走 H2）。这类失败不代表代码坏了，验证时可以先按模块跑：
-  `mvn test -pl z-util-core,z-util-parser/z-util-parser-json,z-util-expr/z-util-expr-obj`。
+  `mvn test -pl z-util-core,z-util-dsl/z-util-parser/z-util-parser-json,z-util-dsl/z-util-expr/z-util-expr-obj`。
 - 判"测过"要以 `mvn clean ...` 为准：增量构建会复用旧 `target/`，绿色不一定可信。
 
 ---

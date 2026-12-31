@@ -69,15 +69,46 @@ public interface TableSource {
     }
 
     static TableSource of(Map<String, List<Map<String, Object>>> tables) {
+        return create(tables, false);
+    }
+
+    /**
+     * 与 {@link #of(Map)} 相同，但接管传入的行数据（调用方保证之后不再引用或修改这些集合与行 Map）：
+     * SQL 引擎按需创建，注册表时跳过逐行拷贝。供已完成行转换/拷贝的桥接层避免大表重复查询的拷贝放大。
+     */
+    static TableSource ofOwned(Map<String, List<Map<String, Object>>> tables) {
+        return create(tables, true);
+    }
+
+    static TableSource create(Map<String, List<Map<String, Object>>> tables, boolean owned) {
         Map<String, List<Map<String, Object>>> copy = new java.util.LinkedHashMap<>(tables);
-        com.zifang.util.expr.sql.engine.VirtualTableEngine engine =
-                new com.zifang.util.expr.sql.engine.VirtualTableEngine();
-        for (Map.Entry<String, List<Map<String, Object>>> entry : copy.entrySet()) {
-            if (entry.getKey() != null && !entry.getKey().isBlank()) {
-                engine.register(entry.getKey(), entry.getValue());
-            }
-        }
         return new TableSource() {
+            /** SQL 引擎延迟到首次 from.sql 才创建：只用 from.table / from.rows 的整形无需注册拷贝 */
+            private volatile com.zifang.util.expr.sql.engine.VirtualTableEngine engine;
+
+            private com.zifang.util.expr.sql.engine.VirtualTableEngine engine() {
+                com.zifang.util.expr.sql.engine.VirtualTableEngine e = engine;
+                if (e == null) {
+                    synchronized (this) {
+                        e = engine;
+                        if (e == null) {
+                            e = new com.zifang.util.expr.sql.engine.VirtualTableEngine();
+                            for (Map.Entry<String, List<Map<String, Object>>> entry : copy.entrySet()) {
+                                if (entry.getKey() != null && !entry.getKey().isBlank()) {
+                                    if (owned) {
+                                        e.registerOwned(entry.getKey(), entry.getValue());
+                                    } else {
+                                        e.register(entry.getKey(), entry.getValue());
+                                    }
+                                }
+                            }
+                            engine = e;
+                        }
+                    }
+                }
+                return e;
+            }
+
             @Override
             public List<Map<String, Object>> rows(String tableName) {
                 if (tableName == null) {
@@ -99,7 +130,7 @@ public interface TableSource {
             @Override
             public List<Map<String, Object>> query(String sql) {
                 try {
-                    return engine.query(sql);
+                    return engine().query(sql);
                 } catch (RuntimeException e) {
                     throw new ObjException("from.sql 执行失败: " + e.getMessage(), e);
                 }

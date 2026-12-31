@@ -17,15 +17,28 @@ public class VirtualTable {
 
     public VirtualTable(List<Map<String, Object>> rows) {
         // 内部持有可变副本，INSERT/UPDATE/DELETE 直接维护表数据（不反向修改调用方传入的集合与行 Map）
+        this(rows, true);
+    }
+
+    private VirtualTable(List<Map<String, Object>> rows, boolean copyRows) {
         this.rows = new ArrayList<>();
         if (rows != null) {
             for (Map<String, Object> row : rows) {
-                if (row != null) {
-                    this.rows.add(new LinkedHashMap<>(row));
+                if (row == null) {
+                    continue;
                 }
+                this.rows.add(copyRows ? new LinkedHashMap<>(row) : row);
             }
         }
         this.columns = inferColumns(this.rows);
+    }
+
+    /**
+     * 接管一组独占行（调用方保证之后不再引用或修改这些行）：跳过逐行拷贝。
+     * 供已自行做过行拷贝的上游（如 ZEngine 的 tables 转换）避免大表重复查询时的二次拷贝放大。
+     */
+    public static VirtualTable owned(List<Map<String, Object>> rows) {
+        return new VirtualTable(rows, false);
     }
 
     private static Set<String> inferColumns(List<Map<String, Object>> rows) {
