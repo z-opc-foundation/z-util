@@ -244,6 +244,10 @@ public final class ZBuiltins {
             return null;
         });
         reg("now", (i, a, l) -> System.currentTimeMillis());
+
+        // ---------- 三 DSL 融合：SQL 查询 / 对象整形 ----------
+        reg("query", (i, a, l) -> ZEngine.query(i, a, l));
+        reg("shape", (i, a, l) -> ZEngine.shape(i, a, l));
     }
 
     private static void reg(String name, Builtin builtin) {

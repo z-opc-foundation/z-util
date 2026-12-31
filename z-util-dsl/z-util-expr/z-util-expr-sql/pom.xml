@@ -19,9 +19,11 @@
             <artifactId>z-util-dsl-kernel</artifactId>
             <version>${revision}</version>
         </dependency>
+        <!-- JSON 函数（SqlJsonFunctions）与零第三方依赖定位：core 曾由 TRIM 的 StringUtil 引用，
+             已内联为标准 JDK trim，整条 expr 链（el/sql/obj/zlang）不碰 core，保持纯 JDK -->
         <dependency>
             <groupId>io.github.yuku123</groupId>
-            <artifactId>z-util-core</artifactId>
+            <artifactId>z-util-parser-json</artifactId>
             <version>${revision}</version>
         </dependency>
     </dependencies>

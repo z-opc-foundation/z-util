@@ -31,6 +31,10 @@ final class Templates {
 
     @SuppressWarnings("unchecked")
     Object eval(Object template, Object context) {
+        ObjFunction fn = engine.function(template);
+        if (fn != null) {
+            return fn.apply(context);
+        }
         if (template instanceof String) {
             return interpolate((String) template, context);
         }

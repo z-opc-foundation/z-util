@@ -64,6 +64,8 @@ public final class ObjEngine {
 
     private final ElEvaluator el = new ElEvaluator();
 
+    private final ObjFunction.Resolver resolver;
+
     private final Templates templates;
 
     public ObjEngine() {
@@ -71,8 +73,74 @@ public final class ObjEngine {
     }
 
     public ObjEngine(TableSource source) {
+        this(source, null);
+    }
+
+    /**
+     * @param resolver 把宿主语言的可调用值解析成 {@link ObjFunction}；为 null 时只认槽位里直接放的
+     *                 {@link ObjFunction} 实例。obj 模块自身不依赖任何脚本引擎，桥接由调用方注入
+     */
+    public ObjEngine(TableSource source, ObjFunction.Resolver resolver) {
         this.source = source == null ? TableSource.none() : source;
+        this.resolver = resolver;
         this.templates = new Templates(this);
+    }
+
+    /**
+     * 把槽位值解析成函数：槽位本身是 {@link ObjFunction}，或宿主 resolver 认得它。
+     * 返回 null 表示这是普通表达式/字面量槽位。
+     */
+    ObjFunction function(Object slot) {
+        if (slot instanceof ObjFunction) {
+            return (ObjFunction) slot;
+        }
+        return resolver == null ? null : resolver.resolve(slot);
+    }
+
+    /**
+     * 槽位求值：函数型槽位（含经 resolver 解析的函数）以 root 为上下文直接求值，
+     * 其余按 EL 原文求值（与融合前的行为完全一致）。
+     */
+    Object evalSlot(Object slot, Object root) {
+        if (slot == null) {
+            return null;
+        }
+        ObjFunction fn = function(slot);
+        if (fn != null) {
+            return fn.apply(root);
+        }
+        return expression(Values.str(slot), root);
+    }
+
+    /** 必填槽位：值为空报错，报错文案与 {@link Values#required} 一致；槽位值原样返回，不转字符串 */
+    private static Object requiredSlot(Map<String, Object> step, String slot, String op) {
+        Object v = step.get(slot);
+        if (v == null) {
+            throw new ObjException(op + " 缺少必填槽位 \"" + slot + "\": " + step.keySet());
+        }
+        return v;
+    }
+
+    /** 单值或数组槽位统一成列表：{@code by: "region"} 与 {@code by: ["region", fn]} 同义 */
+    private static List<Object> slots(Object value) {
+        List<Object> out = new ArrayList<>();
+        if (value == null) {
+            return out;
+        }
+        if (value instanceof List) {
+            out.addAll((List<?>) value);
+            return out;
+        }
+        out.add(value);
+        return out;
+    }
+
+    /** 分组/透视列名：字符串按 EL 列名规则取标签，函数型槽位没有名字，按位置生成 {@code prefix + index} */
+    private String slotLabel(Object slot, int index, String prefix) {
+        if (function(slot) != null) {
+            return prefix + index;
+        }
+        return Values.label(String.valueOf(slot));
     }
 
     /**
@@ -202,11 +270,11 @@ public final class ObjEngine {
         throw new ObjException("from 需要 sql / table / rows / value 之一, 实际槽位: " + step.keySet());
     }
 
-    /** fields 为数组时按名投影，为对象时 {@code {"输出列": "EL 表达式"}} */
+    /** fields 为数组时按名投影，为对象时 {@code {"输出列": "EL 表达式"}}；数组项与对象值都可以是函数 */
     private Object select(Map<String, Object> step, Object value) {
         Object fields = step.get("fields");
         List<Map<String, Object>> rows = Values.asRows(value, "select");
-        List<String> names = fields instanceof List ? Values.asStrings(fields, "select.fields") : null;
+        List<Object> names = fields instanceof List ? new ArrayList<>((List<?>) fields) : null;
         Map<String, Object> mapped = fields == null || names != null ? null : Values.asMap(fields, "select.fields");
         List<Map<String, Object>> out = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
@@ -216,12 +284,13 @@ public final class ObjEngine {
             }
             Map<String, Object> kept = new LinkedHashMap<>();
             if (names != null) {
-                for (String expr : names) {
-                    kept.put(Values.label(expr), expression(expr, row));
+                for (int i = 0; i < names.size(); i++) {
+                    Object slot = names.get(i);
+                    kept.put(slotLabel(slot, i, "field"), evalSlot(slot, row));
                 }
             } else {
                 for (Map.Entry<String, Object> entry : mapped.entrySet()) {
-                    kept.put(entry.getKey(), expression(Values.str(entry.getValue()), row));
+                    kept.put(entry.getKey(), evalSlot(entry.getValue(), row));
                 }
             }
             out.add(kept);
@@ -230,39 +299,42 @@ public final class ObjEngine {
     }
 
     private Object where(Map<String, Object> step, Object value) {
-        String expr = Values.required(step, "expr", "where");
+        Object expr = requiredSlot(step, "expr", "where");
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : Values.asRows(value, "where")) {
-            if (Values.truthy(expression(expr, row))) {
+            if (Values.truthy(evalSlot(expr, row))) {
                 out.add(row);
             }
         }
         return out;
     }
 
-    /** by 元素写 {@code "amount desc"}，或 {@code {"expr": "...", "dir": "desc"}} */
+    /** by 元素写 {@code "amount desc"}，或 {@code {"expr": "...", "dir": "desc"}}，共 {@link #slots(Object)} 用 */
     private Object order(Map<String, Object> step, Object value) {
         Object by = step.get("by");
         if (by == null) {
             throw new ObjException("order 需要 by 槽位: 列名或表达式, 可加 asc / desc 后缀");
         }
         List<?> sortKeys = by instanceof List ? (List<?>) by : Collections.singletonList(by);
-        List<String> exprs = new ArrayList<>();
+        List<Object> exprs = new ArrayList<>();
         List<Boolean> desc = new ArrayList<>();
         for (Object key : sortKeys) {
-            String expr;
+            Object expr;
             String dir = null;
             if (key instanceof Map) {
                 Map<String, Object> map = Values.asMap(key, "order.by");
-                expr = map.containsKey("expr") ? Values.str(map.get("expr")) : Values.required(map, "field", "order.by");
+                expr = map.containsKey("expr") ? map.get("expr") : requiredSlot(map, "field", "order.by");
                 dir = map.get("dir") == null ? null : Values.str(map.get("dir"));
+            } else if (function(key) != null) {
+                expr = key;
             } else {
-                expr = Values.str(key);
-                String lower = expr.toLowerCase(java.util.Locale.ROOT);
+                String text = Values.str(key);
+                String lower = text.toLowerCase(java.util.Locale.ROOT);
                 if (lower.endsWith(" desc") || lower.endsWith(" asc")) {
                     dir = lower.substring(lower.lastIndexOf(' ') + 1);
-                    expr = expr.substring(0, expr.lastIndexOf(' '));
+                    text = text.substring(0, text.lastIndexOf(' '));
                 }
+                expr = text;
             }
             exprs.add(expr);
             desc.add("desc".equalsIgnoreCase(dir));
@@ -272,8 +344,8 @@ public final class ObjEngine {
         List<List<Object>> keys = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
             List<Object> values = new ArrayList<>(exprs.size());
-            for (String expr : exprs) {
-                values.add(expression(expr, row));
+            for (Object expr : exprs) {
+                values.add(evalSlot(expr, row));
             }
             keys.add(values);
         }
@@ -330,13 +402,14 @@ public final class ObjEngine {
      * ---------------------------------------------------------------------- */
 
     /**
-     * 分组。{@code by} 分组列（EL，裸列名即列值），{@code agg} 聚合，
+     * 分组。{@code by} 分组列（EL，裸列名即列值；也可是函数），{@code agg} 聚合
+     * （值可以是 EL 聚合原文 {@code "SUM(amount)"}，也可以是接收组内行数组的函数），
      * {@code items} 把组内明细挂到指定键上，{@code into} 对每组套模板，
      * {@code as:"map"} 让产出变成以第一个分组列值为键的对象。
      */
     private Object group(Map<String, Object> step, Object value) {
         List<Map<String, Object>> rows = Values.asRows(value, "group");
-        List<String> by = Values.asStrings(step.get("by"), "group.by");
+        List<Object> by = slots(step.get("by"));
         Map<String, Object> agg = Values.asMap(step.get("agg"), "group.agg");
         String items = step.get("items") == null ? null : Values.str(step.get("items"));
         Object into = step.get("into");
@@ -349,10 +422,11 @@ public final class ObjEngine {
         for (Map<String, Object> row : rows) {
             List<Object> key = new ArrayList<>(by.size());
             Map<String, Object> head = new LinkedHashMap<>();
-            for (String expr : by) {
-                Object v = expression(expr, row);
+            for (int i = 0; i < by.size(); i++) {
+                Object slot = by.get(i);
+                Object v = evalSlot(slot, row);
                 key.add(v);
-                head.put(Values.label(expr), v);
+                head.put(slotLabel(slot, i, "group"), v);
             }
             List<Map<String, Object>> bucket = buckets.get(key);
             if (bucket == null) {
@@ -375,7 +449,12 @@ public final class ObjEngine {
         for (Map.Entry<List<Object>, List<Map<String, Object>>> entry : buckets.entrySet()) {
             Map<String, Object> row = new LinkedHashMap<>(heads.get(entry.getKey()));
             for (Map.Entry<String, Object> a : agg.entrySet()) {
-                row.put(a.getKey(), Aggregates.evaluate(Values.str(a.getValue()), entry.getValue(), this::expression));
+                Object slot = a.getValue();
+                ObjFunction fn = function(slot);
+                row.put(a.getKey(), fn != null
+                        ? fn.apply(entry.getValue())
+                        : Aggregates.evaluate(Values.str(slot), entry.getValue(),
+                                (expr, r) -> evalSlot(expr, r)));
             }
             if (items != null) {
                 row.put(items, new ArrayList<Object>(entry.getValue()));
@@ -420,11 +499,11 @@ public final class ObjEngine {
 
     /** 行数组 → 键值对象。key 重复直接报错：keyBy 的语义就是"一键一行"，静默丢行是数据事故 */
     private Object keyBy(Map<String, Object> step, Object value) {
-        String key = Values.required(step, "key", "keyBy");
+        Object key = requiredSlot(step, "key", "keyBy");
         Object into = step.get("into");
         Map<String, Object> out = new LinkedHashMap<>();
         for (Map<String, Object> row : Values.asRows(value, "keyBy")) {
-            String k = Values.key(expression(key, row));
+            String k = Values.key(evalSlot(key, row));
             Object v = into == null ? new LinkedHashMap<String, Object>(row) : templates.eval(into, row);
             if (out.put(k, v) != null) {
                 throw new ObjException("keyBy 的 key 重复: " + k + " (表达式 " + key + ")");
@@ -435,14 +514,14 @@ public final class ObjEngine {
 
     /** 平铺的 id / parentId 两列 → 嵌套 children 的森林 */
     private Object tree(Map<String, Object> step, Object value) {
-        String idExpr = Values.required(step, "id", "tree");
-        String parentExpr = Values.required(step, "parent", "tree");
+        Object idExpr = requiredSlot(step, "id", "tree");
+        Object parentExpr = requiredSlot(step, "parent", "tree");
         String childrenKey = Values.optional(step, "children", "children");
         List<Map<String, Object>> rows = Values.asRows(value, "tree");
         Map<String, Map<String, Object>> nodes = new LinkedHashMap<>();
         Map<String, String> parentOf = new HashMap<>();
         for (Map<String, Object> row : rows) {
-            String id = Values.key(expression(idExpr, row));
+            String id = Values.key(evalSlot(idExpr, row));
             if (id.isEmpty()) {
                 throw new ObjException("tree 遇到 id 为空的行: " + row);
             }
@@ -450,7 +529,7 @@ public final class ObjEngine {
                 throw new ObjException("tree 的 id 重复: " + id);
             }
             nodes.put(id, new LinkedHashMap<>(row));
-            parentOf.put(id, Values.key(expression(parentExpr, row)));
+            parentOf.put(id, Values.key(evalSlot(parentExpr, row)));
         }
         Map<String, List<Map<String, Object>>> kids = new LinkedHashMap<>();
         List<Map<String, Object>> roots = new ArrayList<>();
@@ -476,26 +555,29 @@ public final class ObjEngine {
 
     /** 长表 → 宽表矩阵：by 决定行，on 决定列，value 按 agg 聚合填格子 */
     private Object pivot(Map<String, Object> step, Object value) {
-        List<String> by = Values.asStrings(step.get("by"), "pivot.by");
-        String on = Values.required(step, "on", "pivot");
+        List<Object> by = slots(step.get("by"));
+        Object on = requiredSlot(step, "on", "pivot");
         String aggName = Values.optional(step, "agg", "SUM");
         Object measureSlot = step.get("value");
+        ObjFunction aggFn = measureSlot == null ? null : function(measureSlot);
         if (measureSlot == null && !"COUNT".equalsIgnoreCase(aggName)) {
             throw new ObjException("pivot 需要 value 槽位指定被聚合的度量列 (agg=COUNT 时可省略)");
         }
-        String aggExpr = aggName + "(" + (measureSlot == null ? "*" : Values.str(measureSlot)) + ")";
+        // 度量本来就是函数时由函数自行聚合，不再包一层 SUM(...)；字符串/没有度量仍走聚合表达式
+        String aggExpr = aggFn != null ? null : aggName + "(" + (measureSlot == null ? "*" : Values.str(measureSlot)) + ")";
         Map<List<Object>, Map<String, Object>> heads = new LinkedHashMap<>();
         Map<List<Object>, Map<String, List<Map<String, Object>>>> cells = new LinkedHashMap<>();
         Set<String> columns = new LinkedHashSet<>();
         for (Map<String, Object> row : Values.asRows(value, "pivot")) {
             List<Object> key = new ArrayList<>(by.size());
             Map<String, Object> head = new LinkedHashMap<>();
-            for (String expr : by) {
-                Object v = expression(expr, row);
+            for (int i = 0; i < by.size(); i++) {
+                Object slot = by.get(i);
+                Object v = evalSlot(slot, row);
                 key.add(v);
-                head.put(Values.label(expr), v);
+                head.put(slotLabel(slot, i, "pivot"), v);
             }
-            String label = Values.key(expression(on, row));
+            String label = Values.key(evalSlot(on, row));
             Map<String, List<Map<String, Object>>> bucket = cells.get(key);
             if (bucket == null) {
                 bucket = new LinkedHashMap<>();
@@ -516,8 +598,13 @@ public final class ObjEngine {
             Map<String, Object> row = new LinkedHashMap<>(heads.get(entry.getKey()));
             for (String column : columns) {
                 List<Map<String, Object>> cell = entry.getValue().get(column);
-                row.put(column, cell == null ? (count ? (Object) 0L : null)
-                        : Aggregates.evaluate(aggExpr, cell, this::expression));
+                if (cell == null) {
+                    row.put(column, count ? (Object) 0L : null);
+                } else if (aggFn != null) {
+                    row.put(column, aggFn.apply(cell));
+                } else {
+                    row.put(column, Aggregates.evaluate(aggExpr, cell, (expr, r) -> evalSlot(expr, r)));
+                }
             }
             out.add(row);
         }
@@ -558,10 +645,10 @@ public final class ObjEngine {
     private Object set(Map<String, Object> step, Object value) {
         String path = Values.required(step, "path", "set");
         final boolean template = step.containsKey("value");
-        final Object slot = template ? step.get("value") : Values.required(step, "expr", "set");
+        final Object slot = template ? step.get("value") : requiredSlot(step, "expr", "set");
         return Values.update(value, path, container -> template
                 ? templates.eval(slot, container)
-                : expression(Values.str(slot), container));
+                : evalSlot(slot, container));
     }
 
     private static List<String> difference(Set<String> all, List<String> minus) {

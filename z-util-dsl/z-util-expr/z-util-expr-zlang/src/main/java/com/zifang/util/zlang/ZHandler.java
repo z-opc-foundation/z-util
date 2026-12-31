@@ -489,15 +489,19 @@ public enum ZHandler {
                 c.compileExpr(primaryNode);
                 return;
             }
-            // 具名调用 f(args)：首个后缀为调用且 primary 是裸标识符 → CALL_NAMED（变量优先、内置兜底）
+            // 具名调用 f(args)：首个后缀为调用且 primary 是裸标识符 → CALL_NAMED（变量优先、内置兜底），
+            // 后面还有后缀（如 shape(...)[0].v）时继续正常串链
             ASTNode firstSuffix = kids.get(1);
             String bareName = bareIdent(primaryNode);
-            if (bareName != null && suffixCount == 1 && isCallSuffix(firstSuffix)) {
+            if (bareName != null && isCallSuffix(firstSuffix)) {
                 List<ASTNode> args = argNodes(firstSuffix);
                 for (ASTNode arg : args) {
                     c.compileExpr(arg);
                 }
                 c.emit(ZOpcode.CALL_NAMED, c.chunk().addName(bareName), args.size(), firstSuffix.getLine());
+                for (int i = 2; i <= suffixCount; i++) {
+                    compileSuffix(c, kids.get(i));
+                }
                 return;
             }
             c.compileExpr(primaryNode);
