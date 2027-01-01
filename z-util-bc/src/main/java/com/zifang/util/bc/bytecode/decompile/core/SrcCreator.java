@@ -9,6 +9,8 @@ import com.zifang.util.bc.bytecode.model.attribute.LocalVariableTable;
 import com.zifang.util.bc.bytecode.model.attribute.SignatureAttribute;
 import com.zifang.util.bc.bytecode.model.constantpool.*;
 import com.zifang.util.bc.bytecode.model.field.FieldInfo;
+import com.zifang.util.bc.bytecode.model.instruction.Instruction;
+import com.zifang.util.bc.bytecode.model.instruction.InstructionSequence;
 import com.zifang.util.bc.bytecode.model.method.MethodInfo;
 import com.zifang.util.bc.bytecode.model.readtype.U1;
 import com.zifang.util.bc.bytecode.model.readtype.U2;
@@ -42,14 +44,19 @@ public class SrcCreator {
 
         // 获取类名
         String thisClassQualified = classFile.getClassName();
-        if (thisClassQualified == null) {
+        if (thisClassQualified == null || thisClassQualified.isEmpty()) {
             thisClassQualified = "UnknownClass";
         }
-        String thisClassSimple = thisClassQualified.substring(thisClassQualified.lastIndexOf("/") + 1);
+        int lastSlash = thisClassQualified.lastIndexOf("/");
+        String thisClassSimple = thisClassQualified.substring(lastSlash + 1);
 
-        // 包声明
-        String packageName = thisClassQualified.substring(0, thisClassQualified.lastIndexOf("/")).replace("/", ".");
-        sb.append("package ").append(packageName).append(";\n\n");
+        // 包声明：默认包（内部名无 '/'）不输出 package
+        if (lastSlash >= 0) {
+            String packageName = thisClassQualified.substring(0, lastSlash).replace("/", ".");
+            if (!packageName.isEmpty()) {
+                sb.append("package ").append(packageName).append(";\n\n");
+            }
+        }
 
         // 收集导入
         Set<String> imports = collectImports(classFile);
@@ -885,35 +892,41 @@ public class SrcCreator {
 
     /**
      * 解码字节码指令
+     * <p>
+     * 交给 {@link InstructionSequence} 统一按 opcode 展开操作数：条件跳转 / iinc /
+     * invokedynamic 按规范长度推进，tableswitch / lookupswitch 按 4 字节对齐与表项数展开，
+     * wide 按被修饰操作码区分长度，避免把操作数字节误当成下一条指令。
      */
-    private static List<DecompilerInstruction> decodeInstructions(List<U1> codeBytes,
-                                                                  List<AbstractConstantPool> poolList) {
+    static List<DecompilerInstruction> decodeInstructions(List<U1> codeBytes,
+                                                          List<AbstractConstantPool> poolList) {
         List<DecompilerInstruction> instructions = new ArrayList<>();
+        if (codeBytes == null || codeBytes.isEmpty()) {
+            return instructions;
+        }
+        byte[] raw = new byte[codeBytes.size()];
+        for (int i = 0; i < raw.length; i++) {
+            raw[i] = codeBytes.get(i).value;
+        }
 
-        int pc = 0;
-        while (pc < codeBytes.size()) {
-            int opcode = codeBytes.get(pc).value & 0xFF;
-            String hexCode = String.format("%02x", opcode);
+        InstructionSequence sequence = new InstructionSequence(raw);
+        for (Instruction insn : sequence.instructions()) {
+            String hexCode = String.format("%02x", insn.getOpcode());
             String opcodeName = CodeConvertor.codeConvertor(hexCode);
-
             if (opcodeName == null) {
                 opcodeName = "unknown_" + hexCode;
             }
 
             DecompilerInstruction inst = new DecompilerInstruction();
-            inst.pc = pc;
+            inst.pc = insn.getPc();
             inst.opcode = opcodeName;
             inst.lineNumber = 0;
 
-            pc++;
-
-            // 处理操作数
-            int operandBytes = OperandBytesJudge.operandBytesCount(opcodeName);
-            if (operandBytes > 0 && pc + operandBytes <= codeBytes.size()) {
+            // 处理操作数：仅取操作数区间，switch 的对齐填充不并入操作数
+            int operandBytes = insn.getOperandSize();
+            if (operandBytes > 0) {
                 StringBuilder operand = new StringBuilder();
                 for (int j = 0; j < operandBytes; j++) {
-                    operand.append(String.format("%02x", codeBytes.get(pc).value));
-                    pc++;
+                    operand.append(String.format("%02x", insn.operandByte(j)));
                 }
                 try {
                     inst.operand = Integer.parseInt(operand.toString(), 16);
@@ -1234,7 +1247,7 @@ public class SrcCreator {
     /**
      * 指令内部类
      */
-    private static class DecompilerInstruction {
+    static class DecompilerInstruction {
         int pc;
         String opcode;
         Object operand;

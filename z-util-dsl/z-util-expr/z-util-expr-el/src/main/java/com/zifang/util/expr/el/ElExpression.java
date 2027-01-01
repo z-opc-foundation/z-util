@@ -309,8 +309,16 @@ public final class ElExpression {
 
     private static Object accessProperty(Object target, String name) {
         Class<?> cls = target.getClass();
+        if (isDangerousTarget(target)) {
+            throw new ElException("Access to property '" + name + "' on dangerous type "
+                    + target.getClass().getName() + " is not allowed in EL sandbox");
+        }
         if (target instanceof java.util.Map) {
+            // Map 按键取值，不触发反射；保留数据列名（如 class）的正常读取
             return ((java.util.Map<?, ?>) target).get(name);
+        }
+        if (isForbiddenMember(name)) {
+            throw new ElException("Access to property '" + name + "' is not allowed in EL sandbox");
         }
         if (target instanceof java.util.List) {
             if ("size".equals(name) || "length".equals(name)) return ((java.util.List<?>) target).size();
@@ -348,14 +356,18 @@ public final class ElExpression {
         }
         try {
             java.lang.reflect.Field f = cls.getField(name);
-            return f.get(target);
+            if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                return f.get(target);
+            }
         } catch (NoSuchFieldException | IllegalAccessException ignored) {
             // 无公开字段，尝试 declared 字段
         }
         try {
             java.lang.reflect.Field f = cls.getDeclaredField(name);
-            f.setAccessible(true);
-            return f.get(target);
+            if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                return f.get(target);
+            }
         } catch (NoSuchFieldException | IllegalAccessException ignored) {
             // 无 declared 字段，按属性不存在上报
         } catch (java.lang.reflect.InaccessibleObjectException e) {
@@ -368,6 +380,13 @@ public final class ElExpression {
 
     private static Object invokeMethod(Object target, String name, List<Node> argNodes) {
         Class<?> cls = target.getClass();
+        if (isDangerousTarget(target)) {
+            throw new ElException("Access to method '" + name + "' on dangerous type "
+                    + target.getClass().getName() + " is not allowed in EL sandbox");
+        }
+        if (isForbiddenMember(name)) {
+            throw new ElException("Access to method '" + name + "' is not allowed in EL sandbox");
+        }
         List<Object> args = new java.util.ArrayList<>();
         for (Node n : argNodes) args.add(n.eval(null));
         if (target instanceof String) {
@@ -388,6 +407,7 @@ public final class ElExpression {
         }
         for (java.lang.reflect.Method m : cls.getMethods()) {
             if (!m.getName().equals(name)) continue;
+            if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
             if (m.getParameterTypes().length != args.size()) continue;
             try {
                 return m.invoke(target, args.toArray());
@@ -400,6 +420,60 @@ public final class ElExpression {
             }
         }
         throw new ElException("Method '" + name + "(" + args.size() + " args)' not found on " + cls.getSimpleName());
+    }
+
+    /**
+     * EL 沙箱禁止的成员名（小写比较）：类/类加载器/反射/类加载入口。
+     * 阻断 {@code getClass().getClassLoader().loadClass(...)}、{@code forName}、{@code newInstance}
+     * 等任意类加载与反射链；正常业务 bean 的 getter/方法不在此列。
+     */
+    private static final java.util.Set<String> FORBIDDEN_MEMBERS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "class", "getclass", "classloader", "getclassloader",
+            "forname", "loadclass", "findclass", "findsystemclass", "defineclass",
+            "newinstance", "getunsafe", "setaccessible", "trysetaccessible",
+            "getmethod", "getmethods", "getdeclaredmethod", "getdeclaredmethods",
+            "getfield", "getfields", "getdeclaredfield", "getdeclaredfields",
+            "getconstructor", "getconstructors", "getdeclaredconstructor", "getdeclaredconstructors",
+            "getdeclaredclasses", "getdeclaringclass", "getenclosingclass",
+            "getprotectiondomain", "getmodule", "getmodulelayer"
+    ));
+
+    private static boolean isForbiddenMember(String name) {
+        return name != null && FORBIDDEN_MEMBERS.contains(name.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /**
+     * 危险 receiver 类型：类加载 / 反射 / 进程与运行时执行入口。
+     * 这些类型上的任意属性与方法访问（含看似无害的 getName）一律拒绝，
+     * 避免先拿到 Class/ClassLoader/Method 再链式反射逃逸。
+     */
+    private static boolean isDangerousTarget(Object target) {
+        if (target instanceof Class
+                || target instanceof ClassLoader
+                || target instanceof Runtime
+                || target instanceof ProcessBuilder
+                || target instanceof Process
+                || target instanceof java.lang.reflect.AccessibleObject
+                || target instanceof java.lang.reflect.Member
+                || target instanceof Thread
+                || target instanceof ThreadGroup
+                || target instanceof Module
+                || target instanceof java.lang.invoke.MethodHandle
+                || target instanceof java.lang.invoke.MethodHandles.Lookup
+                || target instanceof java.lang.invoke.MethodType
+                || target instanceof java.lang.Package
+                || target instanceof java.util.ServiceLoader) {
+            return true;
+        }
+        String className = target.getClass().getName();
+        return className.equals("java.lang.System")
+                || className.equals("sun.misc.Unsafe")
+                || className.equals("jdk.internal.misc.Unsafe")
+                || className.startsWith("java.lang.reflect.")
+                || className.startsWith("java.lang.invoke.")
+                || className.startsWith("javax.script.")
+                || className.startsWith("sun.misc.")
+                || className.startsWith("jdk.internal.");
     }
 
     private static final Object INVOKE_NOT_FOUND = new Object();

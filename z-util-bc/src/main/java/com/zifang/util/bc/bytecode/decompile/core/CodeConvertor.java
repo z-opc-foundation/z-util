@@ -215,13 +215,13 @@ public class CodeConvertor {
             case "63":
                 return "dadd";
             case "64":
-                return "is";
+                return "isub";
             case "65":
-                return "ls";
+                return "lsub";
             case "66":
-                return "fs";
+                return "fsub";
             case "67":
-                return "ds";
+                return "dsub";
             case "68":
                 return "imul";
             case "69":
@@ -387,7 +387,7 @@ public class CodeConvertor {
             case "b9":
                 return "invokeinterface";
             case "ba":
-                return "–";
+                return "invokedynamic";
             case "bb":
                 return "new";
             case "bc":

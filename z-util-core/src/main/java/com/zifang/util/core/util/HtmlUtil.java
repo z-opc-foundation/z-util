@@ -78,11 +78,14 @@ public class HtmlUtil {
             return EMPTY;
         }
         String html = content;
-        html = html.replaceAll("'", "&apos;");
-        html = html.replaceAll("\"", "&quot;");
-        html = html.replaceAll("\t", "&nbsp;&nbsp;");
-        html = html.replaceAll("<", "&lt;");
-        html = html.replaceAll(">", "&gt;");
+        // Escape '&' first, otherwise entities emitted by the later replacements would be
+        // re-escaped and already-escaped entities would be decoded on the next html() pass.
+        html = html.replace("&", "&amp;");
+        html = html.replace("'", "&apos;");
+        html = html.replace("\"", "&quot;");
+        html = html.replace("\t", "&nbsp;&nbsp;");
+        html = html.replace("<", "&lt;");
+        html = html.replace(">", "&gt;");
         return html;
     }
 
@@ -102,6 +105,8 @@ public class HtmlUtil {
         html = html.replace("&nbsp;", " ");
         html = html.replace("&lt;", "<");
         html = html.replace("&gt;", ">");
+        // Decode '&amp;' last so that "&amp;lt;" round-trips to "&lt;" instead of "<".
+        html = html.replace("&amp;", "&");
         return html;
     }
 

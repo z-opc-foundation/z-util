@@ -92,9 +92,28 @@ public class ExpressionEvaluator {
         return doCompare(a, op, b);
     }
 
+    /**
+     * SQL LIKE 匹配（与 SqlEngine#matchLike 同一口径）：% 任意串、_ 单字符，
+     * 其余正则元字符（. [ ] ( ) + * ? { } ^ $ | \）按字面量转义。当前不支持 ESCAPE 子句。
+     */
     private static boolean matchLikeStatic(String text, String pattern) {
-        String regex = pattern.replace(".", "\\.").replace("%", ".*").replace("_", ".");
-        return Pattern.matches(regex, text);
+        StringBuilder regex = new StringBuilder(pattern.length() * 2 + 2);
+        regex.append('^');
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            if (c == '%') {
+                regex.append(".*");
+            } else if (c == '_') {
+                regex.append('.');
+            } else {
+                if ("\\.[]{}()*+?^$|".indexOf(c) >= 0) {
+                    regex.append('\\');
+                }
+                regex.append(c);
+            }
+        }
+        regex.append('$');
+        return Pattern.matches(regex.toString(), text);
     }
 
     /**

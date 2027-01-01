@@ -1,6 +1,9 @@
 package com.zifang.util.core;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * @author zifang
@@ -126,14 +129,19 @@ public class Const {
         private final String system;
         private final String lowerSystem;
 
-        OperateSystem WINDOWS = new OperateSystem("Windows", "windows");
-        OperateSystem Mac = new OperateSystem("Mac", "mac");
-        OperateSystem Unix = new OperateSystem("Unix", "x11");
-        OperateSystem LINUX = new OperateSystem("LINUX", "linux");
-        OperateSystem Android = new OperateSystem("Android", "android");
-        OperateSystem IPhone = new OperateSystem("IPhone", "iphone");
-        OperateSystem UnKnown = new OperateSystem("UnKnown", "unKnown");
-        OperateSystem LOCAL_OPERATE_SYSTEM = getOperateSystem(System.getProperty("os.name"));
+        public static final OperateSystem WINDOWS = new OperateSystem("Windows", "windows");
+        public static final OperateSystem Mac = new OperateSystem("Mac", "mac");
+        public static final OperateSystem Unix = new OperateSystem("Unix", "x11");
+        public static final OperateSystem LINUX = new OperateSystem("LINUX", "linux");
+        public static final OperateSystem Android = new OperateSystem("Android", "android");
+        public static final OperateSystem IPhone = new OperateSystem("IPhone", "iphone");
+        public static final OperateSystem UnKnown = new OperateSystem("UnKnown", "unKnown");
+
+        private static final List<OperateSystem> LIST = Collections.unmodifiableList(Arrays.asList(
+                WINDOWS, Mac, Unix, LINUX, Android, IPhone, UnKnown));
+
+        public static final OperateSystem LOCAL_OPERATE_SYSTEM =
+                UnKnown.getOperateSystem(System.getProperty("os.name"));
 
         /**
          * OperateSystem方法。
@@ -171,8 +179,12 @@ public class Const {
          * @return OperateSystem类型返回值
          */
         public OperateSystem getOperateSystem(String info) {
+            if (info == null) {
+                return UnKnown;
+            }
+            String lowerInfo = info.toLowerCase(Locale.ROOT);
             return getList().stream()
-                    .filter(system -> info.toLowerCase().contains(system.getLowerSystem()))
+                    .filter(system -> lowerInfo.contains(system.getLowerSystem().toLowerCase(Locale.ROOT)))
                     .findFirst()
                     .orElse(UnKnown);
         }
@@ -183,7 +195,7 @@ public class Const {
          * @return List<OperateSystem>类型返回值
          */
         public List<OperateSystem> getList() {
-            return null;
+            return LIST;
         }
 
         @Override

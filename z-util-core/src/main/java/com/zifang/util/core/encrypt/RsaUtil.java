@@ -24,7 +24,7 @@ public final class RsaUtil {
     /**
      * 签名算法
      */
-    public static final String SIGNATURE_ALGORITHM = "MD5withRSA";
+    public static final String SIGNATURE_ALGORITHM = "SHA256withRSA";
 
     /**
      * 获取公钥的key
@@ -37,14 +37,33 @@ public final class RsaUtil {
     private static final String PRIVATE_KEY = "RSAPrivateKey";
 
     /**
-     * RSA最大加密明文大小
+     * 默认密钥位数（RSA 安全性要求 >= 2048 位）
      */
-    private static final int MAX_ENCRYPT_BLOCK = 117;
+    private static final int DEFAULT_KEY_SIZE = 2048;
 
     /**
-     * RSA最大解密密文大小
+     * 根据实际密钥模长计算单块最大加密明文大小（PKCS#1 v1.5 填充占用 11 字节）
      */
-    private static final int MAX_DECRYPT_BLOCK = 128;
+    private static int maxEncryptBlock(Key key) {
+        return keyBits(key) / 8 - 11;
+    }
+
+    /**
+     * 根据实际密钥模长计算单块最大密文大小
+     */
+    private static int maxDecryptBlock(Key key) {
+        return keyBits(key) / 8;
+    }
+
+    private static int keyBits(Key key) {
+        if (key instanceof RSAPublicKey) {
+            return ((RSAPublicKey) key).getModulus().bitLength();
+        }
+        if (key instanceof RSAPrivateKey) {
+            return ((RSAPrivateKey) key).getModulus().bitLength();
+        }
+        throw new IllegalArgumentException("Unsupported RSA key type: " + key.getClass().getName());
+    }
 
 
     /**
@@ -80,7 +99,7 @@ public final class RsaUtil {
      */
     public static Map<String, Object> genKeyPair() throws Exception {
         KeyPairGenerator keyPairGen = KeyPairGenerator.getInstance(KEY_ALGORITHM);
-        keyPairGen.initialize(1024);
+        keyPairGen.initialize(DEFAULT_KEY_SIZE);
         KeyPair keyPair = keyPairGen.generateKeyPair();
         RSAPublicKey publicKey = (RSAPublicKey) keyPair.getPublic();
         RSAPrivateKey privateKey = (RSAPrivateKey) keyPair.getPrivate();
@@ -150,21 +169,17 @@ public final class RsaUtil {
         Key privateK = keyFactory.generatePrivate(pkcs8KeySpec);
         Cipher cipher = Cipher.getInstance(keyFactory.getAlgorithm());
         cipher.init(Cipher.DECRYPT_MODE, privateK);
+        int blockSize = maxDecryptBlock(privateK);
         int inputLen = encryptedData.length;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         int offSet = 0;
         byte[] cache;
-        int i = 0;
         // 对数据分段解密
         while (inputLen - offSet > 0) {
-            if (inputLen - offSet > MAX_DECRYPT_BLOCK) {
-                cache = cipher.doFinal(encryptedData, offSet, MAX_DECRYPT_BLOCK);
-            } else {
-                cache = cipher.doFinal(encryptedData, offSet, inputLen - offSet);
-            }
+            int len = Math.min(blockSize, inputLen - offSet);
+            cache = cipher.doFinal(encryptedData, offSet, len);
             out.write(cache, 0, cache.length);
-            i++;
-            offSet = i * MAX_DECRYPT_BLOCK;
+            offSet += len;
         }
         byte[] decryptedData = out.toByteArray();
         out.close();
@@ -181,21 +196,17 @@ public final class RsaUtil {
         Key publicK = keyFactory.generatePublic(x509KeySpec);
         Cipher cipher = Cipher.getInstance(keyFactory.getAlgorithm());
         cipher.init(Cipher.DECRYPT_MODE, publicK);
+        int blockSize = maxDecryptBlock(publicK);
         int inputLen = encryptedData.length;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         int offSet = 0;
         byte[] cache;
-        int i = 0;
         // 对数据分段解密
         while (inputLen - offSet > 0) {
-            if (inputLen - offSet > MAX_DECRYPT_BLOCK) {
-                cache = cipher.doFinal(encryptedData, offSet, MAX_DECRYPT_BLOCK);
-            } else {
-                cache = cipher.doFinal(encryptedData, offSet, inputLen - offSet);
-            }
+            int len = Math.min(blockSize, inputLen - offSet);
+            cache = cipher.doFinal(encryptedData, offSet, len);
             out.write(cache, 0, cache.length);
-            i++;
-            offSet = i * MAX_DECRYPT_BLOCK;
+            offSet += len;
         }
         byte[] decryptedData = out.toByteArray();
         out.close();
@@ -213,21 +224,17 @@ public final class RsaUtil {
         // 对数据加密
         Cipher cipher = Cipher.getInstance(keyFactory.getAlgorithm());
         cipher.init(Cipher.ENCRYPT_MODE, publicK);
+        int blockSize = maxEncryptBlock(publicK);
         int inputLen = data.length;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         int offSet = 0;
         byte[] cache;
-        int i = 0;
         // 对数据分段加密
         while (inputLen - offSet > 0) {
-            if (inputLen - offSet > MAX_ENCRYPT_BLOCK) {
-                cache = cipher.doFinal(data, offSet, MAX_ENCRYPT_BLOCK);
-            } else {
-                cache = cipher.doFinal(data, offSet, inputLen - offSet);
-            }
+            int len = Math.min(blockSize, inputLen - offSet);
+            cache = cipher.doFinal(data, offSet, len);
             out.write(cache, 0, cache.length);
-            i++;
-            offSet = i * MAX_ENCRYPT_BLOCK;
+            offSet += len;
         }
         byte[] encryptedData = out.toByteArray();
         out.close();
@@ -251,21 +258,17 @@ public final class RsaUtil {
         Key privateK = keyFactory.generatePrivate(pkcs8KeySpec);
         Cipher cipher = Cipher.getInstance(keyFactory.getAlgorithm());
         cipher.init(Cipher.ENCRYPT_MODE, privateK);
+        int blockSize = maxEncryptBlock(privateK);
         int inputLen = data.length;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         int offSet = 0;
         byte[] cache;
-        int i = 0;
         // 对数据分段加密
         while (inputLen - offSet > 0) {
-            if (inputLen - offSet > MAX_ENCRYPT_BLOCK) {
-                cache = cipher.doFinal(data, offSet, MAX_ENCRYPT_BLOCK);
-            } else {
-                cache = cipher.doFinal(data, offSet, inputLen - offSet);
-            }
+            int len = Math.min(blockSize, inputLen - offSet);
+            cache = cipher.doFinal(data, offSet, len);
             out.write(cache, 0, cache.length);
-            i++;
-            offSet = i * MAX_ENCRYPT_BLOCK;
+            offSet += len;
         }
         byte[] encryptedData = out.toByteArray();
         out.close();
@@ -309,7 +312,7 @@ public final class RsaUtil {
      * @throws Exception
      */
     public static String encryptedDataWithPriKey(String data, String PRIVATEKEY) throws Exception {
-        return encryptBASE64(encryptByPrivateKey(data.getBytes(), PRIVATEKEY));
+        return encryptBASE64(encryptByPrivateKey(data.getBytes(StandardCharsets.UTF_8), PRIVATEKEY));
     }
 
 
@@ -330,7 +333,7 @@ public final class RsaUtil {
      * @throws Exception
      */
     public static String encryptedDataWithPubKey(String data, String PUBLICKEY) throws Exception {
-        data = encryptBASE64(encryptByPublicKey(data.getBytes(), PUBLICKEY));
+        data = encryptBASE64(encryptByPublicKey(data.getBytes(StandardCharsets.UTF_8), PUBLICKEY));
         return data;
     }
 

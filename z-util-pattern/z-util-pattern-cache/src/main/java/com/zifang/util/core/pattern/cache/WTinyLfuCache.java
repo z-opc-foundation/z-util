@@ -35,9 +35,22 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
     private final LruNode<K, V> main;         // 99% 容量
     private final CountMinSketch sketch;      // 频次近似器
 
+    /**
+     * 无界模式（maximumSize <= 0，含默认 -1）时内部 LRU 区段/索引的初始容量。
+     * 无界模式下不触发任何容量驱逐，区段容量仅用于初始化，可随条目增长。
+     */
+    private static final int UNBOUNDED_DEFAULT_CAPACITY = 16;
+
     // ===== 配置 =====
     private final String name;
     private final long maximumSize;
+    /**
+     * 是否启用容量上限驱逐：仅 maximumSize > 0 时启用；
+     * 默认 -1 或 <= 0 视为无界（与 CacheBuilder 无界契约一致）。
+     */
+    private final boolean evictionEnabled;
+    private final int windowCapacity;
+    private final int mainCapacity;
     private final long expireAfterWriteNanos;
     private final long expireAfterAccessNanos;
     private final long refreshAfterWriteNanos;
@@ -73,9 +86,15 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
         this.expiry = b.getExpiry();
 
         // 计算 Window/Main 容量（保持 1% / 99%）
-        int total = (int) Math.max(2, b.getMaximumSize());
+        // maximumSize <= 0（默认 -1）表示无界：不驱逐，区段仅需合理的初始容量
+        this.evictionEnabled = maximumSize > 0;
+        int total = evictionEnabled
+                ? (int) Math.min(Integer.MAX_VALUE, Math.max(2L, maximumSize))
+                : UNBOUNDED_DEFAULT_CAPACITY;
         int windowCap = Math.max(1, (int) (total * 0.01));
-        int mainCap = total - windowCap;
+        int mainCap = Math.max(1, total - windowCap);
+        this.windowCapacity = windowCap;
+        this.mainCapacity = mainCap;
         this.window = new LruNode<>(windowCap);
         this.main = new LruNode<>(mainCap);
 
@@ -246,8 +265,8 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
             for (K k : new java.util.ArrayList<>(data.keySet())) {
                 removeLocked(k, RemovalListener.RemovalCause.EXPLICIT);
             }
-            window.setMaxCapacity(1);
-            main.setMaxCapacity((int) Math.max(1, maximumSize - 1));
+            window.setMaxCapacity(windowCapacity);
+            main.setMaxCapacity(mainCapacity);
         }
     }
 
@@ -293,6 +312,8 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
      * 弹一个 entry：先看 Window 是否超额；超额则按 W-TinyLFU 准入策略决出"输家"。
      */
     private void evict() {
+        // 无界配置（默认 -1 或 <= 0）永不驱逐
+        if (!evictionEnabled) return;
         if (approximateSize.get() <= maximumSize) return;
 
         // Window 满了：从 Window 弹一个 candidate

@@ -1,5 +1,16 @@
 package com.zifang.util.flow.engine;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -269,6 +280,141 @@ public class WorkFlowApplicationTest {
         assertFalse(result, "status should return false when no context exists");
         assertTrue(workFlowApplication.statusMap().isEmpty());
         assertNull(workFlowApplication.status(999));
+    }
+
+    @Test
+    /**
+     * testConcurrentReadWriteNoCME方法：多线程读写下不抛 ConcurrentModificationException，结果一致。
+     */
+    public void testConcurrentReadWriteNoCME() throws Exception {
+        final int writerThreads = 4;
+        final int keysPerWriter = 300;
+        ExecutorService pool = Executors.newFixedThreadPool(writerThreads + 4);
+        ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
+        CountDownLatch writersDone = new CountDownLatch(writerThreads);
+        AtomicBoolean writing = new AtomicBoolean(true);
+
+        try {
+            for (int t = 0; t < writerThreads; t++) {
+                final int threadIndex = t;
+                pool.submit(() -> {
+                    try {
+                        for (int i = 0; i < keysPerWriter; i++) {
+                            int key = threadIndex * 1000 + i;
+                            WorkFlowApplicationContext ctx = new WorkFlowApplicationContext();
+                            ctx.setWorkFlowApplicationContextId(key);
+                            WorkFlowApplication.workFlowContextMap.put(key, ctx);
+                            // 穿插并发删除/覆盖，制造竞争
+                            if (i % 7 == 0) {
+                                WorkFlowApplication.workFlowContextMap.remove(key);
+                                WorkFlowApplication.workFlowContextMap.put(key, ctx);
+                            }
+                        }
+                    } catch (Throwable e) {
+                        errors.add(e);
+                    } finally {
+                        writersDone.countDown();
+                    }
+                });
+            }
+
+            List<Future<?>> readers = new ArrayList<>();
+            for (int r = 0; r < 4; r++) {
+                readers.add(pool.submit(() -> {
+                    try {
+                        while (writing.get()) {
+                            workFlowApplication.statusMap();
+                            workFlowApplication.status();
+                            workFlowApplication.status(0);
+                            for (WorkFlowApplicationContext context : WorkFlowApplication.workFlowContextMap.values()) {
+                                context.getStatus();
+                            }
+                        }
+                    } catch (Throwable e) {
+                        errors.add(e);
+                    }
+                }));
+            }
+
+            assertTrue(writersDone.await(20, TimeUnit.SECONDS), "写入线程未在超时内完成");
+            writing.set(false);
+            for (Future<?> f : readers) {
+                f.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertTrue(errors.isEmpty(), "并发读写出现异常: " + errors);
+        assertEquals(writerThreads * keysPerWriter, WorkFlowApplication.workFlowContextMap.size());
+        assertEquals(writerThreads * keysPerWriter, workFlowApplication.statusMap().size(),
+                "statusMap 应与上下文池数量一致，不丢上下文");
+        for (int t = 0; t < writerThreads; t++) {
+            for (int i = 0; i < keysPerWriter; i++) {
+                int key = t * 1000 + i;
+                WorkFlowApplicationContext ctx = WorkFlowApplication.workFlowContextMap.get(key);
+                assertNotNull(ctx, "上下文丢失: key=" + key);
+                assertEquals(key, ctx.getWorkFlowApplicationContextId());
+                assertEquals("INITIALIZED", ctx.getStatus());
+            }
+        }
+    }
+
+    @Test
+    /**
+     * testConcurrentCreateContextUniqueIds方法：多实例并发创建上下文，ID 唯一且全部入池。
+     */
+    public void testConcurrentCreateContextUniqueIds() throws Exception {
+        final int threads = 4;
+        final int perThread = 5;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        Set<Integer> ids = ConcurrentHashMap.newKeySet();
+        ConcurrentLinkedQueue<Throwable> errors = new ConcurrentLinkedQueue<>();
+        CountDownLatch done = new CountDownLatch(threads);
+        try {
+            for (int t = 0; t < threads; t++) {
+                pool.submit(() -> {
+                    try {
+                        // 每个线程使用独立实例，验证不同实例操作静态池时锁统一
+                        WorkFlowApplication app = new WorkFlowApplication();
+                        for (int i = 0; i < perThread; i++) {
+                            Integer id = app.createWorkflowContext(buildLinearConfig());
+                            assertNotNull(id);
+                            assertTrue(ids.add(id), "上下文 ID 重复: " + id);
+                            assertNotNull(app.getWorkFlowApplicationContext(id));
+                        }
+                    } catch (Throwable e) {
+                        errors.add(e);
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            assertTrue(done.await(30, TimeUnit.SECONDS), "创建上下文线程未在超时内完成");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertTrue(errors.isEmpty(), "并发创建上下文异常: " + errors);
+        assertEquals(threads * perThread, ids.size());
+        assertEquals(threads * perThread, WorkFlowApplication.workFlowContextMap.size());
+        assertEquals(threads * perThread, workFlowApplication.statusMap().size());
+        for (Integer id : ids) {
+            assertNotNull(workFlowApplication.status(id));
+        }
+    }
+
+    @Test
+    /**
+     * testThreadPoolUsesDaemonThreads方法：线程池线程为命名守护线程。
+     */
+    public void testThreadPoolUsesDaemonThreads() throws Exception {
+        Future<String> f = WorkFlowApplication.threadPool.submit(() -> {
+            Thread current = Thread.currentThread();
+            return current.getName() + "|" + current.isDaemon();
+        });
+        String info = f.get(5, TimeUnit.SECONDS);
+        assertTrue(info.startsWith("z-util-flow-worker-"), "线程命名异常: " + info);
+        assertTrue(info.endsWith("|true"), "线程池应为守护线程: " + info);
     }
 
     private com.zifang.util.flow.config.WorkflowConfiguration buildLinearConfig() {

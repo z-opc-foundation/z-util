@@ -1786,9 +1786,30 @@ public class SqlEngine {
         return false;
     }
 
+    /**
+     * SQL LIKE 匹配：{@code %} 匹配任意串、{@code _} 匹配单字符，其余字符一律按字面量转义
+     * （含 . [ ] ( ) + * ? { } ^ $ | \），逐字符扫描后再拼接通配符，避免正则元字符裸露
+     * 导致 PatternSyntaxException（如 {@code LIKE 'a[b'} / {@code LIKE 'a('}）或把 {@code +}/{@code *}
+     * 当成量词误匹配。当前解析器不支持 ESCAPE 子句。
+     */
     private boolean matchLike(String text, String pattern) {
-        String regex = "^" + pattern.replace(".", "\\.").replace("%", ".*").replace("_", ".") + "$";
-        return text.matches(regex);
+        StringBuilder regex = new StringBuilder(pattern.length() * 2 + 2);
+        regex.append('^');
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            if (c == '%') {
+                regex.append(".*");
+            } else if (c == '_') {
+                regex.append('.');
+            } else {
+                if ("\\.[]{}()*+?^$|".indexOf(c) >= 0) {
+                    regex.append('\\');
+                }
+                regex.append(c);
+            }
+        }
+        regex.append('$');
+        return text.matches(regex.toString());
     }
 
     private boolean numericEquals(Object a, Object b) {

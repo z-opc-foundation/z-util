@@ -121,6 +121,25 @@ public class FileCopyUtilTest {
         assertEquals("content", new String(Files.readAllBytes(dest.toPath()), StandardCharsets.UTF_8));
     }
 
+    @Test
+    /**
+     * testCopyFileSameFileDoesNotTruncate方法。
+     */
+    public void testCopyFileSameFileDoesNotTruncate() throws Exception {
+        File src = new File(tempBaseDir, "same-file.txt");
+        byte[] content = "must survive copy onto itself".getBytes(StandardCharsets.UTF_8);
+        Files.write(src.toPath(), content);
+
+        // copyFile(f, f) must not truncate the file (FileOutputStream would empty it)
+        FileCopyUtil.copyFile(src, src);
+        assertArrayEquals(content, Files.readAllBytes(src.toPath()));
+
+        // same physical file reached through an alias path must also be a safe no-op
+        File alias = new File(tempBaseDir, "./same-file.txt");
+        FileCopyUtil.copyFile(src, alias);
+        assertArrayEquals(content, Files.readAllBytes(src.toPath()));
+    }
+
     // ==================== copyFile with overwrite flag ====================
 
     @Test

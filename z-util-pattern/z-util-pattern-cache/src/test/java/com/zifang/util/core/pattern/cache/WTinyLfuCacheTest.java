@@ -145,6 +145,67 @@ public class WTinyLfuCacheTest {
         }
     }
 
+    @Test
+    public void testDefaultMaximumSize_unboundedNoEviction() {
+        // 默认配置不调用 maximumSize（内部为 -1）应表示无界：多次 put 不驱逐
+        Cache<String, String> c = CacheBuilder.<String, String>newBuilder()
+                .name("w-unbounded-default")
+                .algorithm(CacheBuilder.Algorithm.WTINYLFU)
+                .recordStats()
+                .build();
+        try {
+            for (int i = 0; i < 500; i++) {
+                c.put("k" + i, "v" + i);
+            }
+            assertEquals(500, c.size(), "默认无界配置不应驱逐");
+            assertEquals(0, c.stats().evictionCount(), "默认无界配置不应记录驱逐");
+            for (int i = 0; i < 500; i++) {
+                assertEquals("v" + i, c.get("k" + i), "key k" + i + " 不应被驱逐");
+            }
+        } finally {
+            c.shutdown();
+        }
+    }
+
+    @Test
+    public void testNegativeOneMaximumSize_unboundedNoEviction() {
+        Cache<String, String> c = CacheBuilder.<String, String>newBuilder()
+                .name("w-unbounded-minus1")
+                .algorithm(CacheBuilder.Algorithm.WTINYLFU)
+                .maximumSize(-1)
+                .recordStats()
+                .build();
+        try {
+            for (int i = 0; i < 200; i++) {
+                c.put("k" + i, "v" + i);
+            }
+            assertEquals(200, c.size());
+            assertEquals(0, c.stats().evictionCount());
+        } finally {
+            c.shutdown();
+        }
+    }
+
+    @Test
+    public void testZeroMaximumSize_treatedAsUnbounded() {
+        // 与契约对齐：<=0 的 maximumSize 视为无界，不驱逐
+        Cache<String, String> c = CacheBuilder.<String, String>newBuilder()
+                .name("w-unbounded-zero")
+                .algorithm(CacheBuilder.Algorithm.WTINYLFU)
+                .maximumSize(0)
+                .recordStats()
+                .build();
+        try {
+            for (int i = 0; i < 50; i++) {
+                c.put("k" + i, "v" + i);
+            }
+            assertEquals(50, c.size());
+            assertEquals(0, c.stats().evictionCount());
+        } finally {
+            c.shutdown();
+        }
+    }
+
     // ==================== 过期 ====================
 
     @Test

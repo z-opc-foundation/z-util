@@ -444,6 +444,68 @@ public class GitClientTest {
         assertTrue(new File(workDir, "untracked.txt").exists());
     }
 
+    @Test
+    /**
+     * testCleanArgsConstruction方法：force=false 不得出现 -f，includeIgnored=false 不得出现 -x。
+     */
+    public void testCleanArgsConstruction() {
+        assertArrayEquals(new String[]{"clean", "-n", "-d"}, GitClient.buildCleanArgs(false, false));
+        assertArrayEquals(new String[]{"clean", "-n", "-d", "-x"}, GitClient.buildCleanArgs(false, true));
+        assertArrayEquals(new String[]{"clean", "-f", "-d"}, GitClient.buildCleanArgs(true, false));
+        assertArrayEquals(new String[]{"clean", "-f", "-d", "-x"}, GitClient.buildCleanArgs(true, true));
+    }
+
+    @Test
+    /**
+     * testCleanDryRunWithIncludeIgnored方法：force=false, includeIgnored=true 仍为 dry-run，不删除任何文件。
+     */
+    public void testCleanDryRunWithIncludeIgnored() throws Exception {
+        commitFile(".gitignore", "ignored.txt\n", "add gitignore");
+        File ignored = new File(workDir, "ignored.txt");
+        File untracked = new File(workDir, "untracked.txt");
+        writeFile(ignored, "ignored");
+        writeFile(untracked, "untracked");
+
+        GitResult<String> r = GitClient.clean(repo, false, true);
+        assertTrue(r.isSuccess(), "clean dry-run(-x) 失败: " + r.getStderr());
+        assertTrue(ignored.exists(), "dry-run 不应删除被忽略文件");
+        assertTrue(untracked.exists(), "dry-run 不应删除未跟踪文件");
+    }
+
+    @Test
+    /**
+     * testCleanForceWithoutIgnored方法：force=true, includeIgnored=false 只删未跟踪，保留被忽略文件。
+     */
+    public void testCleanForceWithoutIgnored() throws Exception {
+        commitFile(".gitignore", "ignored.txt\n", "add gitignore");
+        File ignored = new File(workDir, "ignored.txt");
+        File untracked = new File(workDir, "untracked.txt");
+        writeFile(ignored, "ignored");
+        writeFile(untracked, "untracked");
+
+        GitResult<String> r = GitClient.clean(repo, true, false);
+        assertTrue(r.isSuccess(), "clean -fd 失败: " + r.getStderr());
+        assertFalse(untracked.exists(), "未跟踪文件应被删除");
+        assertTrue(ignored.exists(), "被忽略文件应保留");
+    }
+
+    @Test
+    /**
+     * testCleanForceWithIgnored方法：force=true, includeIgnored=true 同时删除未跟踪与被忽略文件。
+     */
+    public void testCleanForceWithIgnored() throws Exception {
+        commitFile(".gitignore", "ignored.txt\n", "add gitignore");
+        File ignored = new File(workDir, "ignored.txt");
+        File untracked = new File(workDir, "untracked.txt");
+        writeFile(ignored, "ignored");
+        writeFile(untracked, "untracked");
+
+        GitResult<String> r = GitClient.clean(repo, true, true);
+        assertTrue(r.isSuccess(), "clean -fdx 失败: " + r.getStderr());
+        assertFalse(untracked.exists(), "未跟踪文件应被删除");
+        assertFalse(ignored.exists(), "被忽略文件应被删除");
+    }
+
     private void commitFile(String name, String content, String message) throws Exception {
         writeFile(new File(workDir, name), content);
         GitClient.add(repo, name);

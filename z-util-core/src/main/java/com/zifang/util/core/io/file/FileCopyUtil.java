@@ -4,7 +4,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.*;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 /**
  * Utility class for file and directory copy operations.
@@ -98,6 +102,15 @@ public final class FileCopyUtil {
                     "Destination already exists and overwrite is false: " + dest.getAbsolutePath());
         }
 
+        // Same-file copy (including symlink / relative-path aliases): opening the destination
+        // stream would truncate the source before reading it, so copying a file onto itself
+        // must be a no-op instead of emptying the file.
+        if (isSameFile(src, dest)) {
+            logger.debug("Source and destination refer to the same file, skipping copy: {}",
+                    src.getAbsolutePath());
+            return;
+        }
+
         // Ensure parent directories exist
         File parentDir = dest.getParentFile();
         if (parentDir != null && !parentDir.exists()) {
@@ -108,14 +121,46 @@ public final class FileCopyUtil {
 
         logger.debug("Copying file from {} to {}", src.getAbsolutePath(), dest.getAbsolutePath());
 
-        try (FileInputStream fis = new FileInputStream(src);
-             FileOutputStream fos = new FileOutputStream(dest)) {
-            copyStream(fis, fos);
+        // Write to a temp file in the destination directory first, then move it into place,
+        // so a failed copy cannot leave the destination half-written or truncated.
+        Path destPath = dest.toPath().toAbsolutePath();
+        Path tempDir = destPath.getParent();
+        if (tempDir != null && !Files.exists(tempDir)) {
+            Files.createDirectories(tempDir);
+        }
+        Path tempFile = Files.createTempFile(tempDir, "copy-", ".tmp");
+        try {
+            try (FileInputStream fis = new FileInputStream(src);
+                 FileOutputStream fos = new FileOutputStream(tempFile.toFile())) {
+                copyStream(fis, fos);
+            }
+            try {
+                Files.move(tempFile, destPath,
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tempFile, destPath, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tempFile);
         }
 
         // Preserve the modification time
         if (src.lastModified() > 0) {
             dest.setLastModified(src.lastModified());
+        }
+    }
+
+    /**
+     * Returns whether {@code src} and {@code dest} refer to the same physical file.
+     */
+    private static boolean isSameFile(File src, File dest) throws IOException {
+        if (!dest.exists()) {
+            return false;
+        }
+        try {
+            return Files.isSameFile(src.toPath(), dest.toPath());
+        } catch (IOException e) {
+            return src.getCanonicalFile().equals(dest.getCanonicalFile());
         }
     }
 

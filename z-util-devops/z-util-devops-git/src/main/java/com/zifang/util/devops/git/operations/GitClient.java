@@ -462,18 +462,30 @@ public final class GitClient {
     // 下面这些操作 JGit 支持不完整或没有，使用 git CLI
 
     /**
-     * 工作区清理：移除未跟踪文件（git clean -fd）
+     * 工作区清理：按参数构造 git clean 参数。
+     * <ul>
+     *   <li>{@code force=true} 才带 {@code -f}，否则为 dry-run（{@code -n}）</li>
+     *   <li>{@code includeIgnored=true} 才带 {@code -x}</li>
+     *   <li>始终带 {@code -d}（包含未跟踪目录）</li>
+     * </ul>
+     * 因此 {@code clean(repo, false, true)} 只做 dry-run，不会强制删除被忽略文件。
      */
     public static GitResult<String> clean(GitRepository repo, boolean force, boolean includeIgnored) {
-        String[] args;
+        return SHELL.exec(repo.getWorkDir(), buildCleanArgs(force, includeIgnored));
+    }
+
+    /**
+     * 构造 {@code git clean} 参数（包内可见，便于单测命令构造）。
+     */
+    static String[] buildCleanArgs(boolean force, boolean includeIgnored) {
+        java.util.List<String> args = new ArrayList<>();
+        args.add("clean");
+        args.add(force ? "-f" : "-n"); // 未显式 force 时只做 dry-run
+        args.add("-d");
         if (includeIgnored) {
-            args = new String[]{"clean", "-fdx"};
-        } else if (force) {
-            args = new String[]{"clean", "-fd"};
-        } else {
-            args = new String[]{"clean", "-nd"}; // dry-run
+            args.add("-x");
         }
-        return SHELL.exec(repo.getWorkDir(), args);
+        return args.toArray(new String[0]);
     }
 
     /**

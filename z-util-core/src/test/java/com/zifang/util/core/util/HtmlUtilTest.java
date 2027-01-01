@@ -115,6 +115,43 @@ public class HtmlUtilTest {
         assertEquals("", result);
     }
 
+    @Test
+    /**
+     * testUnhtml_EscapesAmpersand方法。
+     */
+    public void testUnhtml_EscapesAmpersand() {
+        assertEquals("a&amp;b", HtmlUtil.unhtml("a&b"));
+    }
+
+    @Test
+    /**
+     * testUnhtml_DoesNotReEnableEncodedXss方法。
+     */
+    public void testUnhtml_DoesNotReEnableEncodedXss() {
+        String result = HtmlUtil.unhtml("&lt;img src=x onerror=alert(1)&gt;");
+        assertEquals("&amp;lt;img src=x onerror=alert(1)&amp;gt;", result);
+        assertFalse(result.contains("<img"));
+    }
+
+    @Test
+    /**
+     * testUnhtmlHtml_RoundTripWithEntities方法。
+     */
+    public void testUnhtmlHtml_RoundTripWithEntities() {
+        String[] samples = {
+                "a&b",
+                "&lt;img src=x onerror=alert(1)&gt;",
+                "&amp;lt;",
+                "1 < 2 && 3 > 2",
+                "\"quoted\" and 'single'",
+                "&nbsp; stays"
+        };
+        for (String sample : samples) {
+            assertEquals(sample, HtmlUtil.html(HtmlUtil.unhtml(sample)),
+                    "round trip failed for: " + sample);
+        }
+    }
+
     // --- html ---
 
     @Test
