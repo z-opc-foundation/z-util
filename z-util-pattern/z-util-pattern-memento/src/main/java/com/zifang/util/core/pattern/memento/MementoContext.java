@@ -24,6 +24,9 @@ import java.util.Optional;
  */
 public class MementoContext<T> {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(MementoContext.class.getName());
+
     private final List<Snapshot<T>> snapshots = new ArrayList<>();
     private final int maxSize;
     private final List<MementoListener<T>> listeners = new ArrayList<>();
@@ -300,7 +303,7 @@ public class MementoContext<T> {
             try {
                 listener.onEvent(type, snapshot, pointer);
             } catch (Exception e) {
-                // 防止监听器异常影响主流程
+                LOG.log(java.util.logging.Level.WARNING, "Memento listener failed", e);
             }
         }
     }

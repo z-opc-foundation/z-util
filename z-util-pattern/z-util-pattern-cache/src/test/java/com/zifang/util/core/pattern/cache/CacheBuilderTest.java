@@ -236,13 +236,14 @@ public class CacheBuilderTest {
     }
 
     @Test
-    public void testRecordStats_disabledByDefault_WTinyLfu_returnsNull() {
+    public void testRecordStats_disabledByDefault_WTinyLfu_returnsEmptyStatsNotNull() {
         Cache<String, String> c = CacheBuilder.<String, String>newBuilder()
                 .algorithm(CacheBuilder.Algorithm.WTINYLFU)
                 .build();
-        // WTinyLfuCache 在 recordStats=false 时 stats() 返回 null
+        // WTinyLfuCache 的 stats() 契约上永不返回 null（未开启统计时为零值）
         assertTrue(c instanceof WTinyLfuCache);
-        assertNull(c.stats());
+        assertNotNull(c.stats());
+        assertEquals(0L, c.stats().hitCount());
         c.shutdown();
     }
 

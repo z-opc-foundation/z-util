@@ -13,6 +13,9 @@ import java.util.List;
  */
 public class CommandExecutor<C extends CommandContext> {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(CommandExecutor.class.getName());
+
     private final CommandRegistry<C> registry;
     private final List<CommandListener<C>> listeners;
     private Command<C> lastExecuted;
@@ -106,8 +109,9 @@ public class CommandExecutor<C extends CommandContext> {
         for (CommandListener<C> listener : listeners) {
             try {
                 listener.onBeforeExecute(command, context);
-            } catch (Exception ignored) {
-                // 监听器异常不影响命令执行主流程
+            } catch (Exception e) {
+                // 监听器异常不影响命令执行主流程，但记录以便排查
+                LOG.log(java.util.logging.Level.WARNING, "Command listener failed", e);
             }
         }
     }
@@ -116,8 +120,9 @@ public class CommandExecutor<C extends CommandContext> {
         for (CommandListener<C> listener : listeners) {
             try {
                 listener.onAfterExecute(command, context, duration, error);
-            } catch (Exception ignored) {
-                // 监听器异常不影响命令执行主流程
+            } catch (Exception e) {
+                // 监听器异常不影响命令执行主流程，但记录以便排查
+                LOG.log(java.util.logging.Level.WARNING, "Command listener failed", e);
             }
         }
     }
@@ -126,8 +131,9 @@ public class CommandExecutor<C extends CommandContext> {
         for (CommandListener<C> listener : listeners) {
             try {
                 listener.onError(command, context, error, duration);
-            } catch (Exception ignored) {
-                // 监听器异常不影响命令执行主流程
+            } catch (Exception e) {
+                // 监听器异常不影响命令执行主流程，但记录以便排查
+                LOG.log(java.util.logging.Level.WARNING, "Command listener failed", e);
             }
         }
     }

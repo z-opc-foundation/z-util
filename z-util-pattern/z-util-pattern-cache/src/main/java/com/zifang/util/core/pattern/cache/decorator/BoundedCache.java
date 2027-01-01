@@ -2,7 +2,9 @@ package com.zifang.util.core.pattern.cache.decorator;
 
 import com.zifang.util.core.pattern.cache.Cache;
 
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 
 /**
  * 容量上界装饰器：在 {@link Cache} 之上额外加一层"软上限"（不会触发 delegate 的 evict 策略）。
@@ -30,7 +32,7 @@ public class BoundedCache<K, V> extends ForwardingCache<K, V> {
     }
 
     @Override
-    public void put(K key, V value) {
+    public synchronized void put(K key, V value) {
         if (currentSize.get() >= maxSize && !delegate.contains(key)) {
             return;   // 满了且是新的 → 丢弃
         }
@@ -38,10 +40,51 @@ public class BoundedCache<K, V> extends ForwardingCache<K, V> {
         currentSize.set(delegate.size());
     }
 
+    @Override
+    public synchronized void putAll(Map<? extends K, ? extends V> map) {
+        if (map == null) {
+            return;
+        }
+        for (Map.Entry<? extends K, ? extends V> e : map.entrySet()) {
+            put(e.getKey(), e.getValue());
+        }
+    }
+
+    @Override
+    public synchronized void put(K key, Function<? super K, ? extends V> loader) {
+        if (loader == null) {
+            throw new IllegalArgumentException("loader must not be null");
+        }
+        if (currentSize.get() >= maxSize && !delegate.contains(key)) {
+            return;
+        }
+        delegate.put(key, loader);
+        currentSize.set(delegate.size());
+    }
+
+    @Override
+    public synchronized V get(K key, Function<? super K, ? extends V> loader) {
+        if (loader == null) {
+            throw new IllegalArgumentException("loader must not be null");
+        }
+        if (!delegate.contains(key) && currentSize.get() >= maxSize) {
+            return null;
+        }
+        V v = delegate.get(key, loader);
+        currentSize.set(delegate.size());
+        return v;
+    }
+
+    @Override
+    public synchronized void invalidateAll() {
+        delegate.invalidateAll();
+        currentSize.set(delegate.size());
+    }
+
     /**
      * 满了不丢，返回 false。
      */
-    public boolean tryPut(K key, V value) {
+    public synchronized boolean tryPut(K key, V value) {
         if (currentSize.get() >= maxSize && !delegate.contains(key)) {
             return false;
         }
@@ -51,14 +94,14 @@ public class BoundedCache<K, V> extends ForwardingCache<K, V> {
     }
 
     @Override
-    public boolean remove(K key) {
+    public synchronized boolean remove(K key) {
         boolean r = delegate.remove(key);
         currentSize.set(delegate.size());
         return r;
     }
 
     @Override
-    public void clear() {
+    public synchronized void clear() {
         delegate.clear();
         currentSize.set(0);
     }

@@ -23,12 +23,17 @@ public abstract class ProxyFactory implements Serializable {
      * @return 代理对象
      */
     public static <T> T createProxy(T target, Class<? extends Aspect> aspectClass) {
-        try {
-            return createProxy(target, aspectClass.newInstance());
-        } catch (InstantiationException | IllegalAccessException e) {
-            LOGGER.log(Level.WARNING, "创建代理失败: " + aspectClass.getName(), e);
+        if (aspectClass == null) {
+            throw new IllegalArgumentException("aspectClass must not be null");
         }
-        return null;
+        try {
+            Aspect aspect = aspectClass.getDeclaredConstructor().newInstance();
+            return createProxy(target, aspect);
+        } catch (ReflectiveOperationException e) {
+            LOGGER.log(Level.WARNING, "创建代理失败: " + aspectClass.getName(), e);
+            throw new IllegalArgumentException("Cannot instantiate aspect class: "
+                    + aspectClass.getName() + " (需要无参构造器)", e);
+        }
     }
 
     /**

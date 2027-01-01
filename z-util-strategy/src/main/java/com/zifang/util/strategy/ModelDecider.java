@@ -91,6 +91,10 @@ public final class ModelDecider implements Decider {
             return decision;
         }
 
+        if (answers == null) {
+            answers = java.util.Collections.emptyMap();
+        }
+
         int matched = 0;
         for (ModelQuestion q : questions) {
             Object answer = answers.get(q.id());
@@ -98,7 +102,14 @@ public final class ModelDecider implements Decider {
                 decision.addHit(new HitRecord("model:" + q.id(), "模型未返回该问题答案", Effect.none()));
                 continue;
             }
-            Effect effect = policy.effect(q, answer);
+            Effect effect;
+            try {
+                effect = policy.effect(q, answer);
+            } catch (RuntimeException e) {
+                decision.addHit(new HitRecord("model:" + q.id(),
+                        "模型答案翻译失败: " + e.getClass().getSimpleName(), Effect.none()));
+                continue;
+            }
             if (effect == null || effect.isEmpty()) {
                 continue;
             }
@@ -117,11 +128,15 @@ public final class ModelDecider implements Decider {
                     decision.addTag(effect.tag());
                 }
             }
+            if (spec.mode() == MatchMode.THRESHOLD && spec.threshold() > 0
+                    && decision.score() >= spec.threshold()) {
+                break;
+            }
         }
 
-        if (spec.mode() == MatchMode.THRESHOLD && matched > 0
-                && decision.score() >= spec.threshold() && spec.threshold() > 0) {
-            decision.mergeOutcome(DecisionOutcome.REVIEW);
+        // 与 RuleEvaluator 一致：有分数但结论仍为 PASS 时标记为 SCORE
+        if (decision.outcome() == DecisionOutcome.PASS && decision.score() > 0) {
+            decision.mergeOutcome(DecisionOutcome.SCORE);
         }
         return decision;
     }

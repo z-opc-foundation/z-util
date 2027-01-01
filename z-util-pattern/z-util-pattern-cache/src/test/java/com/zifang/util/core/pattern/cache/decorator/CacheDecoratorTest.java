@@ -130,14 +130,14 @@ public class CacheDecoratorTest {
     }
 
     @Test
-    public void testMeteredCache_clear_incrementsEvictionsByClearedCount() {
+    public void testMeteredCache_clear_doesNotCountAsEviction() {
         MeteredCache<String, String> c = new MeteredCache<>(base());
         c.put("a", "1");
         c.put("b", "2");
         c.put("c", "3");
         c.clear();
-        // clear 时记录了 3 个 evict
-        assertEquals(3L, c.meter().evictionCount());
+        // 显式 clear 不是容量驱逐
+        assertEquals(0L, c.meter().evictionCount());
     }
 
     @Test
@@ -217,15 +217,12 @@ public class CacheDecoratorTest {
 
     @Test
     public void testTransactionalCache_doubleRollbackThrows() {
-        // 同一事务 rollback 两次：第二次会因锁未持有而抛 IllegalMonitorStateException
+        // 同一事务 rollback 两次：第二次明确报事务已结束（不是锁状态异常）
         TransactionalCache<String, String> tx = new TransactionalCache<>(base());
         try (TransactionalCache<String, String>.Transaction t = tx.beginTransaction()) {
             t.put("a", "1");
             t.rollback();
-            try {
-                t.rollback();
-                fail("expected exception");
-            } catch (IllegalMonitorStateException expected) { /* ok */ }
+            assertThrows(IllegalStateException.class, t::rollback);
         }
     }
 
@@ -263,11 +260,16 @@ public class CacheDecoratorTest {
     // ==================== NullCache 进阶 ====================
 
     @Test
-    public void testNullCache_getWithLoader_callsLoaderAndReturnsValue() {
-        // NullCache 的 get(k, loader) 直接调 loader（绕过"无缓存"语义）
+    public void testNullCache_getWithLoader_doesNotInvokeLoader() {
+        // NullCache 语义：永远返回 null，不触发 loader
         Cache<String, String> c = new NullCache<>();
-        String v = c.get("k", k -> "loaded-" + k);
-        assertEquals("loaded-k", v);
+        java.util.concurrent.atomic.AtomicBoolean called = new java.util.concurrent.atomic.AtomicBoolean();
+        String v = c.get("k", k -> {
+            called.set(true);
+            return "loaded-" + k;
+        });
+        assertNull(v);
+        assertFalse(called.get());
     }
 
     @Test
@@ -298,9 +300,11 @@ public class CacheDecoratorTest {
     }
 
     @Test
-    public void testNullCache_stats_returnsNull() {
+    public void testNullCache_stats_returnsNonNullyEmptyStats() {
         Cache<String, String> c = new NullCache<>();
-        assertNull(c.stats());
+        assertNotNull(c.stats());
+        assertEquals(0L, c.stats().hitCount());
+        assertEquals(0L, c.stats().missCount());
     }
 
     @Test

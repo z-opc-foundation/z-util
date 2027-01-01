@@ -90,7 +90,7 @@ public final class WorkflowExecutionStateMachine {
                 return state;
             }
         }
-        return ProcessState.RUNNING;
+        throw new IllegalArgumentException("Unknown process status: " + status);
     }
 
     public static String toStatus(NodeState state) {
@@ -124,6 +124,6 @@ public final class WorkflowExecutionStateMachine {
                 return state;
             }
         }
-        return NodeState.PREPARED;
+        throw new IllegalArgumentException("Unknown node status: " + status);
     }
 }

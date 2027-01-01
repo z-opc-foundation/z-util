@@ -33,6 +33,7 @@ public final class RetrievalRouter {
 
         private final String channel;
         private final String conditionDsl;
+        private final int priority;
         private final List<String> fallbacks;
         /** 命中判定 = 单规则包 evaluate 出 tag「route-hit」（复用决策内核编译与求值，同一套 DSL）。 */
         private final com.zifang.util.strategy.DecisionPackage probe;
@@ -42,6 +43,7 @@ public final class RetrievalRouter {
                 throw new IllegalArgumentException("route channel must not be blank");
             }
             this.channel = channel.trim();
+            this.priority = priority;
             this.conditionDsl = conditionDsl == null || conditionDsl.trim().isEmpty()
                     ? null : conditionDsl.trim();
             com.zifang.util.strategy.DecisionPackage.Builder builder =
@@ -60,6 +62,14 @@ public final class RetrievalRouter {
 
         public static Route of(String channel, String conditionDsl, List<String> fallbacks) {
             return new Route(channel, conditionDsl, 0, fallbacks);
+        }
+
+        public static Route of(String channel, String conditionDsl, int priority, List<String> fallbacks) {
+            return new Route(channel, conditionDsl, priority, fallbacks);
+        }
+
+        public int priority() {
+            return priority;
         }
 
         public static Route of(String channel, List<String> fallbacks) {
@@ -93,6 +103,7 @@ public final class RetrievalRouter {
             Map<String, Object> view = new LinkedHashMap<>();
             view.put("channel", channel);
             view.put("condition", conditionDsl);
+            view.put("priority", priority);
             view.put("fallbacks", fallbacks);
             return view;
         }
@@ -150,6 +161,8 @@ public final class RetrievalRouter {
     }
 
     private final List<Route> routes = new ArrayList<>();
+    private static final java.util.Comparator<Route> PRIORITY_DESC =
+            java.util.Comparator.comparingInt(Route::priority).reversed();
     private final ChannelExecutor executor;
     private final String defaultChannel;
 
@@ -162,10 +175,11 @@ public final class RetrievalRouter {
                 ? COGNITION : defaultChannel.trim();
     }
 
-    /** 登记路由（调用顺序即优先级）。 */
+    /** 登记路由：按 priority 降序排列，相同优先级保持登记顺序。 */
     public RetrievalRouter route(Route route) {
         if (route != null) {
             routes.add(route);
+            routes.sort(PRIORITY_DESC);
         }
         return this;
     }

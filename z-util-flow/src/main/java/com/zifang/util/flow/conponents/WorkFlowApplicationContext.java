@@ -90,10 +90,11 @@ public class WorkFlowApplicationContext {
     private CacheEngine cacheEngine;
 
     //上下文级本地缓存存储，供内存缓存引擎/节点缓存读写
-    private final Map<String, Object> cacheStore = new LinkedHashMap<>();
+    private final Map<String, Object> cacheStore =
+            java.util.Collections.synchronizedMap(new LinkedHashMap<>());
 
     //运行期状态机引擎，驱动执行/暂停/恢复/状态查询
-    private WorkflowRuntimeEngine runtimeEngine;
+    private volatile WorkflowRuntimeEngine runtimeEngine;
 
     //上下文当前的运行状态
     private volatile String status = "INITIALIZED";
@@ -370,6 +371,7 @@ public class WorkFlowApplicationContext {
 
     private void initialRuntimeEngine() {
         this.runtimeEngine = new WorkflowRuntimeEngine();
+        this.runtimeEngine.setApplicationContext(this);
         this.runtimeEngine.initialize(workflowConfiguration);
     }
 

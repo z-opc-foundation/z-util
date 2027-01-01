@@ -43,10 +43,12 @@ public class FieldInjector {
      * 向 target 实例注入所有被 {@link Inject} 标记的字段。
      */
     public void inject(Object target) {
-        Class<?> clazz = target.getClass();
-        for (Field field : clazz.getDeclaredFields()) {
-            if (field.isAnnotationPresent(Inject.class)) {
-                injectField(target, field);
+        // 沿继承链注入父类中声明的 @Inject 字段
+        for (Class<?> clazz = target.getClass(); clazz != null && clazz != Object.class; clazz = clazz.getSuperclass()) {
+            for (Field field : clazz.getDeclaredFields()) {
+                if (field.isAnnotationPresent(Inject.class)) {
+                    injectField(target, field);
+                }
             }
         }
     }

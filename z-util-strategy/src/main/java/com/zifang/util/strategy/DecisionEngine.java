@@ -140,9 +140,15 @@ public class DecisionEngine {
             effective = cur.evaluate(context);
             appliedVersion = cur.version();
         } else if (cand.runMode() == RunMode.TRIAL) {
-            // 试运行：全流量跑新背书但不生效，结论只进 shadow 供新旧差异比对
+            // 试运行：全流量跑新背书但不生效，结论只进 shadow 供新旧差异比对。
+            // 候选评估失败必须隔离，不能打断线上 current 的有效决策。
             effective = cur.evaluate(context);
-            shadow = cand.evaluate(context);
+            try {
+                shadow = cand.evaluate(context);
+            } catch (RuntimeException e) {
+                // 影子评估失败不影响当前决策生效，仅记录阴影缺失
+                shadow = null;
+            }
             appliedVersion = cur.version();
         } else if (trafficPolicy.hit(splitKey)) {
             effective = cand.evaluate(context);

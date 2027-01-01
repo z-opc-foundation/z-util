@@ -16,6 +16,9 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class ChainExecutor<C extends ChainContext<?, ?>> {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(ChainExecutor.class.getName());
+
     private final Map<String, Chain<C>> chainCatalog;
     private final List<ChainListener<C>> listeners;
     private final ExecutorService executor;
@@ -164,7 +167,7 @@ public class ChainExecutor<C extends ChainContext<?, ?>> {
             try {
                 listener.onBeforeExecution(chain, context);
             } catch (Exception e) {
-                // 忽略监听器异常
+                LOG.log(java.util.logging.Level.WARNING, "Chain listener failed", e);
             }
         }
     }
@@ -174,7 +177,7 @@ public class ChainExecutor<C extends ChainContext<?, ?>> {
             try {
                 listener.onAfterExecution(chain, context, result, duration);
             } catch (Exception e) {
-                // 忽略监听器异常
+                LOG.log(java.util.logging.Level.WARNING, "Chain listener failed", e);
             }
         }
     }
@@ -184,7 +187,7 @@ public class ChainExecutor<C extends ChainContext<?, ?>> {
             try {
                 listener.onError(chain, context, error, duration);
             } catch (Exception e) {
-                // 忽略监听器异常
+                LOG.log(java.util.logging.Level.WARNING, "Chain listener failed", e);
             }
         }
     }

@@ -32,7 +32,7 @@ public final class DecisionScenario {
     private final DecisionEngine engine;
     private final DecisionDispatcher dispatcher;
     private final Deque<DecisionPackage> history = new ArrayDeque<>();
-    private DecisionMetrics metricsRef;
+    private volatile DecisionMetrics metricsRef;
 
     public DecisionScenario(String name, DecisionDispatcher dispatcher) {
         if (name == null || name.trim().isEmpty()) {
@@ -131,11 +131,9 @@ public final class DecisionScenario {
 
     /** 判定 + 分发。 */
     public DecisionResult decide(Map<String, Object> facts, Object splitKey) {
-        DecisionResult result = engine.evaluate(
-                facts instanceof StrategyContext ? (StrategyContext) facts : StrategyContext.of(facts),
-                splitKey);
-        dispatcher.dispatch(name, result,
-                facts instanceof StrategyContext ? ((StrategyContext) facts).asMap() : facts);
+        StrategyContext context = StrategyContext.of(facts);
+        DecisionResult result = engine.evaluate(context, splitKey);
+        dispatcher.dispatch(name, result, context.asMap());
         return result;
     }
 

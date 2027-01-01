@@ -4,6 +4,7 @@ import com.zifang.util.flow.engine.interfaces.AbstractEngine;
 import com.zifang.util.flow.engine.interfaces.AbstractEngineService;
 import com.zifang.util.flow.engine.interfaces.EngineFactory;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 
@@ -34,7 +35,9 @@ public class JavaEngine extends AbstractEngine {
      * @return Map<String, Class<? extends AbstractEngineService>>类型返回值
      */
     public Map<String, Class<? extends AbstractEngineService>> getRegisteredEngineServiceMap() {
-        return null;
+        Map<String, Class<? extends AbstractEngineService>> map = new LinkedHashMap<>();
+        map.put("default", NoopEngineService.class);
+        return map;
     }
 
     /**
@@ -50,7 +53,7 @@ public class JavaEngine extends AbstractEngine {
      * @return AbstractEngineService类型返回值
      */
     public AbstractEngineService getRegisteredEngineService(String serviceUnit) {
-        return null;
+        return new NoopEngineService();
     }
 
     /**
@@ -78,5 +81,15 @@ public class JavaEngine extends AbstractEngine {
      */
     public void doInitial() {
 
+    }
+
+    /**
+     * 测试用空操作引擎服务：仅用于驱动工作流状态机流转。
+     */
+    public static class NoopEngineService extends AbstractEngineService {
+        @Override
+        public void exec(com.zifang.util.flow.config.ExecutableWorkflowNode executableWorkflowNode) {
+            // no-op for tests
+        }
     }
 }

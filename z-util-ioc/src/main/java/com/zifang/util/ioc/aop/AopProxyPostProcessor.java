@@ -118,6 +118,20 @@ public class AopProxyPostProcessor {
     }
 
     /**
+     * 若给定实例是本后处理器生成的 AOP 代理，返回被代理的原始 Bean；否则返回自身。
+     * 用于在代理无注解时定位真实 Bean 类上的 @PostConstruct / @PreDestroy。
+     */
+    public static Object unwrap(Object instance) {
+        if (instance != null && java.lang.reflect.Proxy.isProxyClass(instance.getClass())) {
+            java.lang.reflect.InvocationHandler handler = java.lang.reflect.Proxy.getInvocationHandler(instance);
+            if (handler instanceof AdviseChainHandler) {
+                return ((AdviseChainHandler<?>) handler).getTarget();
+            }
+        }
+        return instance;
+    }
+
+    /**
      * 动态 Advise 链的 InvocationHandler。
      */
     private static final class AdviseChainHandler<T> implements java.lang.reflect.InvocationHandler {
@@ -130,6 +144,10 @@ public class AopProxyPostProcessor {
             this.target = target;
             this.bindings = bindings;
             this.injector = injector;
+        }
+
+        T getTarget() {
+            return target;
         }
 
         @Override

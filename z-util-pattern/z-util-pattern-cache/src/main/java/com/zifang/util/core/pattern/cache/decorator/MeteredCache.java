@@ -38,14 +38,17 @@ public class MeteredCache<K, V> extends ForwardingCache<K, V> {
     @Override
     public V get(K key) {
         V v = delegate.get(key);
-        if (v == null) missCount.increment();
-        else hitCount.increment();
+        if (v != null || delegate.contains(key)) {
+            hitCount.increment();
+        } else {
+            missCount.increment();
+        }
         return v;
     }
 
     @Override
     public V get(K key, java.util.function.Function<? super K, ? extends V> loader) {
-        // 不破坏 delegate 行为；统计简化处理（按 hit/miss）
+        // 哨兵命中时返回 null 但 key 已在缓存中，应按 hit 计数
         V v;
         try {
             v = delegate.get(key, loader);
@@ -53,14 +56,23 @@ public class MeteredCache<K, V> extends ForwardingCache<K, V> {
             missCount.increment();
             throw e;
         }
-        if (v == null) missCount.increment();
-        else hitCount.increment();
+        if (v != null || delegate.contains(key)) {
+            hitCount.increment();
+        } else {
+            missCount.increment();
+        }
         return v;
     }
 
     @Override
     public void put(K key, V value) {
         delegate.put(key, value);
+        putCount.increment();
+    }
+
+    @Override
+    public void put(K key, java.util.function.Function<? super K, ? extends V> loader) {
+        delegate.put(key, loader);
         putCount.increment();
     }
 
@@ -73,9 +85,8 @@ public class MeteredCache<K, V> extends ForwardingCache<K, V> {
 
     @Override
     public void clear() {
-        long before = delegate.size();
+        // clear 是显式清理，不属于容量驱逐，不计入 evictionCount
         delegate.clear();
-        if (before > 0) evictionCount.add(before);
     }
 
     public Meter meter() {

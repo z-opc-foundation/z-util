@@ -6,13 +6,19 @@ import com.zifang.util.bc.compile.MapClassLoader;
 
 import java.io.File;
 import java.lang.invoke.MethodHandles;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
 import java.security.CodeSource;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -36,14 +42,42 @@ import java.util.concurrent.atomic.AtomicLong;
 public class SourceProxyFactory {
 
     private static final AtomicLong COUNTER = new AtomicLong();
+    private static final ConcurrentHashMap<Class<?>, Class<?>> PROXY_CLASS_CACHE = new ConcurrentHashMap<>();
 
     private SourceProxyFactory() {
     }
 
     @SuppressWarnings("unchecked")
     public static <T> T proxy(T target, MethodHook hook) {
+        if (target == null) {
+            throw new NullPointerException("target must not be null");
+        }
+        if (hook == null) {
+            throw new NullPointerException("hook must not be null");
+        }
         Class<?> targetClass = target.getClass();
-        String proxyFqn = targetClass.getName() + "$SourceProxy" + COUNTER.incrementAndGet();
+        if (Modifier.isFinal(targetClass.getModifiers())) {
+            throw new IllegalArgumentException("cannot proxy final class: " + targetClass.getName());
+        }
+        Class<?> proxyClass = PROXY_CLASS_CACHE.get(targetClass);
+        if (proxyClass == null) {
+            synchronized (PROXY_CLASS_CACHE) {
+                proxyClass = PROXY_CLASS_CACHE.get(targetClass);
+                if (proxyClass == null) {
+                    proxyClass = compileAndDefine(targetClass);
+                    PROXY_CLASS_CACHE.put(targetClass, proxyClass);
+                }
+            }
+        }
+        try {
+            return (T) targetClass.cast(newInstance(proxyClass, hook));
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException("代理类实例化失败: " + proxyClass.getName(), e);
+        }
+    }
+
+    private static Class<?> compileAndDefine(Class<?> targetClass) {
+        String proxyFqn = targetClass.getName() + "$SourceProxy";
         String source = buildSource(targetClass, proxyFqn);
 
         Map<String, BytesJavaFileObject> compiled;
@@ -61,22 +95,20 @@ public class SourceProxyFactory {
 
         RuntimeException firstFailure = null;
         try {
-            Class<?> proxyClass = defineViaLookup(targetClass, targetLoader, proxyFqn, classBytes);
-            return (T) targetClass.cast(newInstance(proxyClass, hook));
+            return defineViaLookup(targetClass, targetLoader, proxyFqn, classBytes);
         } catch (RuntimeException | ReflectiveOperationException e) {
             firstFailure = new RuntimeException("代理类定义失败(Lookup 注入): " + proxyFqn, e);
         }
         try {
-            Class<?> proxyClass = defineViaLoaderReflection(targetLoader, proxyFqn, classBytes);
-            return (T) targetClass.cast(newInstance(proxyClass, hook));
+            return defineViaLoaderReflection(targetLoader, proxyFqn, classBytes);
         } catch (RuntimeException | ReflectiveOperationException e) {
-            firstFailure = firstFailure == null
-                    ? new RuntimeException("代理类定义失败(加载器反射): " + proxyFqn, e) : firstFailure;
+            if (firstFailure == null) {
+                firstFailure = new RuntimeException("代理类定义失败(加载器反射): " + proxyFqn, e);
+            }
         }
         try {
-            Class<?> proxyClass = new MapClassLoader(Collections.singletonMap(proxyFqn, classBytes))
+            return new MapClassLoader(Collections.singletonMap(proxyFqn, classBytes))
                     .loadClass(proxyFqn);
-            return (T) targetClass.cast(newInstance(proxyClass, hook));
         } catch (ReflectiveOperationException e) {
             throw firstFailure != null ? firstFailure
                     : new RuntimeException("代理类定义失败(MapClassLoader): " + proxyFqn, e);
@@ -119,6 +151,9 @@ public class SourceProxyFactory {
     }
 
     static String buildSource(Class<?> targetClass, String proxyFqn) {
+        if (Modifier.isFinal(targetClass.getModifiers())) {
+            throw new IllegalArgumentException("cannot proxy final class: " + targetClass.getName());
+        }
         String pkg = targetClass.getPackage() == null ? "" : "package " + targetClass.getPackage().getName() + ";\n\n";
         String simple = proxyFqn.substring(proxyFqn.lastIndexOf('.') + 1);
 
@@ -144,8 +179,30 @@ public class SourceProxyFactory {
     }
 
     private static void appendOverride(StringBuilder sb, Method m) {
+        Type retType = m.getGenericReturnType();
         Class<?> ret = m.getReturnType();
-        Class<?>[] pts = m.getParameterTypes();
+        Type[] pts = m.getGenericParameterTypes();
+        Class<?>[] rawPts = m.getParameterTypes();
+
+        StringBuilder typeParams = new StringBuilder();
+        TypeVariable<?>[] vars = m.getTypeParameters();
+        if (vars.length > 0) {
+            typeParams.append("<");
+            for (int i = 0; i < vars.length; i++) {
+                if (i > 0) typeParams.append(", ");
+                TypeVariable<?> v = vars[i];
+                typeParams.append(v.getName());
+                Type[] bounds = v.getBounds();
+                if (bounds.length > 0 && !(bounds.length == 1 && bounds[0] == Object.class)) {
+                    typeParams.append(" extends ");
+                    for (int j = 0; j < bounds.length; j++) {
+                        if (j > 0) typeParams.append(" & ");
+                        typeParams.append(typeName(bounds[j]));
+                    }
+                }
+            }
+            typeParams.append("> ");
+        }
 
         StringBuilder params = new StringBuilder();
         StringBuilder args = new StringBuilder();
@@ -154,13 +211,23 @@ public class SourceProxyFactory {
                 params.append(", ");
                 args.append(", ");
             }
-            params.append(pts[i].getCanonicalName()).append(" p").append(i);
+            params.append(typeName(pts[i])).append(" p").append(i);
             args.append("p").append(i);
         }
 
+        StringBuilder throwsClause = new StringBuilder();
+        Class<?>[] ex = m.getExceptionTypes();
+        if (ex.length > 0) {
+            throwsClause.append(" throws ");
+            for (int i = 0; i < ex.length; i++) {
+                if (i > 0) throwsClause.append(", ");
+                throwsClause.append(ex[i].getCanonicalName());
+            }
+        }
+
         sb.append("    @Override\n");
-        sb.append("    public ").append(ret.getCanonicalName()).append(" ").append(m.getName())
-                .append("(").append(params).append(") {\n");
+        sb.append("    public ").append(typeParams).append(typeName(retType)).append(" ").append(m.getName())
+                .append("(").append(params).append(")").append(throwsClause).append(" {\n");
         sb.append("        if (!hook.before(\"").append(m.getName()).append("\", new Object[]{").append(args).append("})) {\n");
         sb.append("            ").append(defaultReturn(ret)).append("\n");
         sb.append("        }\n");
@@ -169,9 +236,10 @@ public class SourceProxyFactory {
             sb.append("            super.").append(m.getName()).append("(").append(args).append(");\n");
             sb.append("            hook.after(\"").append(m.getName()).append("\", null);\n");
         } else {
-            sb.append("            ").append(ret.getCanonicalName()).append(" r = super.").append(m.getName()).append("(").append(args).append(");\n");
+            sb.append("            ").append(typeName(retType)).append(" r = super.").append(m.getName()).append("(").append(args).append(");\n");
             sb.append("            if (hook.after(\"").append(m.getName()).append("\", r)) {\n");
-            sb.append("                return r;\n");
+            sb.append("                return ").append(returnCast(retType, ret))
+                    .append("hook.afterResult(\"").append(m.getName()).append("\", r);\n");
             sb.append("            }\n");
             sb.append("            ").append(defaultReturn(ret)).append("\n");
         }
@@ -180,6 +248,49 @@ public class SourceProxyFactory {
         sb.append("            throw t;\n");
         sb.append("        }\n");
         sb.append("    }\n\n");
+    }
+
+    private static String returnCast(Type retType, Class<?> rawRet) {
+        if (rawRet == boolean.class) return "(java.lang.Boolean) ";
+        if (rawRet == char.class) return "(java.lang.Character) ";
+        if (rawRet == byte.class) return "(java.lang.Byte) ";
+        if (rawRet == short.class) return "(java.lang.Short) ";
+        if (rawRet == int.class) return "(java.lang.Integer) ";
+        if (rawRet == long.class) return "(java.lang.Long) ";
+        if (rawRet == float.class) return "(java.lang.Float) ";
+        if (rawRet == double.class) return "(java.lang.Double) ";
+        return "(" + typeName(retType) + ") ";
+    }
+
+    private static String typeName(Type t) {
+        if (t instanceof Class<?> c) {
+            return c.getCanonicalName();
+        }
+        if (t instanceof ParameterizedType p) {
+            StringBuilder sb = new StringBuilder(typeName(p.getRawType()));
+            Type[] args = p.getActualTypeArguments();
+            if (args.length > 0) {
+                sb.append("<");
+                for (int i = 0; i < args.length; i++) {
+                    if (i > 0) sb.append(", ");
+                    sb.append(typeName(args[i]));
+                }
+                sb.append(">");
+            }
+            return sb.toString();
+        }
+        if (t instanceof TypeVariable<?> v) {
+            return v.getName();
+        }
+        if (t instanceof GenericArrayType g) {
+            return typeName(g.getGenericComponentType()) + "[]";
+        }
+        if (t instanceof WildcardType w) {
+            Type[] upper = w.getUpperBounds();
+            return upper.length == 0 || upper[0] == Object.class
+                    ? "?" : "? extends " + typeName(upper[0]);
+        }
+        return t.getTypeName().replace('$', '.');
     }
 
     /**

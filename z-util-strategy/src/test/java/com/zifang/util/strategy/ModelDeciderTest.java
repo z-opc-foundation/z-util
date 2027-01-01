@@ -50,7 +50,7 @@ class ModelDeciderTest {
                 (state, questions) -> Map.of("urgency", Map.of("score", 1.1)),
                 List.of(q("urgency", Map.of("type", "score"))), null, null);
         Decision calm = mild.evaluate(new StrategyContext());
-        assertEquals(DecisionOutcome.PASS, calm.outcome());
+        assertEquals(DecisionOutcome.SCORE, calm.outcome(), "低分答案与 RuleEvaluator 一致：保留 SCORE 结论");
         assertEquals(1.1, calm.score(), 1e-9);
     }
 
@@ -100,6 +100,44 @@ class ModelDeciderTest {
         assertEquals(DecisionOutcome.PASS, decision.outcome());
         assertEquals(1, decision.hits().size(), "缺答案要留痕，否则无法解释为什么放行");
         assertEquals(1, calls.get());
+    }
+
+    @Test
+    void nullClientResponseAndThrowingPolicyDegradeWithoutNpe() {
+        ModelDecider nullResponse = new ModelDecider("laya", "ckpt-1", RunMode.ACTIVE,
+                (state, questions) -> null,
+                List.of(q("dept", Map.of())), null, null);
+        Decision d1 = nullResponse.evaluate(new StrategyContext());
+        assertEquals(DecisionOutcome.PASS, d1.outcome());
+        assertEquals(1, d1.hits().size(), "空响应仍保留缺答案留痕");
+
+        ModelAnswerPolicy throwingPolicy = ModelAnswerPolicy.of((question, answer) -> {
+            throw new IllegalStateException("bad answer");
+        });
+        ModelDecider badPolicy = new ModelDecider("laya", "ckpt-2", RunMode.ACTIVE,
+                (state, questions) -> Map.of("dept", Map.of("choice", "x")),
+                List.of(q("dept", Map.of())), throwingPolicy, null);
+        Decision d2 = badPolicy.evaluate(new StrategyContext());
+        assertEquals(DecisionOutcome.PASS, d2.outcome());
+        assertEquals(1, d2.hits().size());
+        assertTrue(d2.hits().get(0).ruleName().contains("模型答案翻译失败"));
+    }
+
+    @Test
+    void thresholdModeStopsAtThresholdLikeRuleEvaluator() {
+        ModelDecider d = new ModelDecider("laya", "ckpt-3", RunMode.ACTIVE,
+                (state, questions) -> Map.of(
+                        "q1", Map.of("score", 2),
+                        "q2", Map.of("score", 2),
+                        "q3", Map.of("score", 2)),
+                List.of(q("q1", Map.of("type", "score")),
+                        q("q2", Map.of("type", "score")),
+                        q("q3", Map.of("type", "score"))),
+                null, MatchSpec.threshold(3));
+        Decision decision = d.evaluate(new StrategyContext());
+        assertEquals(DecisionOutcome.REVIEW, decision.outcome());
+        assertEquals(4d, decision.score(), 1e-9);
+        assertEquals(2, decision.hits().size(), "达到 threshold 后应停止后续问题");
     }
 
     @Test

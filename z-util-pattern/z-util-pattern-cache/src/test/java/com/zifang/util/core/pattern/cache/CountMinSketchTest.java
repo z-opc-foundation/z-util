@@ -54,6 +54,15 @@ public class CountMinSketchTest {
     }
 
     @Test
+    public void testNullKeyDoesNotThrowNpe() {
+        CountMinSketch cms = new CountMinSketch(64, 1024);
+        cms.increment(null);
+        cms.increment(null);
+        assertEquals(2, cms.estimate(null));
+        assertTrue(cms.estimate("other") <= 15);
+    }
+
+    @Test
     public void testConstruction_tableSizeMustBePowerOf2() {
         try {
             new CountMinSketch(63, 10);

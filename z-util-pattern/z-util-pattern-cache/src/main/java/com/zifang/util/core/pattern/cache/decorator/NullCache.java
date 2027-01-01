@@ -23,7 +23,8 @@ public class NullCache<K, V> implements Cache<K, V> {
 
     @Override
     public V get(K key, Function<? super K, ? extends V> loader) {
-        return loader == null ? null : loader.apply(key);
+        // NullCache 语义：永远不缓存、也不执行加载
+        return null;
     }
 
     @Override
@@ -66,9 +67,11 @@ public class NullCache<K, V> implements Cache<K, V> {
         return "null-cache";
     }
 
+    private final CacheStats stats = new CacheStats();
+
     @Override
     public CacheStats stats() {
-        return null;
+        return stats;
     }
 
     @Override

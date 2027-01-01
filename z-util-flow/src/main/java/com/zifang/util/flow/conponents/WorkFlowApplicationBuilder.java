@@ -19,6 +19,9 @@ package com.zifang.util.flow.conponents;
  */
 public class WorkFlowApplicationBuilder {
 
+    private String engineType;
+    private String cacheType;
+
     /**
      * 使用指定的引擎类型构建工作流应用程序。
      *
@@ -26,6 +29,7 @@ public class WorkFlowApplicationBuilder {
      * @return 构建器实例，支持链式调用
      */
     public WorkFlowApplicationBuilder withEngineType(String engineType) {
+        this.engineType = engineType == null || engineType.trim().isEmpty() ? null : engineType.trim();
         return this;
     }
 
@@ -36,6 +40,7 @@ public class WorkFlowApplicationBuilder {
      * @return 构建器实例，支持链式调用
      */
     public WorkFlowApplicationBuilder withCacheType(String cacheType) {
+        this.cacheType = cacheType == null || cacheType.trim().isEmpty() ? null : cacheType.trim();
         return this;
     }
 
@@ -45,6 +50,6 @@ public class WorkFlowApplicationBuilder {
      * @return 工作流应用程序实例
      */
     public WorkFlowApplication build() {
-        return new WorkFlowApplication();
+        return new WorkFlowApplication(engineType, cacheType);
     }
 }

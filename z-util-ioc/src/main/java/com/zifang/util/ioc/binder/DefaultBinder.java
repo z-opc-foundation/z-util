@@ -74,7 +74,7 @@ public class DefaultBinder implements Binder {
     /**
      * 注册一个 BeanDefinition 到 registry。
      */
-    void registerBinding(BeanDefinition bd) {
+    public void registerBinding(BeanDefinition bd) {
         registry.register(bd);
     }
 

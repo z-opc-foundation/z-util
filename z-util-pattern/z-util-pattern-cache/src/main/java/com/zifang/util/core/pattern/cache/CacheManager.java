@@ -29,6 +29,9 @@ import java.util.function.Function;
  */
 public class CacheManager {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(CacheManager.class.getName());
+
     private static volatile CacheManager instance;
     private final Register<String, Object> caches = new Register<>();
 
@@ -66,7 +69,25 @@ public class CacheManager {
      */
     @SuppressWarnings("unchecked")
     public <K, V> Cache<K, V> get(String name, Class<K> keyType, Class<V> valueType) {
-        return (Cache<K, V>) caches.get(name);
+        if (keyType == null || valueType == null) {
+            throw new IllegalArgumentException("keyType and valueType must not be null");
+        }
+        Cache<?, ?> cache = (Cache<?, ?>) caches.get(name);
+        if (cache == null) {
+            return null;
+        }
+        // 缓存内容按声明类型做运行期校验，不匹配直接拒绝而不是延迟到调用点 ClassCastException
+        for (Map.Entry<?, ?> entry : cache.asMap().entrySet()) {
+            if (entry.getKey() != null && !keyType.isInstance(entry.getKey())) {
+                throw new ClassCastException("Cache '" + name + "' key type mismatch: expected "
+                        + keyType.getName() + " but was " + entry.getKey().getClass().getName());
+            }
+            if (entry.getValue() != null && !valueType.isInstance(entry.getValue())) {
+                throw new ClassCastException("Cache '" + name + "' value type mismatch: expected "
+                        + valueType.getName() + " but was " + entry.getValue().getClass().getName());
+            }
+        }
+        return (Cache<K, V>) cache;
     }
 
     /**
@@ -106,8 +127,10 @@ public class CacheManager {
             try {
                 ((Cache<?, ?>) entry.getValue()).invalidateAll();
                 ((Cache<?, ?>) entry.getValue()).shutdown();
-            } catch (RuntimeException ignored) {
-                // 单个缓存清理失败不影响其它缓存
+            } catch (RuntimeException e) {
+                // 单个缓存清理失败不影响其它缓存，但要可观测
+                LOG.log(java.util.logging.Level.WARNING,
+                        "Failed to clear cache " + entry.getKey(), e);
             }
         }
         caches.clear();

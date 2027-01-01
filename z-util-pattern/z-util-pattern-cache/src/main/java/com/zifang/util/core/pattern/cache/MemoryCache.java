@@ -1,7 +1,11 @@
 package com.zifang.util.core.pattern.cache;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -25,6 +29,10 @@ import java.util.function.Function;
  */
 public class MemoryCache<K, V> implements Cache<K, V> {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(MemoryCache.class.getName());
+    private static final long NULL_SENTINEL_TTL_NANOS = TimeUnit.SECONDS.toNanos(5);
+
     private final String name;
     private final long maximumSize;
     private final long expireAfterWriteNanos;
@@ -40,6 +48,8 @@ public class MemoryCache<K, V> implements Cache<K, V> {
     private final CacheStats stats = new CacheStats();
     private final ScheduledExecutorService scheduler;
     private final AtomicLong approximateSize = new AtomicLong(0L);
+    private final ConcurrentHashMap<K, CompletableFuture<V>> inFlight = new ConcurrentHashMap<>();
+    private final Set<K> refreshing = ConcurrentHashMap.newKeySet();
     private volatile boolean shutdown = false;
 
     /**
@@ -190,25 +200,16 @@ public class MemoryCache<K, V> implements Cache<K, V> {
     @Override
     public Map<K, V> asMap() {
         synchronized (data) {
-            // 清理掉过期的，再返回视图
+            // 清理掉过期的，再返回只读快照（不与内部可变状态共享）
             cleanupExpiredLocked();
-            return new java.util.AbstractMap<K, V>() {
-                @Override
-                public Set<Map.Entry<K, V>> entrySet() {
-                    Set<Map.Entry<K, V>> set = new java.util.LinkedHashSet<>();
-                    for (Map.Entry<K, Node<K, V>> e : data.entrySet()) {
-                        if (!isExpired(e.getValue())) {
-                            set.add(new java.util.AbstractMap.SimpleEntry<>(e.getKey(), e.getValue().value));
-                        }
-                    }
-                    return set;
+            Map<K, V> snapshot = new LinkedHashMap<>();
+            for (Map.Entry<K, Node<K, V>> e : data.entrySet()) {
+                Node<K, V> n = e.getValue();
+                if (!isExpired(n)) {
+                    snapshot.put(e.getKey(), n.isNullSentinel ? null : n.value);
                 }
-
-                @Override
-                public int size() {
-                    return entrySet().size();
-                }
-            };
+            }
+            return Collections.unmodifiableMap(snapshot);
         }
     }
 
@@ -231,45 +232,131 @@ public class MemoryCache<K, V> implements Cache<K, V> {
             if (recordStats) stats.recordMiss();
             return null;
         }
+        boolean hit = false;
+        boolean refreshNeeded = false;
+        V value = null;
         synchronized (data) {
-            cleanupExpiredLocked();
             Node<K, V> n = data.get(key);
             if (n != null && !isExpired(n)) {
                 touchAccess(n);
                 if (recordStats) stats.recordHit();
-                // refresh 路径：返回旧值 + 标记后台刷新（由 LoadingCache 接管，这里不抛错）
-                return n.value;
+                hit = true;
+                value = n.isNullSentinel ? null : n.value;
+                // refreshAfterWrite：命中但已过刷新阈值时，先返回旧值并异步重载
+                if (loader != null && !n.isNullSentinel && needsRefresh(n)) {
+                    refreshNeeded = true;
+                }
+            } else {
+                // 缺失或已过期
+                if (recordStats) stats.recordMiss();
+                if (n != null) {
+                    data.remove(key);
+                    approximateSize.decrementAndGet();
+                    if (recordStats) stats.recordExpiration();
+                    fireRemoval(key, n.isNullSentinel ? null : n.value,
+                            expireAfterWriteNanos > 0
+                                    ? RemovalListener.RemovalCause.EXPIRED
+                                    : RemovalListener.RemovalCause.ACCESS_EXPIRED);
+                }
             }
-            // 缺失或已过期
-            if (recordStats) stats.recordMiss();
-            if (n != null) {
-                // 已过期，移除（后续加载按新条目处理）
-                data.remove(key);
-                approximateSize.decrementAndGet();
-                fireRemoval(key, n.value, expireAfterWriteNanos > 0
-                        ? RemovalListener.RemovalCause.EXPIRED
-                        : RemovalListener.RemovalCause.ACCESS_EXPIRED);
-            }
-            if (loader == null) {
-                return null;
-            }
-            // 加载
-            V loaded = loadValue(key, loader);
-            if (loaded == null && nullValueProtection) {
-                // 击穿防护：缓存 NullValue 哨兵（短期，5 秒过期避免长期污染）
-                Node<K, V> sentinel = new Node<>();
-                sentinel.value = (V) NullValue.INSTANCE;
-                sentinel.writeNanos = System.nanoTime();
-                sentinel.accessNanos = sentinel.writeNanos;
-                sentinel.isNullSentinel = true;
-                data.put(key, sentinel);
-                approximateSize.incrementAndGet();
-                enforceCapacity();
-            } else if (loaded != null) {
-                putInternalLocked(key, loaded, true);
-            }
-            return loaded;
         }
+        if (hit) {
+            if (refreshNeeded) {
+                scheduleRefresh(key, loader);
+            }
+            return value;
+        }
+        if (loader == null) {
+            return null;
+        }
+        return loadSingleFlight(key, loader);
+    }
+
+    /**
+     * 按 key 单飞加载：同一 key 并发 miss 只有首个线程调用 loader，其余等待结果。
+     * loader 不在缓存锁内执行，避免慢加载阻塞全缓存。
+     */
+    private V loadSingleFlight(K key, Function<? super K, ? extends V> loader) {
+        CompletableFuture<V> promise = new CompletableFuture<>();
+        CompletableFuture<V> existing = inFlight.putIfAbsent(key, promise);
+        if (existing != null) {
+            try {
+                return existing.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Interrupted while waiting cache load for key " + key, e);
+            } catch (ExecutionException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof RuntimeException) {
+                    throw (RuntimeException) cause;
+                }
+                if (cause instanceof Error) {
+                    throw (Error) cause;
+                }
+                throw new RuntimeException("CacheLoader failed for key " + key, cause);
+            }
+        }
+        try {
+            V loaded = loadValue(key, loader);
+            synchronized (data) {
+                if (loaded == null && nullValueProtection) {
+                    putNullSentinelLocked(key);
+                } else if (loaded != null) {
+                    putInternalLocked(key, loaded, true);
+                }
+            }
+            promise.complete(loaded);
+            return loaded;
+        } catch (RuntimeException | Error e) {
+            promise.completeExceptionally(e);
+            throw e;
+        } finally {
+            inFlight.remove(key, promise);
+        }
+    }
+
+    private void scheduleRefresh(K key, Function<? super K, ? extends V> loader) {
+        if (shutdown || !refreshing.add(key)) {
+            return;
+        }
+        try {
+            scheduler.execute(() -> {
+                try {
+                    V loaded = loadValue(key, loader);
+                    if (loaded != null) {
+                        putInternal(key, loaded, true);
+                    } else if (nullValueProtection) {
+                        synchronized (data) {
+                            putNullSentinelLocked(key);
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    LOG.log(java.util.logging.Level.FINE, "cache refresh failed for key " + key, e);
+                } finally {
+                    refreshing.remove(key);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            refreshing.remove(key);
+        }
+    }
+
+    private void putNullSentinelLocked(K key) {
+        Node<K, V> old = data.get(key);
+        if (old != null) {
+            fireRemoval(key, old.isNullSentinel ? null : old.value, RemovalListener.RemovalCause.REPLACED);
+        }
+        Node<K, V> sentinel = new Node<>();
+        sentinel.key = key;
+        sentinel.value = (V) NullValue.INSTANCE;
+        sentinel.writeNanos = System.nanoTime();
+        sentinel.accessNanos = sentinel.writeNanos;
+        sentinel.isNullSentinel = true;
+        data.put(key, sentinel);
+        if (old == null) {
+            approximateSize.incrementAndGet();
+        }
+        enforceCapacity();
     }
 
     private V loadValue(K key, Function<? super K, ? extends V> loader) {
@@ -281,6 +368,9 @@ public class MemoryCache<K, V> implements Cache<K, V> {
         } catch (RuntimeException ex) {
             if (recordStats) stats.recordLoadFailure(System.nanoTime() - t0);
             throw ex;
+        } catch (Error err) {
+            if (recordStats) stats.recordLoadFailure(System.nanoTime() - t0);
+            throw err;
         } catch (Throwable t) {
             if (recordStats) stats.recordLoadFailure(System.nanoTime() - t0);
             throw new RuntimeException("CacheLoader failed for key " + key, t);
@@ -302,6 +392,7 @@ public class MemoryCache<K, V> implements Cache<K, V> {
     private void putInternalLocked(K key, V value, boolean fromLoader) {
         Node<K, V> old = data.get(key);
         if (old != null) {
+            V oldValue = old.isNullSentinel ? null : old.value;
             old.value = value;
             old.writeNanos = System.nanoTime();
             old.accessNanos = old.writeNanos;
@@ -311,7 +402,7 @@ public class MemoryCache<K, V> implements Cache<K, V> {
             // 但要显式触发——get 会触发，put 不一定。这里手动 remove+put 强制刷新位置
             data.remove(key);
             data.put(key, old);
-            // 覆盖不触发 listener（语义：值更新，不算被移除）
+            fireRemoval(key, oldValue, RemovalListener.RemovalCause.REPLACED);
         } else {
             Node<K, V> n = new Node<>();
             n.key = key;
@@ -337,6 +428,9 @@ public class MemoryCache<K, V> implements Cache<K, V> {
     }
 
     private boolean isExpired(Node<K, V> n) {
+        if (n.isNullSentinel) {
+            return System.nanoTime() - n.writeNanos >= NULL_SENTINEL_TTL_NANOS;
+        }
         // 自定义 Expiry 优先
         if (expiry != null) {
             long now = System.nanoTime();
@@ -399,8 +493,9 @@ public class MemoryCache<K, V> implements Cache<K, V> {
         for (RemovalListener<K, V> l : listeners) {
             try {
                 l.onRemoval(n);
-            } catch (RuntimeException ignored) {
-                // 监听器异常不影响主流程
+            } catch (RuntimeException e) {
+                // 监听器异常不影响主流程，但要可观测
+                LOG.log(java.util.logging.Level.WARNING, "RemovalListener failed for key " + key, e);
             }
         }
     }

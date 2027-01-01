@@ -19,6 +19,7 @@ final class CountMinSketch {
      * 计数器数组（一维：[row][col]）
      */
     private final long[] table;          // 每格 4 bit → 一个 long 装 16 格
+    private final int slotsPerRow;       // 每行 long 槽数 = ceil(tableSize / 16)
     private final int tableLength;       // 计数器格数
     private final int sampleSize;        // 重置阈值
     private int sampleCount;             // 距离上次 reset 的累加次数
@@ -30,8 +31,9 @@ final class CountMinSketch {
         }
         this.tableLength = tableSize;
         this.tableMask = tableSize - 1;
-        // 4 rows
-        this.table = new long[4 * tableSize];
+        this.slotsPerRow = (tableSize + 15) >>> 4;
+        // 4 rows × slotsPerRow，每 long 存 16 个 4-bit counter
+        this.table = new long[4 * slotsPerRow];
         this.sampleSize = sampleSize;
     }
 
@@ -44,12 +46,12 @@ final class CountMinSketch {
      * 估频次：4 个 hash 位置取最小值。
      */
     int estimate(Object key) {
-        int h1 = spread(key.hashCode());
+        int h1 = spread(key == null ? 0 : key.hashCode());
         int h2 = h1 >>> 16;
         int min = 15;
         for (int i = 0; i < 4; i++) {
             int idx = indexOf(h1, h2, i);
-            int v = (int) ((table[i * tableLength + (idx >>> 4)] >>> ((idx & 15) << 2)) & 0xFL);
+            int v = (int) ((table[i * slotsPerRow + (idx >>> 4)] >>> ((idx & 15) << 2)) & 0xFL);
             if (v < min) min = v;
         }
         return min;
@@ -59,12 +61,12 @@ final class CountMinSketch {
      * 频次 +1（饱和到 15）。
      */
     void increment(Object key) {
-        int h1 = spread(key.hashCode());
+        int h1 = spread(key == null ? 0 : key.hashCode());
         int h2 = h1 >>> 16;
         boolean added = false;
         for (int i = 0; i < 4; i++) {
             int idx = indexOf(h1, h2, i);
-            int slotIdx = i * tableLength + (idx >>> 4);
+            int slotIdx = i * slotsPerRow + (idx >>> 4);
             int shift = (idx & 15) << 2;
             long mask = 0xFL << shift;
             int v = (int) ((table[slotIdx] >>> shift) & 0xFL);

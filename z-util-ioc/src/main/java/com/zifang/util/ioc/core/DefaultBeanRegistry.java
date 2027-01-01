@@ -21,16 +21,23 @@ public class DefaultBeanRegistry implements BeanRegistry {
     @Override
     public void register(BeanDefinition bd) {
         BindingKey<?> key = bd.getKey();
-        if (registry.containsKey(key)) {
+        BeanDefinition previous = registry.putIfAbsent(key, bd);
+        if (previous != null) {
             throw new BindingException("Duplicate binding for key: " + key);
         }
-        registry.put(key, bd);
-        // 按 bd.getBeanClass() 建立类型索引（支持精确匹配）
-        typeIndex.computeIfAbsent(bd.getBeanClass(), k -> new ArrayList<>()).add(key);
+        // 按 bd.getBeanClass() 建立类型索引（支持精确匹配）；使用线程安全集合避免并发 add 丢索引
+        addToTypeIndex(bd.getBeanClass(), key);
         // 若绑定 key 的类型与 beanClass 不同（例如 bind(Interface.class).to(Impl.class)），
         // 也要为 key.type 建立索引以便按类型查找
         if (key.getType() != bd.getBeanClass()) {
-            typeIndex.computeIfAbsent(key.getType(), k -> new ArrayList<>()).add(key);
+            addToTypeIndex(key.getType(), key);
+        }
+    }
+
+    private void addToTypeIndex(Class<?> type, BindingKey<?> key) {
+        List<BindingKey<?>> keys = typeIndex.computeIfAbsent(type, k -> new java.util.concurrent.CopyOnWriteArrayList<>());
+        if (!keys.contains(key)) {
+            keys.add(key);
         }
     }
 

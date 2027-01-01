@@ -57,10 +57,14 @@ public class TrafficPolicy {
         return bucket(splitKey) < percent;
     }
 
-    /** 该标识落在 [0,100) 的哪个桶 */
+    /** 该标识落在 [0,100) 的哪个桶；hashKey 参与混洗避免不同策略同标识完全同桶。 */
     public int bucket(Object splitKey) {
-        int h = splitKey == null ? 0 : splitKey.hashCode();
-        return Math.abs(h % 100);
+        if (splitKey == null) {
+            return 0;
+        }
+        String material = (hashKey == null || hashKey.isEmpty())
+                ? String.valueOf(splitKey) : hashKey + ":" + splitKey;
+        return Math.floorMod(material.hashCode(), 100);
     }
 
     @Override

@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 
 
 import com.zifang.util.flow.config.Connector;
+import com.zifang.util.flow.engine.interfaces.EngineFactory;
+import com.zifang.util.flow.executor.java.JavaEngine;
 import com.zifang.util.flow.config.WorkflowNode;
 import com.zifang.util.flow.conponents.WorkFlowApplication;
 import com.zifang.util.flow.conponents.WorkFlowApplicationContext;
@@ -52,6 +54,7 @@ public class WorkFlowApplicationTest {
      * setUp方法。
      */
     public void setUp() {
+        EngineFactory.register("java", JavaEngine.class);
         workFlowApplication = new WorkFlowApplication();
         // 清理静态状态
         WorkFlowApplication.workFlowContextMap.clear();

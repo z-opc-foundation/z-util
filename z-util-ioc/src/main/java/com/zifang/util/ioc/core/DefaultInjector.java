@@ -58,6 +58,11 @@ public class DefaultInjector implements Injector {
     private final ThreadLocal<List<String>> creationStack = ThreadLocal.withInitial(ArrayList::new);
 
     /**
+     * 单例创建锁。所有单例共用一把可重入锁，避免不同 Bean 之间因交叉依赖产生锁顺序死锁。
+     */
+    private final Object singletonCreationLock = new Object();
+
+    /**
      * eager singleton 在创建阶段立即实例化
      */
     private final Map<BeanDefinition, Object> eagerSingletons = new ConcurrentHashMap<>();
@@ -224,7 +229,7 @@ public class DefaultInjector implements Injector {
             if (existing != null) {
                 return existing;
             }
-            synchronized (resolved) {
+            synchronized (singletonCreationLock) {
                 if (resolved.getInstance() != null) {
                     return resolved.getInstance();
                 }
@@ -241,7 +246,7 @@ public class DefaultInjector implements Injector {
                     Object wrapped = aopPostProcessor.postProcess(resolved, instance, this);
                     resolved.setInstance(wrapped);
                     resolved.setCreationTime(System.currentTimeMillis());
-                    invokePostConstruct(wrapped);
+                    invokePostConstruct(wrapped, lifecycleDeclaredClass(resolved));
                     return wrapped;
                 } finally {
                     stack.remove(stack.size() - 1);
@@ -249,7 +254,23 @@ public class DefaultInjector implements Injector {
             }
         }
 
-        return instantiateAndInject(resolved);
+        // 原型 / 非单例同样纳入循环依赖检测
+        List<String> stack = creationStack.get();
+        String keyStr = resolved.getKey().toString();
+        if (stack.contains(keyStr)) {
+            List<String> chain = new ArrayList<>(stack.subList(stack.indexOf(keyStr), stack.size()));
+            chain.add(keyStr);
+            throw new CircularDependencyException(chain);
+        }
+        stack.add(keyStr);
+        try {
+            Object instance = instantiateAndInject(resolved);
+            Object wrapped = aopPostProcessor.postProcess(resolved, instance, this);
+            invokePostConstruct(wrapped, lifecycleDeclaredClass(resolved));
+            return wrapped;
+        } finally {
+            stack.remove(stack.size() - 1);
+        }
     }
 
     /**
@@ -330,30 +351,76 @@ public class DefaultInjector implements Injector {
         }
     }
 
-    private void invokePostConstruct(Object instance) {
-        for (Method m : instance.getClass().getDeclaredMethods()) {
-            if (m.isAnnotationPresent(PostConstruct.class) && m.getParameterCount() == 0) {
-                try {
-                    m.setAccessible(true);
-                    m.invoke(instance);
-                } catch (Exception e) {
-                    throw new ProvisionException("@PostConstruct failed: " + m, e);
-                }
+    private Class<?> lifecycleDeclaredClass(BeanDefinition bd) {
+        BeanDefinition.BindingType type = bd.getBindingType();
+        if (type == BeanDefinition.BindingType.FACTORY_METHOD
+                || type == BeanDefinition.BindingType.PROVIDER) {
+            return null;
+        }
+        return bd.getBeanClass();
+    }
+
+    private void invokePostConstruct(Object wrappedInstance, Class<?> beanClass) {
+        Object target = AopProxyPostProcessor.unwrap(wrappedInstance);
+        for (Method m : collectLifecycleMethods(target.getClass(), beanClass, PostConstruct.class)) {
+            try {
+                m.setAccessible(true);
+                m.invoke(target);
+            } catch (InvocationTargetException ite) {
+                Throwable cause = ite.getCause() == null ? ite : ite.getCause();
+                throw new ProvisionException("@PostConstruct failed: " + m + " -> " + cause.getMessage(), cause);
+            } catch (Exception e) {
+                throw new ProvisionException("@PostConstruct failed: " + m, e);
             }
         }
     }
 
-    private void invokePreDestroy(Object instance) {
-        for (Method m : instance.getClass().getDeclaredMethods()) {
-            if (m.isAnnotationPresent(PreDestroy.class) && m.getParameterCount() == 0) {
-                try {
-                    m.setAccessible(true);
-                    m.invoke(instance);
-                } catch (Exception e) {
-                    log.warn("@PreDestroy failed: {} -> {}", m, e.toString());
+    private void invokePreDestroy(Object wrappedInstance) {
+        Object target = AopProxyPostProcessor.unwrap(wrappedInstance);
+        for (Method m : collectLifecycleMethods(target.getClass(), null, PreDestroy.class)) {
+            try {
+                m.setAccessible(true);
+                m.invoke(target);
+            } catch (InvocationTargetException ite) {
+                Throwable cause = ite.getCause() == null ? ite : ite.getCause();
+                log.warn("@PreDestroy failed: {} -> {}", m, cause.toString());
+            } catch (Exception e) {
+                log.warn("@PreDestroy failed: {} -> {}", m, e.toString());
+            }
+        }
+    }
+
+    /**
+     * 收集类（含父类）上标注指定生命周期注解的无参方法。
+     * <p>
+     * 同时检查代理包装前的真实类型与 BeanDefinition 声明类型；子类优先，并按签名去重，
+     * 避免代理类本身没有注解或父类方法被遗漏。
+     */
+    private List<Method> collectLifecycleMethods(Class<?> runtimeClass, Class<?> declaredClass,
+                                                 Class<? extends Annotation> annotation) {
+        List<Method> result = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<Class<?>> roots = new ArrayList<>();
+        if (runtimeClass != null) roots.add(runtimeClass);
+        if (declaredClass != null && declaredClass != runtimeClass) roots.add(declaredClass);
+        for (Class<?> root : roots) {
+            List<Class<?>> hierarchy = new ArrayList<>();
+            for (Class<?> c = root; c != null && c != Object.class; c = c.getSuperclass()) {
+                hierarchy.add(c);
+            }
+            // 子类优先
+            for (Class<?> c : hierarchy) {
+                for (Method m : c.getDeclaredMethods()) {
+                    if (m.isAnnotationPresent(annotation) && m.getParameterCount() == 0) {
+                        String sig = m.getName() + "#" + m.getParameterCount();
+                        if (seen.add(sig)) {
+                            result.add(m);
+                        }
+                    }
                 }
             }
         }
+        return result;
     }
 
     /**

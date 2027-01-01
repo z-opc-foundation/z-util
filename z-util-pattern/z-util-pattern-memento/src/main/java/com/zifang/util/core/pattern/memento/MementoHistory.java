@@ -20,6 +20,9 @@ import java.util.function.Predicate;
  */
 public class MementoHistory<T> {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(MementoHistory.class.getName());
+
     private final Originator<T> originator;
     private final MementoContext<T> context;
     private final Deque<T> undoStack = new ArrayDeque<>();
@@ -222,8 +225,8 @@ public class MementoHistory<T> {
         for (HistoryListener<T> listener : listeners) {
             try {
                 listener.onEvent(event, fromState, toState);
-            } catch (Exception ignored) {
-                // 监听器异常不影响历史记录主流程
+            } catch (Exception e) {
+                LOG.log(java.util.logging.Level.WARNING, "Memento history listener failed", e);
             }
         }
     }

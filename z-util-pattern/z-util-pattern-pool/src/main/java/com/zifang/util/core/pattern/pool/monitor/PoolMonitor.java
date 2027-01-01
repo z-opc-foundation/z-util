@@ -13,6 +13,10 @@ import java.util.function.Consumer;
  */
 public class PoolMonitor<T> {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(PoolMonitor.class.getName());
+
+
     private final PoolStatsImpl stats = new PoolStatsImpl();
     private final List<PoolListener<T>> listeners = new CopyOnWriteArrayList<>();
     private final List<Consumer<PoolStats>> statsConsumers = new CopyOnWriteArrayList<>();
@@ -173,7 +177,7 @@ public class PoolMonitor<T> {
             try {
                 listener.onBorrow(object, waitTime);
             } catch (Exception e) {
-                // 忽略监听器异常
+                LOG.log(java.util.logging.Level.WARNING, "Pool listener failed", e);
             }
         }
     }
@@ -183,7 +187,7 @@ public class PoolMonitor<T> {
             try {
                 listener.onReturn(object, waitTime);
             } catch (Exception e) {
-                // 忽略监听器异常
+                LOG.log(java.util.logging.Level.WARNING, "Pool listener failed", e);
             }
         }
     }
@@ -193,7 +197,7 @@ public class PoolMonitor<T> {
             try {
                 listener.onCreate(object);
             } catch (Exception e) {
-                // 忽略监听器异常
+                LOG.log(java.util.logging.Level.WARNING, "Pool listener failed", e);
             }
         }
     }
@@ -203,7 +207,7 @@ public class PoolMonitor<T> {
             try {
                 listener.onDestroy(object);
             } catch (Exception e) {
-                // 忽略监听器异常
+                LOG.log(java.util.logging.Level.WARNING, "Pool listener failed", e);
             }
         }
     }
@@ -213,7 +217,7 @@ public class PoolMonitor<T> {
             try {
                 listener.onValidate(object, valid);
             } catch (Exception e) {
-                // 忽略监听器异常
+                LOG.log(java.util.logging.Level.WARNING, "Pool listener failed", e);
             }
         }
     }
@@ -223,7 +227,7 @@ public class PoolMonitor<T> {
             try {
                 listener.onEvict(object);
             } catch (Exception e) {
-                // 忽略监听器异常
+                LOG.log(java.util.logging.Level.WARNING, "Pool listener failed", e);
             }
         }
     }
@@ -233,7 +237,7 @@ public class PoolMonitor<T> {
             try {
                 listener.onClose();
             } catch (Exception e) {
-                // 忽略监听器异常
+                LOG.log(java.util.logging.Level.WARNING, "Pool listener failed", e);
             }
         }
     }
@@ -243,7 +247,7 @@ public class PoolMonitor<T> {
             try {
                 consumer.accept(stats);
             } catch (Exception e) {
-                // 忽略消费者异常
+                LOG.log(java.util.logging.Level.WARNING, "Pool stats consumer failed", e);
             }
         }
     }

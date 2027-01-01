@@ -23,9 +23,11 @@ public abstract class AbstractEngineService {
      */
     protected Object invokeParameter;
     /**
-     * 每个执行服务都要传入执行上下文
+     * 每个执行服务都要传入执行上下文。
+     * 同一引擎服务实例可能被多个上下文共享，执行期字段按线程隔离，避免并发互相覆盖。
      */
-    private WorkFlowApplicationContext workFlowApplicationContext;
+    private final ThreadLocal<Object> invokeParameterRef = new ThreadLocal<>();
+    private final ThreadLocal<WorkFlowApplicationContext> contextRef = new ThreadLocal<>();
 
     /**
      * AbstractEngineService方法。
@@ -46,7 +48,7 @@ public abstract class AbstractEngineService {
      * @return 工作流应用上下文
      */
     public WorkFlowApplicationContext getWorkFlowApplicationContext() {
-        return workFlowApplicationContext;
+        return contextRef.get();
     }
 
     /**
@@ -55,7 +57,11 @@ public abstract class AbstractEngineService {
      * @param workFlowApplicationContext 工作流应用上下文
      */
     public void setWorkFlowApplicationContext(WorkFlowApplicationContext workFlowApplicationContext) {
-        this.workFlowApplicationContext = workFlowApplicationContext;
+        if (workFlowApplicationContext == null) {
+            contextRef.remove();
+        } else {
+            contextRef.set(workFlowApplicationContext);
+        }
     }
 
     /**
@@ -64,7 +70,8 @@ public abstract class AbstractEngineService {
      * @return 调用参数
      */
     public Object getInvokeParameter() {
-        return invokeParameter;
+        Object value = invokeParameterRef.get();
+        return value != null ? value : invokeParameter;
     }
 
     /**
@@ -74,6 +81,11 @@ public abstract class AbstractEngineService {
      */
     public void setInvokeParameter(Object invokeParameter) {
         this.invokeParameter = invokeParameter;
+        if (invokeParameter == null) {
+            invokeParameterRef.remove();
+        } else {
+            invokeParameterRef.set(invokeParameter);
+        }
     }
 
     @Override
@@ -82,7 +94,8 @@ public abstract class AbstractEngineService {
      * @return String类型返回值
      */
     public String toString() {
-        return "AbstractEngineService{workFlowApplicationContext=" + workFlowApplicationContext + ", invokeParameter=" + invokeParameter + "}";
+        return "AbstractEngineService{workFlowApplicationContext=" + getWorkFlowApplicationContext()
+                + ", invokeParameter=" + getInvokeParameter() + "}";
     }
 
     @Override
@@ -95,8 +108,8 @@ public abstract class AbstractEngineService {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         AbstractEngineService that = (AbstractEngineService) o;
-        return Objects.equals(workFlowApplicationContext, that.workFlowApplicationContext) &&
-                Objects.equals(invokeParameter, that.invokeParameter);
+        return Objects.equals(getWorkFlowApplicationContext(), that.getWorkFlowApplicationContext()) &&
+                Objects.equals(getInvokeParameter(), that.getInvokeParameter());
     }
 
     @Override
@@ -105,6 +118,6 @@ public abstract class AbstractEngineService {
      * @return int类型返回值
      */
     public int hashCode() {
-        return Objects.hash(workFlowApplicationContext, invokeParameter);
+        return Objects.hash(getWorkFlowApplicationContext(), getInvokeParameter());
     }
 }

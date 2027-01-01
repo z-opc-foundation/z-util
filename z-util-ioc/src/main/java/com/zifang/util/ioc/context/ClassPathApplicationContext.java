@@ -6,10 +6,12 @@ import com.zifang.util.ioc.annotation.Bean;
 import com.zifang.util.ioc.annotation.Component;
 import com.zifang.util.ioc.annotation.Configuration;
 import com.zifang.util.ioc.binder.AbstractModule;
+import com.zifang.util.ioc.binder.DefaultBinder;
 import com.zifang.util.ioc.core.DefaultInjector;
 import com.zifang.util.ioc.exception.NoSuchBeanException;
 import com.zifang.util.ioc.exception.ProvisionException;
 import com.zifang.util.ioc.metadata.BeanDefinition;
+import com.zifang.util.ioc.metadata.BindingKey;
 import com.zifang.util.ioc.metadata.Scope;
 
 import jakarta.inject.Named;
@@ -40,7 +42,7 @@ import java.util.Set;
 public class ClassPathApplicationContext {
 
     private final String basePackage;
-    private final List<Class<?>> pendingRegistrations = new ArrayList<>();
+    private final List<Class<?>> pendingRegistrations = new java.util.concurrent.CopyOnWriteArrayList<>();
     private DefaultInjector injector;
     private volatile boolean initialized = false;
 
@@ -59,7 +61,7 @@ public class ClassPathApplicationContext {
     /**
      * 触发容器初始化。
      */
-    public void init() {
+    public synchronized void init() {
         if (initialized) return;
         final ClassPathApplicationContext self = this;
         final Set<Class<?>> beanClasses = new LinkedHashSet<>(pendingRegistrations);
@@ -69,10 +71,22 @@ public class ClassPathApplicationContext {
             @SuppressWarnings({"unchecked", "rawtypes"})
             @Override
             protected void configure() {
+                DefaultBinder defaultBinder = (DefaultBinder) binder();
                 for (Class<?> clazz : beanClasses) {
                     String name = self.resolveBeanName(clazz);
                     Scope scope = self.detectScope(clazz);
-                    bind(clazz).to((Class) clazz).in(scope);
+                    BindingKey key = BindingKey.of((Class) clazz, name);
+                    BeanDefinition bd = new BeanDefinition(
+                            key,
+                            clazz,
+                            scope,
+                            BeanDefinition.BindingType.COMPONENT,
+                            clazz.isAnnotationPresent(Configuration.class),
+                            null,
+                            null,
+                            null,
+                            false);
+                    defaultBinder.registerBinding(bd);
                 }
                 for (Class<?> clazz : beanClasses) {
                     for (Method method : clazz.getDeclaredMethods()) {
@@ -80,11 +94,12 @@ public class ClassPathApplicationContext {
                             continue;
                         }
                         Class<?> returnType = method.getReturnType();
+                        String beanName = self.resolveBeanMethodName(method);
                         Scope scope = method.isAnnotationPresent(Singleton.class)
                                 ? Scope.SINGLETON : Scope.DEFAULT;
                         method.setAccessible(true);
                         final boolean singleton = scope == Scope.SINGLETON;
-                        bind((Class) returnType).toProvider(new Provider<Object>() {
+                        Provider<Object> provider = new Provider<Object>() {
                             private volatile Object cached;
 
                             @Override
@@ -127,7 +142,10 @@ public class ClassPathApplicationContext {
                                             + " 无法调用: " + e.getMessage(), e);
                                 }
                             }
-                        }).in(scope);
+                        };
+                        BindingKey key = BindingKey.of((Class) returnType, beanName);
+                        BeanDefinition bd = BeanDefinition.provider(key, provider, scope, false);
+                        defaultBinder.registerBinding(bd);
                     }
                 }
             }
@@ -205,7 +223,7 @@ public class ClassPathApplicationContext {
             if (type.isAnnotationPresent(Component.class) || type.isAnnotationPresent(Configuration.class)) {
                 result.add(type);
             }
-        } catch (Throwable ignored) {
+        } catch (Exception | LinkageError ignored) {
             // 扫描期加载失败的类（缺依赖等）不阻断容器启动
         }
     }
@@ -276,20 +294,32 @@ public class ClassPathApplicationContext {
     public <T> T getBean(String name) {
         checkInit();
         for (BeanDefinition bd : injector.getAllBeanDefinitions()) {
-            if (name.equals(bd.getName())) {
-                return (T) injector.getInstance(bd.getBeanClass(), bd.getKey().getQualifier());
+            BindingKey<?> key = bd.getKey();
+            if (name.equals(key.getName())) {
+                return (T) resolveByKey(key);
             }
             if (name.equals(toLowerFirst(bd.getBeanClass().getSimpleName()))) {
-                return (T) injector.getInstance(bd.getBeanClass());
+                return (T) resolveByKey(key);
             }
         }
         throw new NoSuchBeanException("No bean named: " + name);
     }
 
+    private Object resolveByKey(BindingKey<?> key) {
+        if (key.getQualifier() != null) {
+            return injector.getInstance(key.getType(), key.getQualifier());
+        }
+        if (key.getName() != null && !key.getName().isEmpty()) {
+            return injector.getInstance(key.getType(), key.getName());
+        }
+        return injector.getInstance(key.getType());
+    }
+
     public boolean containsBean(String name) {
         if (!initialized) return false;
         for (BeanDefinition bd : injector.getAllBeanDefinitions()) {
-            if (name.equals(bd.getName())) {
+            BindingKey<?> key = bd.getKey();
+            if (name.equals(key.getName())) {
                 return true;
             }
             if (name.equals(toLowerFirst(bd.getBeanClass().getSimpleName()))) {
@@ -306,7 +336,7 @@ public class ClassPathApplicationContext {
     /**
      * 关闭容器：调用所有 PreDestroy（逆序）。
      */
-    public void close() {
+    public synchronized void close() {
         if (injector != null) {
             injector.close();
         }

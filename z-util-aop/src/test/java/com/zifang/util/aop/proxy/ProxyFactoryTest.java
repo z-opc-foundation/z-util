@@ -86,6 +86,58 @@ public class ProxyFactoryTest {
         assertTrue(aspect.isAfterCalled());
     }
 
+    public static class BadAspect implements Aspect {
+        public BadAspect() {
+            throw new IllegalStateException("bad aspect");
+        }
+
+        @Override
+        public boolean before(Object target, Method method, Object[] args) {
+            return true;
+        }
+
+        @Override
+        public boolean after(Object target, Method method, Object[] args, Object returnVal) {
+            return true;
+        }
+
+        @Override
+        public boolean afterException(Object target, Method method, Object[] args, Throwable e) {
+            return true;
+        }
+    }
+
+    @Test
+    public void testAspectInstantiationFailureIsExplicit() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> ProxyFactory.createProxy(new TestServiceImpl(), BadAspect.class));
+        assertTrue(ex.getMessage().contains(BadAspect.class.getName()));
+    }
+
+    public interface ParentContract {
+        String parent();
+    }
+
+    public interface ChildContract extends ParentContract {
+    }
+
+    public static class ParentContractImpl implements ChildContract {
+        @Override
+        public String parent() {
+            return "parent-ok";
+        }
+    }
+
+    public static class ChildContractImpl extends ParentContractImpl {
+    }
+
+    @Test
+    public void testJdkProxyFactoryCollectsInheritedInterfaces() {
+        JdkProxyFactory factory = new JdkProxyFactory();
+        ChildContract proxy = factory.proxy(new ChildContractImpl(), new CountingAspect());
+        assertEquals("parent-ok", proxy.parent());
+    }
+
     /**
      * TestService接口。
      */

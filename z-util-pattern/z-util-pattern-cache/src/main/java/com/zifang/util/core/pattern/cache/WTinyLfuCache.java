@@ -30,6 +30,9 @@ import java.util.function.Function;
  */
 public class WTinyLfuCache<K, V> implements Cache<K, V> {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(WTinyLfuCache.class.getName());
+
     // ===== 核心区段 =====
     private final LruNode<K, V> window;       // 1% 容量，新写入
     private final LruNode<K, V> main;         // 99% 容量
@@ -65,6 +68,8 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
     private final CacheStats stats = new CacheStats();
     private final ScheduledExecutorService scheduler;
     private final AtomicLong approximateSize = new AtomicLong(0L);
+    private final java.util.concurrent.ConcurrentHashMap<K, java.util.concurrent.CompletableFuture<V>> inFlight =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private volatile boolean shutdown = false;
 
     WTinyLfuCache(CacheBuilder<K, V> b) {
@@ -81,7 +86,10 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
                 ? TimeUnit.SECONDS.toNanos(30)
                 : Math.max(TimeUnit.SECONDS.toNanos(1), minExp / 4);
         this.recordStats = b.isRecordStats();
-        this.listeners = b.getListeners() == null ? Collections.emptySet() : b.getListeners();
+        Set<RemovalListener<K, V>> configuredListeners = b.getListeners();
+        this.listeners = configuredListeners == null || configuredListeners.isEmpty()
+                ? Collections.emptySet()
+                : Collections.unmodifiableSet(new java.util.LinkedHashSet<>(configuredListeners));
         this.nullValueProtection = b.isNullValueProtection();
         this.expiry = b.getExpiry();
 
@@ -141,31 +149,66 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
                     removeLocked(key, RemovalListener.RemovalCause.EXPIRED);
                     stats.recordMiss();
                 } else {
+                    stats.recordHit();
                     if (n.isNullSentinel) {
-                        stats.recordHit();
+                        window.put(key, n.value);
                         return null;
                     }
                     // 频次 +1
                     sketch.increment(key);
                     // 刷新 accessNanos
                     n.accessNanos = System.nanoTime();
-                    // 触发 LRU 顺序更新（LinkedHashMap accessOrder=true 会自动移到队尾）
+                    // 读刷新 LRU 区段顺序（不仅是写）
+                    if (window.contains(key)) {
+                        window.put(key, n.value);
+                    } else if (main.contains(key)) {
+                        main.put(key, n.value);
+                    }
                     return n.value;
                 }
             } else {
                 stats.recordMiss();
             }
-            // miss → loader
-            if (loader == null) return null;
-            V loaded = loadValue(key, loader);
-            if (loaded == null && nullValueProtection) {
-                putSentinel(key);
+            if (loader == null) {
                 return null;
             }
-            if (loaded != null) {
-                put(key, loaded);
+        }
+        return loadSingleFlight(key, loader);
+    }
+
+    private V loadSingleFlight(K key, Function<K, V> loader) {
+        java.util.concurrent.CompletableFuture<V> promise = new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.CompletableFuture<V> existing = inFlight.putIfAbsent(key, promise);
+        if (existing != null) {
+            try {
+                return existing.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Interrupted while waiting cache load for key " + key, e);
+            } catch (java.util.concurrent.ExecutionException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+                if (cause instanceof Error) throw (Error) cause;
+                throw new RuntimeException("CacheLoader failed for key " + key, cause);
             }
+        }
+        try {
+            V loaded = loadValue(key, loader);
+            checkNotShutdown();
+            synchronized (this) {
+                if (loaded == null && nullValueProtection) {
+                    putSentinel(key);
+                } else if (loaded != null) {
+                    put(key, loaded);
+                }
+            }
+            promise.complete(loaded);
             return loaded;
+        } catch (RuntimeException | Error e) {
+            promise.completeExceptionally(e);
+            throw e;
+        } finally {
+            inFlight.remove(key, promise);
         }
     }
 
@@ -179,6 +222,7 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
             sketch.increment(key);
             Node<K, V> existing = data.get(key);
             if (existing != null) {
+                V oldValue = existing.isNullSentinel ? null : existing.value;
                 // 覆盖：更新 value、writeNanos；保持所在区段不变
                 existing.value = value;
                 existing.writeNanos = System.nanoTime();
@@ -188,6 +232,8 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
                 // 更新所在 LRU 区段
                 if (window.contains(key)) window.put(key, value);
                 else main.put(key, value);
+                fireRemoval(key, oldValue, RemovalListener.RemovalCause.REPLACED);
+                stats.recordRemoval(RemovalListener.RemovalCause.REPLACED);
                 return;
             }
             // 新写入 → 先进 Window
@@ -272,7 +318,8 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
 
     @Override
     public CacheStats stats() {
-        return recordStats ? stats : null;
+        // 契约：stats() 永不返回 null；未开启统计时各计数为初始零值
+        return stats;
     }
 
     @Override
@@ -390,6 +437,9 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
         } catch (RuntimeException e) {
             stats.recordLoadFailure(System.nanoTime() - t0);
             throw e;
+        } catch (Error e) {
+            stats.recordLoadFailure(System.nanoTime() - t0);
+            throw e;
         }
     }
 
@@ -429,8 +479,9 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
         for (RemovalListener<K, V> l : listeners) {
             try {
                 l.onRemoval(n);
-            } catch (RuntimeException ignored) {
-                // 监听器异常不影响缓存主流程
+            } catch (RuntimeException e) {
+                // 监听器异常不影响缓存主流程，但要可观测
+                LOG.log(java.util.logging.Level.WARNING, "RemovalListener failed for key " + key, e);
             }
         }
     }
@@ -459,8 +510,9 @@ public class WTinyLfuCache<K, V> implements Cache<K, V> {
                     }
                 }
             }
-        } catch (RuntimeException ignored) {
-            // 定时清理异常不影响缓存可用性
+        } catch (RuntimeException e) {
+            // 定时清理异常不影响缓存可用性，但要可观测
+            LOG.log(java.util.logging.Level.WARNING, "WTinyLfuCache cleanup failed for " + name, e);
         }
     }
 

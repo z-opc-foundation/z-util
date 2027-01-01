@@ -19,6 +19,13 @@ public interface MethodHook {
     boolean after(String method, Object result);
 
     /**
+     * 在 {@link #after} 放行后决定最终返回值：默认原样返回；需要改写返回值的钩子可覆写。
+     */
+    default Object afterResult(String method, Object result) {
+        return result;
+    }
+
+    /**
      * 目标方法抛异常时的回调（默认 no-op，向后兼容）；返回值保留扩展，当前不影响异常传播。
      */
     default boolean afterException(String method, Throwable t) {

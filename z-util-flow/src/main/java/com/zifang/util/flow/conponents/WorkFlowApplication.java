@@ -61,6 +61,26 @@ public class WorkFlowApplication {
      */
     public static AtomicInteger workflowContextId = new AtomicInteger(0);
 
+    private final String engineType;
+    private final String cacheType;
+
+    public WorkFlowApplication() {
+        this(null, null);
+    }
+
+    public WorkFlowApplication(String engineType, String cacheType) {
+        this.engineType = engineType;
+        this.cacheType = cacheType;
+    }
+
+    public String getEngineType() {
+        return engineType;
+    }
+
+    public String getCacheType() {
+        return cacheType;
+    }
+
     private static ExecutorService createThreadPool() {
         AtomicInteger threadSequence = new AtomicInteger(1);
         ThreadFactory factory = runnable -> {
@@ -95,6 +115,22 @@ public class WorkFlowApplication {
             //新建一个上下文
             WorkFlowApplicationContext workFlowApplicationContext = new WorkFlowApplicationContext();
             workFlowApplicationContext.setWorkFlowApplicationContextId(currentWorkflowContextId);
+
+            // 应用级配置覆盖：builder 指定的引擎/缓存类型优先
+            if (workflowConfiguration.getConfigurations() != null) {
+                if (engineType != null && workflowConfiguration.getConfigurations().getEngine() != null) {
+                    workflowConfiguration.getConfigurations().getEngine().setType(engineType);
+                }
+                if (cacheType != null) {
+                    com.zifang.util.flow.config.CacheEngine cacheEngine =
+                            workflowConfiguration.getConfigurations().getCacheEngine();
+                    if (cacheEngine == null) {
+                        cacheEngine = new com.zifang.util.flow.config.CacheEngine();
+                        workflowConfiguration.getConfigurations().setCacheEngine(cacheEngine);
+                    }
+                    cacheEngine.setEngineType(cacheType);
+                }
+            }
 
             //元数据赋值标识号
             workflowConfiguration.getConfigurations().setWorkflowConfigurationId(currentWorkflowContextId);

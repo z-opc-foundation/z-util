@@ -203,6 +203,33 @@ class PolicyValueTest {
     }
 
     @Test
+    void hashKey参与分桶且不同hashKey分布不同() {
+        TrafficPolicy userId = TrafficPolicy.of(50, "userId");
+        TrafficPolicy orderId = TrafficPolicy.of(50, "orderId");
+        boolean differ = false;
+        for (int i = 0; i < 200; i++) {
+            String id = "entity-" + i;
+            if (userId.bucket(id) != orderId.bucket(id)) {
+                differ = true;
+                break;
+            }
+        }
+        assertTrue(differ, "hashKey 必须参与分桶计算");
+
+        ControlPolicy controlUser = ControlPolicy.of(50, "userId");
+        ControlPolicy controlOrder = ControlPolicy.of(50, "orderId");
+        boolean controlDiffer = false;
+        for (int i = 0; i < 200; i++) {
+            String id = "entity-" + i;
+            if (controlUser.inControl(id) != controlOrder.inControl(id)) {
+                controlDiffer = true;
+                break;
+            }
+        }
+        assertTrue(controlDiffer, "ControlPolicy hashKey 必须参与分桶计算");
+    }
+
+    @Test
     void 策略对象保留入参便于排查() {
         assertEquals(30, TrafficPolicy.of(30, "userId").percent());
         assertEquals("userId", TrafficPolicy.of(30, "userId").hashKey());

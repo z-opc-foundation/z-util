@@ -57,6 +57,7 @@ public class WorkflowRuntimeEngine {
     private AtomicInteger nodeIdGenerator;
     private AbstractEngine abstractEngine;
     private WorkflowPersistencePlugin persistencePlugin;
+    private com.zifang.util.flow.conponents.WorkFlowApplicationContext applicationContext;
 
     // -------- 状态机运行时 --------
     private StateMachine<ProcessState, ProcessEvent, Object> processMachine;
@@ -188,8 +189,19 @@ public class WorkflowRuntimeEngine {
      * @return 执行结果
      */
     public ExecutionResult start() {
+        if (STATUS_COMPLETED.equals(currentResult.getStatus())) {
+            // 已完成流程 start 幂等：不重置节点状态、不重复执行
+            return currentResult;
+        }
         this.stopAtNodeId = null;
         return doStart();
+    }
+
+    /**
+     * 绑定所属应用上下文（执行期传递给共享的引擎服务实例）。
+     */
+    public void setApplicationContext(com.zifang.util.flow.conponents.WorkFlowApplicationContext applicationContext) {
+        this.applicationContext = applicationContext;
     }
 
     /**
@@ -273,13 +285,12 @@ public class WorkflowRuntimeEngine {
 
         WorkflowToken waiting = removeWaitingToken(nodeId);
         if (waiting == null) {
-            if (currentResult.getPendingUserTaskNodes().contains(nodeId)) {
-                waiting = new WorkflowToken(nextTokenId(), nodeId);
-            } else {
-                failProcess("Node is not waiting for resume: " + nodeId);
-                saveSnapshotQuietly();
-                return currentResult;
-            }
+            // 不合成无 ForkFrame 的 token：那会让并行/包容汇聚计数失配
+            failProcess(currentResult.getPendingUserTaskNodes().contains(nodeId)
+                    ? "Waiting token missing for node: " + nodeId
+                    : "Node is not waiting for resume: " + nodeId);
+            saveSnapshotQuietly();
+            return currentResult;
         }
 
         ProcessState ps = processMachine.getCurrentState();
@@ -562,10 +573,22 @@ public class WorkflowRuntimeEngine {
                 AbstractEngineService engineService = abstractEngine.getRegisteredEngineService(node.getServiceUnit());
                 node.setAbstractEngineService(engineService);
             }
-            if (node.getAbstractEngineService() != null) {
-                node.getAbstractEngineService().setInvokeParameter(node.getInvokeParameter());
-                node.getAbstractEngineService().exec(node);
+            AbstractEngineService engineService = node.getAbstractEngineService();
+            if (engineService == null) {
+                // 服务/引擎缺失必须显式失败，不能把未执行的节点标记为完成
+                String reason = abstractEngine == null
+                        ? "No engine registered for node " + node.getNodeId()
+                        : "No engine service for node " + node.getNodeId()
+                        + " (serviceUnit=" + node.getServiceUnit() + ")";
+                failNode(node);
+                failProcess(reason);
+                return false;
             }
+            if (applicationContext != null) {
+                engineService.setWorkFlowApplicationContext(applicationContext);
+            }
+            engineService.setInvokeParameter(node.getInvokeParameter());
+            engineService.exec(node);
             return true;
         } catch (Exception e) {
             failNode(node);

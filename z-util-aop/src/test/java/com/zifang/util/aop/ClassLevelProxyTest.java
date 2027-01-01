@@ -44,6 +44,25 @@ public class ClassLevelProxyTest {
         }
     }
 
+    public static class WrapResultAdvise implements Advise<ConcreteGreeter> {
+        @Override
+        public Object around(ConcreteGreeter target, Method method, Object[] args, Advise.Chain chain) throws Throwable {
+            Object ret = chain.proceed();
+            if (ret instanceof String) {
+                return "wrapped:" + ret;
+            }
+            return ret;
+        }
+    }
+
+    @Test
+    public void classLevelProxy_afterHonorsAdviseAroundReturnValue() {
+        ConcreteGreeter target = new ConcreteGreeter();
+        ConcreteGreeter proxy = ClassLevelProxy.wrap(target, WrapResultAdvise.class);
+        assertEquals("wrapped:hi bob", proxy.hello("bob"));
+        assertEquals(7, proxy.add(3, 4));
+    }
+
     @Test
     public void classLevelProxy_invokesAdviseAndBusiness() {
         LoggingAdvise.LOG.clear();

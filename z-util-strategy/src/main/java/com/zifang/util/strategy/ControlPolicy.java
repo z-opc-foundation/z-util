@@ -56,8 +56,9 @@ public class ControlPolicy {
         if (percent >= 100) {
             return true;
         }
-        int h = splitKey.hashCode();
-        return Math.abs(h % 100) < percent;
+        String material = (hashKey == null || hashKey.isEmpty())
+                ? String.valueOf(splitKey) : hashKey + ":" + splitKey;
+        return Math.floorMod(material.hashCode(), 100) < percent;
     }
 
     @Override

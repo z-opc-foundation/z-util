@@ -5,8 +5,9 @@ import com.zifang.util.flow.config.Engine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 引擎工厂类，负责创建和管理不同类型的执行引擎。
@@ -23,7 +24,7 @@ public class EngineFactory {
     /**
      * 引擎实例缓存池（type -> 已初始化实例）
      */
-    public static Map<String, AbstractEngine> engineCache = new HashMap<>();
+    public static Map<String, AbstractEngine> engineCache = new ConcurrentHashMap<>();
 
     /**
      * 已注册的引擎类型映射表（type -> engine class）。由各 executor 子模块自注册。
@@ -47,24 +48,47 @@ public class EngineFactory {
      * @return 引擎实例，如果类型未注册返回 null
      */
     public static AbstractEngine getEngine(Engine engine) {
+        if (engine == null) {
+            return null;
+        }
         String type = engine.getType();
-        if (engineCache.containsKey(type)) {
-            return engineCache.get(type);
+        if (type == null) {
+            return null;
+        }
+        String cacheKey = cacheKey(engine);
+        AbstractEngine cached = engineCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
         }
         Class<? extends AbstractEngine> clazz = registeredEngines.get(type);
         if (clazz == null) {
             return null;
         }
-        try {
-            AbstractEngine abstractEngine = clazz.newInstance();
-            abstractEngine.setMode(engine.getMode());
-            abstractEngine.setConfiguration(engine.getProperties());
-            abstractEngine.doInitial();
-            engineCache.put(type, abstractEngine);
-        } catch (InstantiationException | IllegalAccessException e) {
-            log.error("创建引擎实例失败: {}", type, e);
-            return null;
+        synchronized (engineCache) {
+            cached = engineCache.get(cacheKey);
+            if (cached != null) {
+                return cached;
+            }
+            try {
+                AbstractEngine abstractEngine = clazz.getDeclaredConstructor().newInstance();
+                abstractEngine.setMode(engine.getMode());
+                abstractEngine.setConfiguration(engine.getProperties());
+                abstractEngine.doInitial();
+                engineCache.put(cacheKey, abstractEngine);
+                return abstractEngine;
+            } catch (ReflectiveOperationException e) {
+                log.error("创建引擎实例失败: {}", type, e);
+                return null;
+            }
         }
-        return engineCache.get(type);
+    }
+
+    /**
+     * 缓存键包含 type + mode + properties：仅按 type 缓存会让不同模式的引擎配置互相覆盖。
+     */
+    private static String cacheKey(Engine engine) {
+        Map<String, String> props = engine.getProperties();
+        String propKey = props == null ? "" : new TreeMap<>(props).toString();
+        return engine.getType() + "|" + (engine.getMode() == null ? "" : engine.getMode()) + "|" + propKey;
     }
 }

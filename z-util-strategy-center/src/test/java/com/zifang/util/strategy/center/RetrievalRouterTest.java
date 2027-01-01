@@ -86,4 +86,13 @@ class RetrievalRouterTest {
         assertEquals("graph", router.routesView().get(0).get("channel"));
         assertEquals(RetrievalRouter.COGNITION, router.defaultChannel());
     }
+
+    @Test
+    void higherPriorityRouteWinsRegardlessOfRegistrationOrder() {
+        RetrievalRouter router = new RetrievalRouter((c, q, f) -> c, RetrievalRouter.COGNITION);
+        router.route(RetrievalRouter.Route.of(RetrievalRouter.VECTOR, "hasRelations = true", 1, List.of()));
+        router.route(RetrievalRouter.Route.of(RetrievalRouter.GRAPH, "hasRelations = true", 10, List.of()));
+        RetrievalRouter.RoutedSearch r = router.search("q", Map.of("hasRelations", true));
+        assertEquals(RetrievalRouter.GRAPH, r.requestedChannel(), "高 priority 路由应优先命中");
+    }
 }

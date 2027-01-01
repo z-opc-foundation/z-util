@@ -445,7 +445,7 @@ public class ConcurrentObjectPool<T> implements EntryObjectPool<T> {
                     if (config.isTestWhileIdle()) {
                         try {
                             evictable = factory.validateObject(entry);
-                        } catch (Throwable t) {
+                        } catch (Exception e) {
                             evictable = false;
                         }
                     }
@@ -458,12 +458,14 @@ public class ConcurrentObjectPool<T> implements EntryObjectPool<T> {
             while (!closed && sharedEntries.size() < minIdle && sharedEntries.size() < maxTotal) {
                 try {
                     addEntry();
-                } catch (Throwable t) {
+                } catch (Exception e) {
                     break;
                 }
             }
-        } catch (Throwable ignored) {
-            // 淘汰任务不能影响池主流程
+        } catch (Exception e) {
+            // 淘汰任务不能影响池主流程，记录异常便于定位
+            java.util.logging.Logger.getLogger(ConcurrentObjectPool.class.getName())
+                    .log(java.util.logging.Level.WARNING, "Pool eviction task failed", e);
         }
     }
 }

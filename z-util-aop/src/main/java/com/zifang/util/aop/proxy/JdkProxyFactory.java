@@ -19,9 +19,33 @@ public class JdkProxyFactory extends ProxyFactory {
      * @return <T> T类型返回值
      */
     public <T> T proxy(T target, Aspect aspect) {
+        java.util.LinkedHashSet<Class<?>> interfaces = new java.util.LinkedHashSet<>();
+        collectInterfaces(target.getClass(), interfaces);
+        if (interfaces.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "target must implement at least one interface (JDK Proxy limit): " + target.getClass());
+        }
         return (T) ProxyUtil.newProxyInstance(//
                 target.getClass().getClassLoader(), //
                 new JdkInterceptor(target, aspect), //
-                target.getClass().getInterfaces());
+                interfaces.toArray(new Class<?>[0]));
+    }
+
+    private static void collectInterfaces(Class<?> clazz, java.util.Set<Class<?>> out) {
+        while (clazz != null) {
+            for (Class<?> iface : clazz.getInterfaces()) {
+                addInterfaceTree(iface, out);
+            }
+            clazz = clazz.getSuperclass();
+        }
+    }
+
+    private static void addInterfaceTree(Class<?> iface, java.util.Set<Class<?>> out) {
+        if (!out.add(iface)) {
+            return;
+        }
+        for (Class<?> parent : iface.getInterfaces()) {
+            addInterfaceTree(parent, out);
+        }
     }
 }

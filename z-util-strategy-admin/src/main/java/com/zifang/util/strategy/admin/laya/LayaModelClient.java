@@ -26,6 +26,7 @@ public class LayaModelClient implements ModelDecider.ModelClient {
 
     private final String baseUrl;
     private final String checkpoint;
+    private final String bearerToken;
     private final HttpExecutor executor;
     private final int timeoutMillis;
 
@@ -34,12 +35,17 @@ public class LayaModelClient implements ModelDecider.ModelClient {
     }
 
     public LayaModelClient(String baseUrl, String checkpoint, int timeoutMillis) {
+        this(baseUrl, checkpoint, timeoutMillis, null);
+    }
+
+    public LayaModelClient(String baseUrl, String checkpoint, int timeoutMillis, String bearerToken) {
         if (baseUrl == null || baseUrl.trim().isEmpty()) {
             throw new IllegalArgumentException("laya baseUrl must not be blank");
         }
         this.baseUrl = baseUrl.trim().replaceAll("/+$", "");
         this.checkpoint = checkpoint == null || checkpoint.trim().isEmpty() ? null : checkpoint.trim();
         this.timeoutMillis = timeoutMillis > 0 ? timeoutMillis : 30_000;
+        this.bearerToken = bearerToken == null || bearerToken.trim().isEmpty() ? null : bearerToken.trim();
         this.executor = new HttpExecutor(this.timeoutMillis, this.timeoutMillis,
                 this.timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
     }
@@ -59,6 +65,9 @@ public class LayaModelClient implements ModelDecider.ModelClient {
 
         HttpRequestHeader header = new HttpRequestHeader();
         header.put("Content-Type", "application/json");
+        if (bearerToken != null) {
+            header.put("Authorization", "Bearer " + bearerToken);
+        }
 
         HttpRequestBody httpBody = new HttpRequestBody();
         httpBody.setBody(JsonUtil.toJson(body).getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -69,6 +78,9 @@ public class LayaModelClient implements ModelDecider.ModelClient {
         definition.setHttpRequestBody(httpBody);
 
         HttpExecutionResult result = executor.send(definition);
+        if (result == null) {
+            throw new IllegalStateException("laya call failed: no response");
+        }
         if (!result.isHttpStatusOk()) {
             throw new IllegalStateException("laya call failed: HTTP "
                     + result.getStatus() + " " + truncate(result.getBody()));

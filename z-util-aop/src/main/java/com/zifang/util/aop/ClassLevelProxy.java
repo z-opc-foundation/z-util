@@ -68,6 +68,11 @@ public final class ClassLevelProxy {
         AdviseToHookAdapter(Advise advice, Object target) {
             super(new ChainedAspect(advice, target), target);
         }
+
+        @Override
+        public Object afterResult(String method, Object result) {
+            return ((ChainedAspect) aspect).takeAroundResult();
+        }
     }
 
     /**
@@ -75,8 +80,8 @@ public final class ClassLevelProxy {
      */
     private static final class ChainedAspect implements Aspect {
         private final Advise advise;
-        @SuppressWarnings("unused")
         private final Object target;
+        private final ThreadLocal<Object> aroundResult = new ThreadLocal<>();
 
         ChainedAspect(Advise advise, Object target) {
             this.advise = advise;
@@ -90,13 +95,26 @@ public final class ClassLevelProxy {
 
         @Override
         public boolean after(Object target, Method method, Object[] args, Object returnVal) {
+            Object result;
             try {
                 Advise.Chain chain = () -> returnVal;
-                advise.around(target, method, args, chain);
+                result = advise.around(target, method, args, chain);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Error e) {
+                throw e;
             } catch (Throwable t) {
-                LOGGER.log(Level.WARNING, "advise threw", t);
+                // 受检异常不在 Aspect.after 签名内，包装后向上传播而不是吞掉
+                throw new RuntimeException("advise threw: " + t.getMessage(), t);
             }
+            aroundResult.set(result);
             return true;
+        }
+
+        Object takeAroundResult() {
+            Object result = aroundResult.get();
+            aroundResult.remove();
+            return result;
         }
 
         @Override

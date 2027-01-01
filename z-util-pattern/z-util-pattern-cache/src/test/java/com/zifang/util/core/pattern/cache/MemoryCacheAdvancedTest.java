@@ -147,12 +147,12 @@ public class MemoryCacheAdvancedTest {
                 return null;
             });
             assertNull(v1);
-            // 第二次：命中 NullValue 哨兵，loader 不再被调；返回值是 NullValue.INSTANCE（非 null）
+            // 第二次：命中 NullValue 哨兵，loader 不再被调；对外必须返回 null（不能泄漏内部哨兵）
             Object v2 = c.get("k", k -> {
                 calls.incrementAndGet();
                 return null;
             });
-            assertSame(NullValue.INSTANCE, v2);
+            assertNull(v2);
             assertEquals(1L, calls.get());
             // contains 返回 true（key 在缓存里）
             assertTrue(c.contains("k"));

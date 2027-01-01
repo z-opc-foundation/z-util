@@ -36,19 +36,24 @@ public class ConstructorInjector {
         Constructor<?> injectCtor = null;
         Constructor<?> noArgCtor = null;
         Constructor<?> singlePublicCtor = null;
+        Constructor<?> singleProtectedCtor = null;
         Constructor<?>[] ctors = clazz.getDeclaredConstructors();
         int publicCount = 0;
+        int protectedCount = 0;
         for (Constructor<?> c : ctors) {
-            if (Modifier.isPublic(c.getModifiers()) || Modifier.isProtected(c.getModifiers())) {
+            boolean isPublic = Modifier.isPublic(c.getModifiers());
+            boolean isProtected = Modifier.isProtected(c.getModifiers());
+            if (isPublic) {
                 publicCount++;
+                singlePublicCtor = c;
+            } else if (isProtected) {
+                protectedCount++;
+                singleProtectedCtor = c;
             }
             if (c.isAnnotationPresent(Inject.class)) {
                 injectCtor = c;
             } else if (c.getParameterCount() == 0) {
                 noArgCtor = c;
-            }
-            if (Modifier.isPublic(c.getModifiers())) {
-                singlePublicCtor = c;
             }
         }
         if (injectCtor != null) {
@@ -57,11 +62,15 @@ public class ConstructorInjector {
         if (publicCount == 1) {
             return singlePublicCtor;
         }
+        if (publicCount == 0 && protectedCount == 1) {
+            // 仅有一个 protected 构造（如可继承组件）时也可作为注入构造，避免返回 null
+            return singleProtectedCtor;
+        }
         if (noArgCtor != null) {
             return noArgCtor;
         }
         throw new ProvisionException("No suitable constructor found for " + clazz.getName()
-                + " (need @Inject constructor, single public constructor, or no-arg constructor)");
+                + " (need @Inject constructor, single public/protected constructor, or no-arg constructor)");
     }
 
     /**

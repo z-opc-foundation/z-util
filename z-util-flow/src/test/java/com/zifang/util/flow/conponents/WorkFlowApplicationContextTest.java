@@ -7,6 +7,9 @@ import com.zifang.util.flow.config.Engine;
 import com.zifang.util.flow.config.NodeLifeCycle;
 import com.zifang.util.flow.config.WorkflowConfiguration;
 import com.zifang.util.flow.config.WorkflowNode;
+import com.zifang.util.flow.engine.interfaces.EngineFactory;
+import com.zifang.util.flow.executor.java.JavaEngine;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -20,6 +23,11 @@ import static org.junit.jupiter.api.Assertions.*;
  * WorkFlowApplicationContext 校验、缓存与描述信息测试。
  */
 public class WorkFlowApplicationContextTest {
+
+    @BeforeEach
+    public void registerTestEngine() {
+        EngineFactory.register("java", JavaEngine.class);
+    }
 
     private WorkflowConfiguration validConfig() {
         Configurations configurations = new Configurations();

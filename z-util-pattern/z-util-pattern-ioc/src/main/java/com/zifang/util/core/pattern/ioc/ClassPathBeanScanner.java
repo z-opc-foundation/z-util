@@ -225,7 +225,7 @@ final class ClassPathBeanScanner {
             if (isComponent(type)) {
                 result.add(type);
             }
-        } catch (Throwable ignored) {
+        } catch (Exception | LinkageError ignored) {
             // 扫描期加载失败的类不阻断容器启动
         }
     }

@@ -234,6 +234,38 @@ class DecisionEngineTest {
         assertFalse(engine.evaluate(facts("amount", 1), "user-1").controlReleased());
     }
 
+    @Test
+    void 试运行候选异常被隔离不影响当前决策() {
+        DecisionEngine engine = DecisionEngine.create()
+                .install(pkg("current", "1", RunMode.ACTIVE, Effect.of(DecisionOutcome.PASS)));
+        Decider brokenCandidate = new Decider() {
+            @Override
+            public String name() {
+                return "broken";
+            }
+
+            @Override
+            public String version() {
+                return "2";
+            }
+
+            @Override
+            public RunMode runMode() {
+                return RunMode.TRIAL;
+            }
+
+            @Override
+            public Decision evaluate(StrategyContext context) {
+                throw new IllegalStateException("shadow boom");
+            }
+        };
+        engine.promote(brokenCandidate, TrafficPolicy.none());
+
+        DecisionResult r = engine.evaluate(facts("amount", 9999), "user-1");
+        assertEquals(DecisionOutcome.PASS, r.decision().outcome(), "影子异常不能打断 current 决策");
+        assertNull(r.shadow());
+    }
+
     // ---------------- 包切换 ----------------
 
     @Test

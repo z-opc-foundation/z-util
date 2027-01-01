@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 
 
 import com.zifang.util.flow.bpmn.BpmnDiagram;
+import com.zifang.util.flow.engine.interfaces.EngineFactory;
+import com.zifang.util.flow.executor.java.JavaEngine;
 import com.zifang.util.flow.bpmn.BpmnModelConverter;
 import com.zifang.util.flow.bpmn.BpmnXmlParser;
 import com.zifang.util.flow.config.WorkflowConfiguration;
@@ -34,6 +36,7 @@ public class WorkflowRuntimeEngineTest {
      * setUp方法。
      */
     public void setUp() {
+        EngineFactory.register("java", JavaEngine.class);
         parser = new BpmnXmlParser();
         converter = new BpmnModelConverter();
     }
