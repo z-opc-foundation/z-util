@@ -425,6 +425,7 @@ _Maintained by the z-opc-foundation organization._
   - [`12-zlang-ai-friendly.md`](_doc/001_arch/12-zlang-ai-friendly.md) — ZScript 的 AI-friendly 特性：Agent 友好语言共性调研、require/ensure/check 契约、caps 能力门禁、intent、结构化诊断、manifest 机器可读清单
   - [`13-dsl-fusion.md`](_doc/001_arch/13-dsl-fusion.md) — 三 DSL 融合：ZLang 表达式/`->` lambda、内置 `query` 内存 SQL、内置 `shape` 对象整形与 `ShapeFunction` 可插拔函数槽位
   - [`14-zlang-script-execution.md`](_doc/001_arch/14-zlang-script-execution.md) — ZScript 脚本执行五件套：try/catch/finally + throw、switch/case/default、import 模块、执行预算、对象整形算子与聚合原生化（13 整形内置 + 7 聚合内置，共 60 内置）
+  - [`15-core-contract-convergence.md`](_doc/001_arch/15-core-contract-convergence.md) — 核心契约收敛：z-util-core 无框架错误码/异常/结果/分页/幂等键原语 + z-boot-web-starter TraceIdFilter/异常映射适配
 - [`_doc/003_script/`](_doc/003_script/) — 脚本：
   - [`deploy_maven_center.sh`](_doc/003_script/deploy_maven_center.sh) — 发布入口（`gpg-init` / `publish` / `verify` / `readme` / `help`；须在仓库根目录上下文运行，凭据取 `.env`）
   - [`install-settings.sh`](_doc/003_script/install-settings.sh) — 把 `<server id="central">` 写进 `~/.m2/settings.xml`

@@ -127,6 +127,21 @@ public class Result<T> implements Serializable {
     }
 
     /**
+     * 创建失败的返回结果，使用 {@link ErrorCode} 的错误码与<b>原样错误消息</b>。
+     * <p>无框架依赖的统一入口：实现 {@link ErrorCode} 的枚举可直接构造失败结果，
+     * 业务码取 {@link ErrorCode#getCode()}，HTTP 状态由调用方按
+     * {@link ErrorCode#getHttpStatus()} 适配。</p>
+     *
+     * @param <T>       数据类型
+     * @param errorCode 错误码
+     * @param message   错误消息（原样输出）
+     * @return 失败的Result实例
+     */
+    public static <T> Result<T> fail(ErrorCode errorCode, String message) {
+        return error(errorCode.getCode(), message);
+    }
+
+    /**
      * 构建格式化消息，支持占位符替换和参数拼接
      * <p>
      * 如果消息中包含{}占位符，则使用String.format进行格式化；

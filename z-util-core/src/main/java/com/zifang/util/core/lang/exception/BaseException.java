@@ -1,5 +1,6 @@
 package com.zifang.util.core.lang.exception;
 
+import com.zifang.util.core.meta.ErrorCode;
 import com.zifang.util.core.meta.Result;
 import com.zifang.util.core.meta.StatusCode;
 
@@ -164,6 +165,20 @@ public class BaseException extends RuntimeException {
      */
     public int getCode() {
         return statusCode.getCode();
+    }
+
+    /**
+     * 对应的 HTTP 状态码：状态码实现 {@link ErrorCode} 时取显式映射，否则按码值推导
+     * （4xx/5xx 原样，其余 500）。供 z-boot starter 的统一异常适配使用，不依赖任何 Web 框架。
+     *
+     * @return HTTP 状态码
+     */
+    public int getHttpStatus() {
+        if (statusCode instanceof ErrorCode) {
+            return ((ErrorCode) statusCode).getHttpStatus();
+        }
+        int code = statusCode.getCode();
+        return (code >= 400 && code < 600) ? code : 500;
     }
 
     /**
