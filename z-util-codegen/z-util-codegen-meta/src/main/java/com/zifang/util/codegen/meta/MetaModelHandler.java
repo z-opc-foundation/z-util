@@ -39,7 +39,7 @@ public final class MetaModelHandler implements CodeGenHandler {
                     "@ZMetaModel 未找到任何实例字段，跳过生成", context.target());
             return;
         }
-        generate(context.sources(), type, fields);
+        generate(context.sources(), type, fields, context.target());
     }
 
     private List<FieldModel> instanceFields(TypeModel type) {
@@ -52,7 +52,8 @@ public final class MetaModelHandler implements CodeGenHandler {
         return fields;
     }
 
-    private void generate(SourceEmitter sources, TypeModel type, List<FieldModel> fields) {
+    private void generate(SourceEmitter sources, TypeModel type, List<FieldModel> fields,
+                          javax.lang.model.element.Element target) {
         String simple = type.simpleName() + "_";
         String qualified = type.packageName().isEmpty()
                 ? simple
@@ -89,7 +90,7 @@ public final class MetaModelHandler implements CodeGenHandler {
         source.dedent();
         source.line("}");
 
-        sources.generate(qualified, source);
+        sources.generate(qualified, source, target);
     }
 
     /** camelCase → UPPER_SNAKE_CASE：userName → USER_NAME，URLValue → URL_VALUE。 */

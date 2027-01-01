@@ -1,6 +1,7 @@
 package com.zifang.util.codegen.mapper;
 
 import com.zifang.util.codegen.annotation.ZMapper;
+import com.zifang.util.codegen.annotation.ZMapperConfig;
 import com.zifang.util.codegen.annotation.ZMapping;
 import com.zifang.util.codegen.core.diag.Diagnostics;
 import com.zifang.util.codegen.core.emit.JavaSource;
@@ -89,7 +90,7 @@ final class MapperHandler implements CodeGenHandler {
 
         source.dedent();
         source.line("}");
-        context.sources().generate(qualifiedImplName, source);
+        context.sources().generate(qualifiedImplName, source, context.target());
     }
 
     private void generateMethod(HandlerContext context, JavaSource source, TypeElement mapperType,
@@ -124,6 +125,10 @@ final class MapperHandler implements CodeGenHandler {
         Map<String, PropertyModel> targetProperties = PropertyModel.of(targetElement);
 
         String policy = mapperType.getAnnotation(ZMapper.class).unmappedTargetPolicy().name();
+        ZMapperConfig config = mapperConfig(context, mapperType);
+        String namingStrategy = config == null ? "PROPERTY_NAME" : config.namingStrategy().name();
+        boolean caseInsensitive = config != null && config.caseInsensitive();
+        String sourcePolicy = config == null ? "IGNORE" : config.unmappedSourcePolicy().name();
         Map<String, ZMapping> explicit = new LinkedHashMap<>();
         for (ZMapping mapping : method.getAnnotationsByType(ZMapping.class)) {
             if (!mapping.target().isEmpty()) {
@@ -144,6 +149,7 @@ final class MapperHandler implements CodeGenHandler {
         source.line(targetType + " " + targetVar + " = new " + targetType + "();");
 
         Set<String> mapped = new LinkedHashSet<>();
+        Set<String> usedSources = new LinkedHashSet<>();
         for (Map.Entry<String, PropertyModel> entry : targetProperties.entrySet()) {
             String name = entry.getKey();
             PropertyModel targetProperty = entry.getValue();
@@ -152,18 +158,26 @@ final class MapperHandler implements CodeGenHandler {
             }
             ZMapping mapping = explicit.get(name);
             if (mapping != null && mapping.ignore()) {
+                mapped.add(name);
                 continue;
             }
+            String resolvedSource = mapping != null && !mapping.source().isEmpty()
+                    ? mapping.source()
+                    : findSourceName(sourceProperties, name, namingStrategy, caseInsensitive);
             String value = valueFor(context, types, sourceVar, sourceProperties, targetProperty,
-                    mapping, nestedMapperFields);
+                    mapping, resolvedSource, nestedMapperFields);
             if (value == null) {
                 continue;
+            }
+            if (resolvedSource != null) {
+                usedSources.add(resolvedSource);
             }
             source.line(targetProperty.write(targetVar, value));
             mapped.add(name);
         }
 
         reportUnmapped(context, method, targetElement, targetProperties, mapped, policy);
+        reportUnmappedSource(context, method, sourceElement, sourceProperties, usedSources, sourcePolicy);
 
         source.blank();
         source.line("return " + targetVar + ";");
@@ -187,9 +201,100 @@ final class MapperHandler implements CodeGenHandler {
         }
     }
 
+    private void reportUnmappedSource(HandlerContext context, ExecutableElement method, TypeElement sourceElement,
+                                      Map<String, PropertyModel> sourceProperties, Set<String> usedSources,
+                                      String policy) {
+        if ("IGNORE".equals(policy)) {
+            return;
+        }
+        for (String name : sourceProperties.keySet()) {
+            if (usedSources.contains(name)) {
+                continue;
+            }
+            String message = "源属性未映射：" + relativeName(sourceElement) + "#" + name;
+            if ("ERROR".equals(policy)) {
+                diagnostics.error(method, message);
+            } else if ("WARN".equals(policy)) {
+                diagnostics.warn(method, message);
+            }
+        }
+    }
+
+    private ZMapperConfig mapperConfig(HandlerContext context, TypeElement mapperType) {
+        TypeElement configType = context.environment().getElementUtils()
+                .getTypeElement(ZMapperConfig.class.getCanonicalName());
+        if (configType == null) {
+            return null;
+        }
+        String pkg = packageOf(mapperType);
+        for (Element element : context.roundEnvironment().getElementsAnnotatedWith(configType)) {
+            if (packageOf(element).equals(pkg)) {
+                return element.getAnnotation(ZMapperConfig.class);
+            }
+        }
+        return null;
+    }
+
+    private static String findSourceName(Map<String, PropertyModel> sourceProperties, String targetName,
+                                         String namingStrategy, boolean caseInsensitive) {
+        if (sourceProperties.containsKey(targetName)) {
+            return targetName;
+        }
+        for (String sourceName : sourceProperties.keySet()) {
+            String transformed = transformName(sourceName, namingStrategy);
+            if (transformed.equals(targetName)
+                    || (caseInsensitive && transformed.equalsIgnoreCase(targetName))) {
+                return sourceName;
+            }
+        }
+        if (caseInsensitive) {
+            for (String sourceName : sourceProperties.keySet()) {
+                if (sourceName.equalsIgnoreCase(targetName)) {
+                    return sourceName;
+                }
+            }
+        }
+        return targetName;
+    }
+
+    private static String transformName(String name, String namingStrategy) {
+        if ("UNDERSCORE_TO_CAMEL_CASE".equals(namingStrategy)) {
+            StringBuilder sb = new StringBuilder();
+            boolean upper = false;
+            for (int i = 0; i < name.length(); i++) {
+                char c = name.charAt(i);
+                if (c == '_') {
+                    upper = true;
+                } else if (upper) {
+                    sb.append(Character.toUpperCase(c));
+                    upper = false;
+                } else {
+                    sb.append(c);
+                }
+            }
+            return sb.toString();
+        }
+        if ("CAMEL_CASE_TO_UNDERSCORE".equals(namingStrategy)) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < name.length(); i++) {
+                char c = name.charAt(i);
+                if (Character.isUpperCase(c)) {
+                    if (i > 0) {
+                        sb.append('_');
+                    }
+                    sb.append(Character.toLowerCase(c));
+                } else {
+                    sb.append(c);
+                }
+            }
+            return sb.toString();
+        }
+        return name;
+    }
+
     private String valueFor(HandlerContext context, Types types, String sourceVar,
                              Map<String, PropertyModel> sourceProperties, PropertyModel targetProperty,
-                             ZMapping mapping, Map<String, String> nestedMapperFields) {
+                             ZMapping mapping, String sourceName, Map<String, String> nestedMapperFields) {
         if (mapping != null) {
             if (!mapping.expression().isEmpty()) {
                 return unwrapJava(mapping.expression(), sourceVar);
@@ -199,10 +304,6 @@ final class MapperHandler implements CodeGenHandler {
             }
         }
 
-        String sourceName = mapping != null ? mapping.source() : "";
-        if (sourceName.isEmpty()) {
-            sourceName = targetProperty.name();
-        }
         PropertyModel sourceProperty = sourceProperties.get(sourceName);
         if (sourceProperty == null || !sourceProperty.readable()) {
             return null;
@@ -237,8 +338,14 @@ final class MapperHandler implements CodeGenHandler {
                 boolean matches = method.getParameters().get(0).asType().toString().equals(sourceType.toString())
                         && method.getReturnType().toString().equals(targetType.toString());
                 if (matches) {
-                    String implName = candidate.getSimpleName() + "Impl";
-                    return new NestedMapper(PropertyModel.decapitalize(implName), implName, method.getSimpleName().toString());
+                    ZMapper candidateAnnotation = candidate.getAnnotation(ZMapper.class);
+                    String implSimple = candidateAnnotation != null && !candidateAnnotation.implClassName().isEmpty()
+                            ? candidateAnnotation.implClassName()
+                            : candidate.getSimpleName() + "Impl";
+                    String candidatePkg = packageOf(candidate);
+                    String qualifiedImpl = candidatePkg.isEmpty() ? implSimple : candidatePkg + "." + implSimple;
+                    String fieldName = PropertyModel.decapitalize(implSimple.substring(implSimple.lastIndexOf('.') + 1));
+                    return new NestedMapper(fieldName, qualifiedImpl, method.getSimpleName().toString());
                 }
             }
         }
@@ -280,7 +387,7 @@ final class MapperHandler implements CodeGenHandler {
         return qualified;
     }
 
-    private static String packageOf(TypeElement type) {
+    private static String packageOf(Element type) {
         Element enclosing = type.getEnclosingElement();
         while (enclosing != null && !(enclosing instanceof PackageElement)) {
             enclosing = enclosing.getEnclosingElement();

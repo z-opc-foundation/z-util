@@ -1,9 +1,12 @@
 package com.zifang.util.codegen.it;
 
 import com.zifang.util.codegen.it.mapper.ProfileMapperImpl;
+import com.zifang.util.codegen.it.mapper.SnakeMapperImpl;
 import com.zifang.util.codegen.it.mapper.UserMapperImpl;
 import com.zifang.util.codegen.it.model.AddressDTO;
 import com.zifang.util.codegen.it.model.AddressEntity;
+import com.zifang.util.codegen.it.model.CamelDTO;
+import com.zifang.util.codegen.it.model.SnakeEntity;
 import com.zifang.util.codegen.it.model.UserDTO;
 import com.zifang.util.codegen.it.model.UserEntity;
 import org.junit.jupiter.api.Test;
@@ -60,5 +63,16 @@ class MapperFeatureTest {
 
         assertEquals("ZIFANG", dto.getName());
         assertNull(dto.getId());
+    }
+
+    @Test
+    void honoursZMapperConfigNamingStrategy() {
+        SnakeEntity entity = new SnakeEntity();
+        entity.setUser_name("zifang");
+
+        CamelDTO dto = new SnakeMapperImpl().toDTO(entity);
+
+        assertNotNull(dto);
+        assertEquals("zifang", dto.getUserName());
     }
 }
