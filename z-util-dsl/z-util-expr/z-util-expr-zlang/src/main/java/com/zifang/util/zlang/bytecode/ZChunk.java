@@ -15,6 +15,8 @@ public final class ZChunk {
     public final List<ZInsn> code = new ArrayList<>();
     public final List<Object> constants = new ArrayList<>();
     public final List<String> names = new ArrayList<>();
+    /** 表达式模式（单表达式求值）：仅此 chunk 启用表达式语义（真除、宽松变量、表达式口径真值/比较/访问） */
+    public boolean expressionMode;
     /** 程序级意图声明（intent "..."，null=未声明；仅顶层 chunk 使用） */
     public String intent;
     /** 程序级能力声明（caps [...], null=未声明=不受限；仅顶层 chunk 使用） */

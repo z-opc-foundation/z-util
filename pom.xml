@@ -416,12 +416,6 @@
 
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-expr-obj</artifactId>
-                <version>${revision}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-math</artifactId>
                 <version>${revision}</version>
             </dependency>
@@ -623,11 +617,6 @@
                  **「凡对外发布的 jar 模块逐个钉 DM」**：防 fleet BOM 反向压版只在「会出现在
                  消费者的依赖树里」时才起作用，serialize-it 是叶子测试模块、零消费者，
                  不在任何树里。DM 集合 = 已发布集合，这个等式比多一条无害条目值钱。 -->
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-expr-el</artifactId>
-                <version>${revision}</version>
-            </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-expr-groovy</artifactId>

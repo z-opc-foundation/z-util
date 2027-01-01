@@ -7,7 +7,7 @@ import com.zifang.util.db.query.Criteria;
 import com.zifang.util.db.query.DynamicQuery;
 import com.zifang.util.db.query.Query;
 import com.zifang.util.db.query.SqlSpec;
-import com.zifang.util.expr.obj.ObjException;
+import com.zifang.util.zlang.shape.ZShapeException;
 import com.zifang.util.expr.sql.engine.Table;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -228,7 +228,7 @@ public class InMemoryTablesH2Test {
         try {
             loaded().shape(map("op", "from", "table", "t_missing"));
             fail("表名写错要当场报错");
-        } catch (ObjException e) {
+        } catch (ZShapeException e) {
             assertTrue(e.getMessage().contains("t_order"), e.getMessage());
         }
     }

@@ -1486,7 +1486,7 @@ public class SqlEngine {
                 return count;
             }
             case "SUM": {
-                // 类型口径与 z-util-expr-obj 的 Aggregates 对齐：
+                // 类型口径与 zlang.shape.Aggregates 对齐：
                 // 全整型列给 Long，掺了浮点才给 Double（前端拿到的 1000 不该渲染成 1000.0）
                 BigDecimal sum = BigDecimal.ZERO;
                 boolean integral = true;
@@ -1838,7 +1838,7 @@ public class SqlEngine {
     }
 
     /**
-     * 与 z-util-expr-obj Aggregates#isIntegral 同一口径：
+     * 与 zlang.shape.Aggregates#isIntegral 同一口径：
      * 整型包装类恒真；BigDecimal 看 scale<=0；浮点看是否整值。
      */
     private boolean isIntegralValue(Object v) {

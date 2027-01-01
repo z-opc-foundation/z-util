@@ -242,7 +242,7 @@ public class ConsumerFeedbackRegressionTest {
         assertEquals("100", bd.toString());
     }
 
-    // ==================== P2 SUM 类型口径对齐 ObjEngine ====================
+    // ==================== P2 SUM 类型口径对齐 ZShapeEngine ====================
 
     @Test
     public void p2_sumAllIntegralReturnsLong() {

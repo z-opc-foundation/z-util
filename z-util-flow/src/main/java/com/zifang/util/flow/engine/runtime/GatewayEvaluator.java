@@ -1,12 +1,12 @@
 package com.zifang.util.flow.engine.runtime;
-import com.zifang.util.expr.el.ElEvaluator;
-import com.zifang.util.expr.el.ElException;
+import com.zifang.util.zlang.ZEvaluator;
+import com.zifang.util.zlang.ZLangException;
 import java.util.Map;
 
 /**
  * 网关条件评估器。
  * <p>
- * 自研实现：基于 z-util-expr-el 的 EL 引擎（不再依赖 Spring SpEL）。
+ * 实现：基于 z-util-expr-zlang 的 ZLang 表达式引擎（表达式模式，无 Spring SpEL 依赖）。
  * <p>
  * 支持的语法：
  * <ul>
@@ -31,8 +31,7 @@ import java.util.Map;
  * <p>实现策略：
  * <ol>
  *   <li>把 ${...} 包装去掉</li>
- *   <li>交给 {@link ExpressionLexer} 词法状态机，把变量标识符前缀改写为 #（SpEL 风格）</li>
- *   <li>复用自研 EL 解析器评估，返回布尔结果</li>
+ *   <li>交给 ZLang 表达式引擎（{@link ZEvaluator}）评估，返回布尔结果</li>
  * </ol>
  */
 public class GatewayEvaluator {
@@ -51,16 +50,12 @@ public class GatewayEvaluator {
         }
 
         String innerExpression = stripBraces(expression.trim());
-        String spelExpression = ExpressionLexer.prefixVariables(innerExpression);
 
-        ElEvaluator evaluator = new ElEvaluator();
-        if (variables != null) {
-            evaluator.setVariables(variables);
-        }
+        ZEvaluator evaluator = new ZEvaluator();
         try {
-            Object result = evaluator.eval(spelExpression);
+            Object result = evaluator.eval(innerExpression, variables);
             return toBoolean(result);
-        } catch (ElException e) {
+        } catch (ZLangException e) {
             throw new IllegalArgumentException("Failed to evaluate expression: " + expression, e);
         }
     }

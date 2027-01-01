@@ -13,7 +13,7 @@
     <artifactId>z-util-expr-zlang</artifactId>
     <packaging>jar</packaging>
     <name>z-util :: expr :: zlang</name>
-    <description>ZScript：自研脚本语言（动态类型/控制流/一等函数/闭包/集合字面量/字符串插值/Java 对象互操作/语法糖），G4 词法（ZlangLexer.g4）+ G4 语法（ZlangParser.g4）+ ZHandler 枚举产 ZOpcode 执行码 + ZOptimizer 优化 + ZVm 含断点单步调试；三 DSL 融合（EL 表达式 / 内置 query 内存 SQL / 内置 shape 对象整形），零第三方依赖</description>
+    <description>ZScript：自研脚本语言（动态类型/控制流/一等函数/闭包/集合字面量/字符串插值/Java 对象互操作/语法糖），G4 词法（ZlangLexer.g4）+ G4 语法（ZlangParser.g4）+ ZHandler 枚举产 ZOpcode 执行码 + ZOptimizer 优化 + ZVm 含断点单步调试；表达式模式（ZEvaluator/ZExpression）+ 内置 query 内存 SQL + 内置 shape 对象整形（ZShapeEngine/ShapeFunction），零第三方依赖</description>
 
     <dependencies>
         <dependency>
@@ -21,11 +21,11 @@
             <artifactId>z-util-dsl-kernel</artifactId>
             <version>${revision}</version>
         </dependency>
-        <!-- 三 DSL 融合：EL/SQL/OBJ 三个引擎收进 ZScript 的 query/shape 内置原语与 lambda 槽位；
-             三者皆为纯 JDK 自研件，ZScript 运行时零第三方依赖 -->
+        <!-- 三 DSL 融合：表达式/内存 SQL/对象整形全部收进 ZScript 的 query/shape 内置原语与 lambda 槽位；
+             SQL 引擎由 z-util-expr-sql 承载，纯 JDK 自研件，ZScript 运行时零第三方依赖 -->
         <dependency>
             <groupId>io.github.yuku123</groupId>
-            <artifactId>z-util-expr-obj</artifactId>
+            <artifactId>z-util-expr-sql</artifactId>
             <version>${revision}</version>
         </dependency>
         <!-- 跨引擎对拍参考（test 域）：同一批脚本场景 zlang/groovy/lua 三家各跑一遍，
@@ -38,6 +38,12 @@
         <dependency>
             <groupId>org.luaj</groupId>
             <artifactId>luaj-jse</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-parser-json</artifactId>
+            <version>${revision}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * R2-P1-4 WHERE 相对时间表达式（{@code DATE_SUB(CURDATE(), 7, 'DAY')} + NOW_MS/zone 锚定）/
  * R2-P1-5 dialect offset 缺省不报错 /
  * R2-P2-7 时间分桶 BUCKET 一等公民 /
- * R2-P2-8 dry-run schema 推断（对象层 group+agg 见 expr-obj 模块 GroupAggTest）。
+ * R2-P2-8 dry-run schema 推断（对象层 group+agg 见 z-util-expr-zlang 的 shape.GroupAggTest）。
  */
 public class ConsumerFeedbackR2Test {
 

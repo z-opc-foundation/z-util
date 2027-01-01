@@ -105,7 +105,7 @@ fn divide(a, b) {
 ## 5. 指令集变化
 
 `ZOpcode` 47 → **48**：新增 `ASSERT`（`a`=种类 0=check / 1=require / 2=ensure，压栈顺序 `[cond, msg]` → `[]`）。
-2027-01-01 脚本执行能力落地再增 `THROW` / `IMPORT` 至 **50**，`ZHandler` 39→43；try/catch/finally + throw、switch/case/default、import 模块、执行预算、OBJ 整形算子与聚合原生化（13 整形内置 + 7 聚合内置）详见 `14-zlang-script-execution.md`。
+2027-01-01 脚本执行能力落地再增 `THROW` / `IMPORT` 至 **50**，`ZHandler` 39→43；try/catch/finally + throw、switch/case/default、import 模块、执行预算、对象整形算子与聚合原生化（13 整形内置 + 7 聚合内置）详见 `14-zlang-script-execution.md`。
 `ZOptimizer` 各趟不误删 `ASSERT`（无副作用折叠规则只针对纯算术常量）。
 
 ## 6. 测试守卫

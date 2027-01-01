@@ -1,9 +1,8 @@
 package com.zifang.util.zlang;
 
-import com.zifang.util.expr.el.ElEvaluator;
-import com.zifang.util.expr.obj.ObjEngine;
-import com.zifang.util.expr.obj.ObjFunction;
-import com.zifang.util.expr.obj.TableSource;
+import com.zifang.util.zlang.shape.ShapeFunction;
+import com.zifang.util.zlang.shape.TableSource;
+import com.zifang.util.zlang.shape.ZShapeEngine;
 import com.zifang.util.expr.sql.engine.VirtualTableEngine;
 import com.zifang.util.zlang.vm.ZCaller;
 import com.zifang.util.zlang.vm.ZClosure;
@@ -17,14 +16,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 三 DSL 融合桥：把 EL / SQL / OBJ 收进 ZScript 的运行时。
+ * 三 DSL 融合桥：把表达式 / SQL / 对象整形收进 ZScript 的运行时。
  * <p>
- * 融合口径：EL 的表达式即 ZScript 原生表达式与 {@code ->} lambda；
+ * 融合口径：表达式即 ZScript 原生表达式与 {@code ->} lambda；
  * SQL 变为内置函数 {@code query(sql, tables?)}（内存虚拟表引擎）；
- * OBJ 变为内置函数 {@code shape(spec, input?, tables?)}，spec 里原本写 EL 原文的槽位
+ * 对象整形变为内置函数 {@code shape(spec, input?, tables?)}，spec 里原本写表达式字符串的槽位
  * （select.fields / where.expr / order.by / group.by / group.agg / keyBy.key / tree.id /
  * pivot.on / set.expr / 模板槽位）现在可以直接放 ZScript lambda，由本类包装成
- * {@link ObjFunction} 注入 {@link ObjEngine}；字符串 EL 槽位保持兼容。
+ * {@link ShapeFunction} 注入 {@link ZShapeEngine}；字符串表达式槽位保持兼容。
  * <p>
  * 结果统一收敛进 ZScript 值模型（Long→int/long 窄化、BigDecimal→double 或整数、数组→list），
  * 这样 shape / query 的返回值可以直接参与脚本里的算术与比较。
@@ -77,9 +76,9 @@ public final class ZEngine {
             // tablesOf 产出的行由本次调用独占；TableSource 延迟建 SQL 引擎，只用 from.table 时零额外拷贝
             source = TableSource.ofOwned(tablesOf(args.get(2), "shape", line));
         }
-        ObjEngine engine = new ObjEngine(source, v -> v instanceof ZClosure
+        ZShapeEngine engine = new ZShapeEngine(source, v -> v instanceof ZClosure
                 ? closure(caller, (ZClosure) v, line) : null,
-                new ElEvaluator(caller == null || caller.hostAllowed()));
+                caller == null || caller.hostAllowed());
         try {
             return adapt(engine.shape(spec, input));
         } catch (ZLangException e) {
@@ -91,12 +90,12 @@ public final class ZEngine {
 
     /**
      * 原生整形算子的统一入口：{@code select/where/order/...} 内置函数在 ZBuiltins 里把参数
-     * 组装成 OBJ spec，直接交给同一个 {@link ObjEngine} 执行，语义与 {@code shape()} 完全一致。
+     * 组装成对象整形 spec，直接交给同一个 {@link ZShapeEngine} 执行，语义与 {@code shape()} 完全一致。
      */
     public static Object shapeNative(ZCaller caller, Object spec, Object input, int line) {
-        ObjEngine engine = new ObjEngine(TableSource.none(), v -> v instanceof ZClosure
+        ZShapeEngine engine = new ZShapeEngine(TableSource.none(), v -> v instanceof ZClosure
                 ? closure(caller, (ZClosure) v, line) : null,
-                new ElEvaluator(caller == null || caller.hostAllowed()));
+                caller == null || caller.hostAllowed());
         try {
             return adapt(engine.shape(spec, input));
         } catch (ZLangException e) {
@@ -111,7 +110,7 @@ public final class ZEngine {
      * 上下文先经 {@link #adapt} 收敛进值模型——from.sql 里 AVG 之类的 BigDecimal 若漏进来，
      * 脚本里的算术与比较会因为不认它而出错或静默判 false。
      */
-    private static ObjFunction closure(ZCaller caller, ZClosure closure, int line) {
+    private static ShapeFunction closure(ZCaller caller, ZClosure closure, int line) {
         int arity = closure.proto.params == null ? 0 : closure.proto.params.size();
         if (arity > 1) {
             // 槽位调用只传 1 个上下文，多参 lambda 在 VM 层才会报「期望 N 个参数，实际 1 个」；

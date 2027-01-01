@@ -22,9 +22,9 @@ import java.util.Set;
  * split/join/replace/substring/starts_with/ends_with；数学：
  * abs/min/max/floor/ceil/round/sqrt/pow；杂项：print/now；
  * 三 DSL 融合：query/shape；
- * OBJ 原生整形算子：select/where/order/limit/one/group/fold/keyBy/tree/pivot/unpivot/get/set；
- * OBJ 原生聚合：sum/avg/count/count_distinct/first/last/distinct。
- * 整形与聚合统一委托 {@link ZEngine#shapeNative}，与 {@code shape(spec)} 共用同一 ObjEngine 语义。
+ * 对象整形原生算子：select/where/order/limit/one/group/fold/keyBy/tree/pivot/unpivot/get/set；
+ * 对象整形原生聚合：sum/avg/count/count_distinct/first/last/distinct。
+ * 整形与聚合统一委托 {@link ZEngine#shapeNative}，与 {@code shape(spec)} 共用同一 ZShapeEngine 语义。
  * 查不到即「未定义函数」，无动态注册面。
  */
 public final class ZBuiltins {
@@ -257,7 +257,7 @@ public final class ZBuiltins {
         reg("query", (i, a, l) -> ZEngine.query(i, a, l));
         reg("shape", (i, a, l) -> ZEngine.shape(i, a, l));
 
-        // ---------- OBJ 原生整形算子（委托 ObjEngine，字符串槽位为 EL，lambda 槽位由 ZEngine 桥接） ----------
+        // ---------- 对象整形原生算子（委托 ZShapeEngine，字符串槽位为表达式，lambda 槽位由 ZEngine 桥接） ----------
         reg("select", (i, a, l) -> {
             Map<String, Object> spec = spec("select");
             if (a.size() > 1) {
@@ -387,7 +387,7 @@ public final class ZBuiltins {
             return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
         });
 
-        // ---------- OBJ 原生聚合（与 Aggregates 语义一致：忽略 null、可选 distinct、整型 SUM 返回整数） ----------
+        // ---------- 对象整形原生聚合（与 Aggregates 语义一致：忽略 null、可选 distinct、整型 SUM 返回整数） ----------
         reg("sum", (i, a, l) -> aggregate(i, a, l, "SUM"));
         reg("avg", (i, a, l) -> aggregate(i, a, l, "AVG"));
         reg("count", (i, a, l) -> {
@@ -537,7 +537,7 @@ public final class ZBuiltins {
         return out;
     }
 
-    /** 与 OBJ Values.key 一致：同值 Long/Integer/Double 归到同一键 */
+    /** 与 shape.Values.key 一致：同值 Long/Integer/Double 归到同一键 */
     private static String aggKey(Object v) {
         if (v == null) {
             return "";

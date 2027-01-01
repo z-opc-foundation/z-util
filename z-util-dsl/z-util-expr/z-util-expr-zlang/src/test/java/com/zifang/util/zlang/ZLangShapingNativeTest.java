@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * OBJ 能力原生化：15 个整形算子 + 聚合以 ZLang 内置函数/方法式调用直接可用，
- * 语义与 {@code shape(spec)} 共用同一 ObjEngine。
+ * 对象整形能力原生化：15 个整形算子 + 聚合以 ZLang 内置函数/方法式调用直接可用，
+ * 语义与 {@code shape(spec)} 共用同一 ZShapeEngine。
  */
 public class ZLangShapingNativeTest {
 
@@ -74,7 +74,7 @@ public class ZLangShapingNativeTest {
     }
 
     @Test
-    public void groupWithElAggregatesAndMapMode() {
+    public void groupWithExprAggregatesAndMapMode() {
         Object v = ZLang.create().eval(SALES + "\n"
                 + "g = sales.group(\"region\", {total: \"SUM(amount)\", cnt: \"COUNT(*)\", top: \"MAX(amount)\"})\n"
                 + "g");
@@ -202,7 +202,7 @@ public class ZLangShapingNativeTest {
     }
 
     @Test
-    public void aggregateBuiltinsMatchObjSemantics() {
+    public void aggregateBuiltinsMatchShapeSemantics() {
         Object v = ZLang.create().eval(SALES + "\n"
                 + "[sum(sales, \"amount\"), avg(sales, \"amount\"), count(sales), count(sales, \"city\"),"
                 + " count_distinct(sales, \"region\"), first(sales, \"city\"), last(sales, \"city\")]");

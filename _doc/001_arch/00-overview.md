@@ -23,9 +23,9 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 根 DM 覆盖 **99** 条自家构件（89 个 jar + 10 个聚合 pom；`z-util-serialize-it` /
 `z-util-codegen-it` 为纯测试载体不发布、不进 DM，其余已发布 jar 均在其中）。
 
-**盘面实测：** 仓内共 **102** 个 `pom.xml`（根 1 + 模块 101），其中 **91** 个 `packaging=jar`、
+**盘面实测：** 仓内共 **100** 个 `pom.xml`（根 1 + 模块 99），其中 **89** 个 `packaging=jar`、
 **10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **33** 个条目。
-Java 源共 **2,571** 个（`src/main/java` 下 1,656、`src/test/java` 下 915）。
+Java 源共 **2,567** 个（`src/main/java` 下 1,653、`src/test/java` 下 914）。
 
 ## 2. 模块架构
 
@@ -36,14 +36,12 @@ z-util/
 ├── z-util-media/                 # 图像/Captcha/GIF/二维码
 ├── z-util-dsl/                   # 语言处理家族（pom 聚合）
 │   ├── z-util-dsl-kernel/        # 自研词法/语法/AST + 运行时动态加载 .g4
-│   ├── z-util-expr/              # 表达式家族（pom 聚合，7 引擎）
-│   │   ├── z-util-expr-zlang/    #   自研语言 ZScript（主力脚本引擎）
-│   │   ├── z-util-expr-el/       #   自研 EL：${a} / 算术 / 比较 / 三元
+│   ├── z-util-expr/              # 表达式家族（pom 聚合，5 引擎）
+│   │   ├── z-util-expr-zlang/    #   自研语言 ZScript（表达式/脚本/对象整形统一）
 │   │   ├── z-util-expr-js/       #   自研 JS 引擎雏形（lexer + instruction）
 │   │   ├── z-util-expr-groovy/   #   Groovy 参考宿主（test 域）
 │   │   ├── z-util-expr-lua/      #   Lua 参考宿主（test 域）
-│   │   ├── z-util-expr-sql/      #   内存 SQL：把行数据当表查（join / group by / 聚合）
-│   │   └── z-util-expr-obj/      #   对象整形：二维表 → 任意高维结构（15 个算子）
+│   │   └── z-util-expr-sql/      #   内存 SQL：把行数据当表查（join / group by / 聚合）
 │   └── z-util-parser/            # 格式解析家族（pom 聚合，8 格式，词法层统一 G4 动态词法）
 │       ├── z-util-parser-json/   #   JSONParser + JsonObject/JsonArray + 序列化注解
 │       ├── z-util-parser-xml/    #   XDocument / XElement / XPath / 注解绑定
@@ -103,11 +101,11 @@ z-util/
 ### 3.2 语言处理家族 `z-util-dsl`（kernel / expr / parser）
 
 - **kernel**：自研词法 / 语法 / AST，运行时可动态加载 `.g4` 语法文件（`DynamicLexer` / `G4TreeParser`）；
-- **expr**：7 个引擎各管一种语言、**彼此不共用 SPI**：`zlang`（自研 ZScript，主力，词法 `ZlangLexer.g4` + 语法
+- **expr**：5 个引擎各管一种语言、**彼此不共用 SPI**：`zlang`（自研 ZScript，主力，词法 `ZlangLexer.g4` + 语法
   `ZlangParser.g4` 均 G4 驱动，`ZHandler` 枚举逐语法点产 `ZOpcode` 指令，`ZOptimizer` 多趟优化，`ZVm` 栈式执行含行断点/单步调试；
   AI-friendly：`require`/`ensure` 契约、`check` 断言、`caps` 能力声明、`intent` 意图、结构化诊断 `toDiagnostic()`、`ZLang.manifest()` 机器可读清单，见 `12-zlang-ai-friendly.md`；
-  三 DSL 融合：EL 表达式即 ZScript 原生表达式/`->` lambda、内置 `query(sql, tables?)` 调内存 SQL、内置 `shape(spec, input?, tables?)` 调对象整形且槽位可写 lambda，见 `13-dsl-fusion.md`）、
-  `ElEvaluator`、`ExpressionEngine`（自研 JS 引擎雏形）、`VirtualTableEngine`（内存 SQL）、`ObjEngine`（对象整形，`ObjFunction` 可插拔函数槽位）；
+  表达式模式 `ZEvaluator` / `ZExpression`、对象整形 `ZShapeEngine` / `ShapeFunction` / `GroupAgg` / `TableSource` 与 `query(sql, tables?)` / `shape(spec, input?, tables?)` 同在一门语言内，见 `13-dsl-fusion.md`）、
+  `ExpressionEngine`（自研 JS 引擎雏形）、`VirtualTableEngine`（内存 SQL）；
   groovy / luaj 已降 test 域作语义参考宿主（39 场景三引擎对拍）。
 - **parser**：8 种格式各一个解析器（JSON / XML / YAML / CSV / TOML / INI / properties / proto），
   词法层统一走 G4 动态词法（`DynamicLexer` + `.g4`）。
@@ -187,8 +185,8 @@ ASM、POI / PDFBox、MyBatis、pinyin4j、github-api、kryo、JUnit4 / vintage-e
    均自研，第三方依赖面收敛到日志 + JUnit + 少量运行时必需件。
 4. **expr 7 引擎各管一种语言、互不共用 SPI**：避免「万能表达式引擎」变成大杂烩；groovy/luaj
    只留在 test 域做对拍参考。
-5. **OBJ 不带语法解析器**：程序形状就是 JSON（保序 Map/List 树），取数链
-   「库里取数 → 内存 SQL 出二维表 → OBJ 抬成渲染结构」三段可独立替换。
+5. **对象整形不带语法解析器**：`ZShapeEngine` 程序形状就是 JSON（保序 Map/List 树），取数链
+   「库里取数 → 内存 SQL 出二维表 → ZShapeEngine 抬成渲染结构」三段可独立替换。
 6. **缓存只做进程内**：`z-util-pattern-cache` 明确不引 Redis / 远端后端。
 7. **决策中心零 Web 栈**：`z-util-strategy-admin` 用 JDK HttpServer，不引 Spring 家族。
 
@@ -204,11 +202,9 @@ z-util/
 ├── z-util-dsl/
 │   ├── z-util-dsl-kernel/src/main/java/com/zifang/util/dsl/          # g4/ + token/
 │   ├── z-util-expr/
-│   │   ├── z-util-expr-zlang/src/main/java/com/zifang/util/zlang/
-│   │   ├── z-util-expr-el/src/main/java/com/zifang/util/expr/el/
+│   │   ├── z-util-expr-zlang/src/main/java/com/zifang/util/zlang/    # 含 shape/ 对象整形子包
 │   │   ├── z-util-expr-groovy/src/main/java/com/zifang/util/expr/groovy/
 │   │   ├── z-util-expr-lua/src/main/java/com/zifang/util/expr/lua/
-│   │   ├── z-util-expr-obj/src/main/java/com/zifang/util/expr/obj/
 │   │   ├── z-util-expr-sql/src/main/java/com/zifang/util/expr/sql/
 │   │   └── z-util-expr-js/src/main/java/com/zifang/util/expression/   # 包名是 expression 不是 expr
 │   └── z-util-parser/

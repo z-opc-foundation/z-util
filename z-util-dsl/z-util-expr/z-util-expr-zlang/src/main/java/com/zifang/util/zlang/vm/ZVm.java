@@ -57,6 +57,10 @@ public final class ZVm {
     private long steps = 0;
     private long deadlineNanos = 0;
 
+    // 表达式模式（表达式 chunk）：root 对象用于裸标识符属性解析，hostAccess 控制 bean 反射
+    private Object expressionRoot;
+    private boolean expressionHostAccess = true;
+
     // 断点：函数名（program 入口用 "<main>"）→ 行号集合；null 函数名表示任意函数
     private final Map<String, java.util.Set<Integer>> breakpoints = new LinkedHashMap<>();
     private DebugHook debugHook;
@@ -107,6 +111,13 @@ public final class ZVm {
 
     public long steps() {
         return steps;
+    }
+
+    /** 表达式模式求值上下文：root 对象（裸标识符找不到变量时取其属性）+ 是否允许宿主 bean 反射 */
+    public ZVm setExpressionContext(Object root, boolean hostAccess) {
+        this.expressionRoot = root;
+        this.expressionHostAccess = hostAccess;
+        return this;
     }
 
     // ---------------------------------------------------------------- 调试面
@@ -447,6 +458,7 @@ public final class ZVm {
     private boolean step(ZFrame frame, ZInsn insn) {
         List<Object> st = frame.stack;
         int line = insn.line;
+        boolean exprMode = frame.chunk.expressionMode;
         switch (insn.op) {
             case CONST:
                 st.add(frame.chunk.constants.get(insn.a));
@@ -475,6 +487,16 @@ public final class ZVm {
             }
             case LOAD: {
                 String name = frame.chunk.names.get(insn.a);
+                if (exprMode) {
+                    if (frame.scope.has(name)) {
+                        st.add(frame.scope.get(name, line));
+                    } else if (expressionRoot != null) {
+                        st.add(ZRuntime.exprMemberValue(expressionRoot, name, expressionHostAccess, line));
+                    } else {
+                        st.add(null);
+                    }
+                    return false;
+                }
                 st.add(frame.scope.get(name, line));
                 return false;
             }
@@ -493,7 +515,8 @@ public final class ZVm {
             case INDEX_GET: {
                 Object key = pop(st);
                 Object container = pop(st);
-                st.add(ZRuntime.indexGet(container, key, line));
+                st.add(exprMode ? ZRuntime.exprIndexGet(container, key, line)
+                        : ZRuntime.indexGet(container, key, line));
                 return false;
             }
             case INDEX_SET: {
@@ -505,16 +528,27 @@ public final class ZVm {
             }
             case MEMBER_GET: {
                 Object target = pop(st);
-                requireHostIfJava(target, frame.chunk.names.get(insn.a), line);
-                st.add(ZRuntime.memberValue(target, frame.chunk.names.get(insn.a), line));
+                String member = frame.chunk.names.get(insn.a);
+                if (exprMode) {
+                    st.add(ZRuntime.exprMemberValue(target, member, expressionHostAccess, line));
+                    return false;
+                }
+                requireHostIfJava(target, member, line);
+                st.add(ZRuntime.memberValue(target, member, line));
                 return false;
             }
             case MEMBER_GET_SAFE: {
                 Object target = pop(st);
-                if (target != null) {
-                    requireHostIfJava(target, frame.chunk.names.get(insn.a), line);
+                String member = frame.chunk.names.get(insn.a);
+                if (exprMode) {
+                    st.add(target == null ? null
+                            : ZRuntime.exprMemberValue(target, member, expressionHostAccess, line));
+                    return false;
                 }
-                st.add(target == null ? null : ZRuntime.memberValue(target, frame.chunk.names.get(insn.a), line));
+                if (target != null) {
+                    requireHostIfJava(target, member, line);
+                }
+                st.add(target == null ? null : ZRuntime.memberValue(target, member, line));
                 return false;
             }
             case MEMBER_SET: {
@@ -553,12 +587,20 @@ public final class ZVm {
                     st.add(ZBuiltins.apply(builtin, callClosureCallback, args, line));
                     return false;
                 }
+                if (exprMode && expressionRoot != null) {
+                    st.add(ZRuntime.exprInvokeMethod(expressionRoot, name, args, expressionHostAccess, line));
+                    return false;
+                }
                 throw new ZLangException("未定义函数: " + name, line);
             }
             case CALL_MEMBER: {
                 String name = frame.chunk.names.get(insn.a);
                 List<Object> args = popArgs(st, insn.b);
                 Object receiver = pop(st);
+                if (exprMode) {
+                    st.add(ZRuntime.exprInvokeMethod(receiver, name, args, expressionHostAccess, line));
+                    return false;
+                }
                 if (receiver instanceof Map) {
                     Object member = ((Map<?, ?>) receiver).get(name);
                     if (member instanceof ZClosure) {
@@ -584,7 +626,7 @@ public final class ZVm {
             case ADD: {
                 Object b = pop(st);
                 Object a = pop(st);
-                st.add(ZRuntime.add(a, b, line));
+                st.add(exprMode ? ZRuntime.exprAdd(a, b, line) : ZRuntime.add(a, b, line));
                 return false;
             }
             case SUB:
@@ -593,6 +635,23 @@ public final class ZVm {
             case MOD: {
                 Object b = pop(st);
                 Object a = pop(st);
+                if (exprMode) {
+                    switch (insn.op) {
+                        case SUB:
+                            st.add(ZRuntime.exprArith(a, b, line, '-'));
+                            break;
+                        case MUL:
+                            st.add(ZRuntime.exprArith(a, b, line, '*'));
+                            break;
+                        case DIV:
+                            st.add(ZRuntime.exprDivide(a, b, line));
+                            break;
+                        default:
+                            st.add(ZRuntime.exprMod(a, b, line));
+                            break;
+                    }
+                    return false;
+                }
                 char op = insn.op == ZOpcode.SUB ? '-' : insn.op == ZOpcode.MUL ? '*' : insn.op == ZOpcode.DIV ? '/' : '%';
                 st.add(ZRuntime.arith(a, b, line, op));
                 return false;
@@ -620,7 +679,8 @@ public final class ZVm {
                 throw new ZLangException("取负只支持数字，实际 " + ZRuntime.typeName(v), line);
             }
             case NOT: {
-                st.add(!ZRuntime.truthy(pop(st)));
+                Object v = pop(st);
+                st.add(!(exprMode ? ZRuntime.exprTruthy(v) : ZRuntime.truthy(v)));
                 return false;
             }
             case EQ: {
@@ -642,7 +702,7 @@ public final class ZVm {
                 Object b = pop(st);
                 Object a = pop(st);
                 char op = insn.op == ZOpcode.LT ? '<' : insn.op == ZOpcode.GT ? '>' : insn.op == ZOpcode.LE ? 'l' : 'g';
-                st.add(ZRuntime.compare(a, b, op, line));
+                st.add(exprMode ? ZRuntime.exprCompare(a, b, op, line) : ZRuntime.compare(a, b, op, line));
                 return false;
             }
             case IN: {
@@ -687,14 +747,18 @@ public final class ZVm {
                 frame.pc = insn.a;
                 return true;
             case JUMP_IF_FALSE: {
-                if (!ZRuntime.truthy(pop(st))) {
+                Object v = pop(st);
+                boolean truth = exprMode ? ZRuntime.exprTruthy(v) : ZRuntime.truthy(v);
+                if (!truth) {
                     frame.pc = insn.a;
                     return true;
                 }
                 return false;
             }
             case JUMP_IF_TRUE: {
-                if (ZRuntime.truthy(pop(st))) {
+                Object v = pop(st);
+                boolean truth = exprMode ? ZRuntime.exprTruthy(v) : ZRuntime.truthy(v);
+                if (truth) {
                     frame.pc = insn.a;
                     return true;
                 }

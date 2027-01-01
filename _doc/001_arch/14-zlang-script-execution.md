@@ -1,9 +1,9 @@
-# ZScript 脚本执行能力：异常处理 / 多分支 / 模块 / 预算 / OBJ 原生化
+# ZScript 脚本执行能力：异常处理 / 多分支 / 模块 / 预算 / 对象整形原生化
 
-> 日期：2027-01-01。对象：`z-util-expr-zlang`（`com.zifang.util.zlang`）+ `z-util-expr-obj`（模板多段插值修复）。
+> 日期：2027-01-01。对象：`z-util-expr-zlang`（`com.zifang.util.zlang` 与 `com.zifang.util.zlang.shape`；同日原 `z-util-expr-obj` 的整形能力并入并退场）。
 > 结论先行：ZLang（ZScript）收口为唯一表达式/脚本语言后，本轮补齐「脚本执行」五件套——
 > **try/catch/finally + throw**、**switch/case/default**、**import 模块**、**执行预算**、
-> **OBJ 整形算子 + 聚合原生化**；词法/语法仍由 `.g4` 驱动，管线不变
+> **对象整形算子 + 聚合原生化**；词法/语法仍由 `.g4` 驱动，管线不变
 > （`ZHandler` 43 常量 → `ZOpcode` 50 条指令 → `ZOptimizer` 感知异常处理器 → `ZVm` 异常表分发），
 > 内置函数白名单 40 → **60**，既有 93 个 zlang 测试零改动全绿。
 
@@ -17,7 +17,7 @@
 | 多分支 | `switch expr { case v: ... default: ... }` | 逐 case 顺序比较、首个命中直接跳入（后续 case 表达式不再求值）、可 fallthrough、`break` 退出 | 无命中且无 default 直接跳过 |
 | 模块 | `import name` / `import name as alias` | 宿主 `ZLang.module(name, source)` 注册源码；独立作用域执行、导出顶层绑定为对象、按 VM 缓存、循环导入报错 | `E_IMPORT` |
 | 执行预算 | `ZLang.maxSteps(long)` / `maxDepth(int)`（默认 512）/ `timeoutMillis(long)` | 步数每指令检查、深度在闭包调用处检查、墙钟每 1024 条指令检查；每次 run/call 重置 | `E_LIMIT`（脚本 **catch 不可拦截**） |
-| OBJ 原生化 | `rows.select(...)` / `shape` 同款槽位（EL 字符串或 ZScript lambda） | 13 个整形内置 + 7 个聚合内置统一委托 `ZEngine.shapeNative` → `ObjEngine` | 与 `shape()` 完全同语义；错误定位到脚本调用点 |
+| 对象整形原生化 | `rows.select(...)` / `shape` 同款槽位（表达式字符串或 ZScript lambda） | 13 个整形内置 + 7 个聚合内置统一委托 `ZEngine.shapeNative` → `ZShapeEngine` | 与 `shape()` 完全同语义；错误定位到脚本调用点 |
 
 ## 2. 异常处理（try / catch / finally / throw）
 
@@ -111,22 +111,22 @@ Object v = ZLang.create()
 - 每次顶层 `run()` / `callClosure()`（frames 为空时）重置步数与 deadline；同一 VM 重复执行互不累计。
 - `ZVm.copyDebugStateTo` 一并复制三个预算值，`ZLang.compile` 重新编译后预算保持生效。
 
-## 6. OBJ 整形算子与聚合原生化
+## 6. 对象整形算子与聚合原生化
 
 `ZBuiltins` 在保留 `shape(spec)` 的同时，新增 20 个内置函数（13 整形 + 7 聚合；`map`/`filter` 复用既有内置，`from` 为表源入口由 `query`/`tables` 覆盖），全部经 `ZEngine.shapeNative(caller, spec, input, line)`
-构造 ObjEngine（注入 `ZClosure → ObjFunction` resolver）执行，**语义只有 ObjEngine 一份**；
+构造 `ZShapeEngine`（注入 `ZClosure → ShapeFunction` resolver）执行，**语义只有 `ZShapeEngine` 一份**；
 方法式调用（`.` 后缀）因 `CALL_MEMBER` 对 List/Map 接收者自动前插参数而自然成立（`rows.where(...).order(...).select(...)`）。
 
 ### 6.1 13 个整形内置
 
-| 内置 | 签名 | 等价 OBJ 步骤 |
+| 内置 | 签名 | 等价整形步骤 |
 |------|------|---------------|
-| `select` | `select(rows, fields?)`；fields 为列名数组或 `{输出列: 字段/EL/lambda}`，省略则原样拷贝 | `{op:"select", fields}` |
-| `where` | `where(rows, expr)`；expr 为 EL 字符串或 `r -> bool` | `{op:"where", expr}` |
+| `select` | `select(rows, fields?)`；fields 为列名数组或 `{输出列: 字段/表达式/lambda}`，省略则原样拷贝 | `{op:"select", fields}` |
+| `where` | `where(rows, expr)`；expr 为表达式字符串或 `r -> bool` | `{op:"where", expr}` |
 | `order` | `order(rows, by, ...)`；`by` 支持 `"amount desc"`、多键变参、lambda、`{expr,dir}` | `{op:"order", by}` |
 | `limit` | `limit(rows, n, offset?)` | `{op:"limit", n, offset}` |
 | `one` | `one(rows, index?)`；越界返回 `null` | `{op:"one", index}` |
-| `group` | `group(rows, by, agg?, opts?)`；`agg` 值可 EL `"SUM(amount)"` 或 lambda（收组内行数组）；`opts` 可带 `items/into/as`（`as` 需写 `"as": "map"`） | `{op:"group", ...}` |
+| `group` | `group(rows, by, agg?, opts?)`；`agg` 值可表达式 `"SUM(amount)"` 或 lambda（收组内行数组）；`opts` 可带 `items/into/as`（`as` 需写 `"as": "map"`） | `{op:"group", ...}` |
 | `fold` | `fold(rows, agg?, opts?)`；整表聚合成单对象 | `{op:"fold", ...}` |
 | `keyBy` | `keyBy(rows, key, into?)`；key 重复报错 | `{op:"keyBy", key, into}` |
 | `tree` | `tree(rows, id, parent, children?)` 或 `tree(rows, {id,parent,children})`；孤儿当根、环检测报错 | `{op:"tree", ...}` |
@@ -147,7 +147,7 @@ Object v = ZLang.create()
 | `distinct(list)` / `distinct(rows, selector)` | 保序去重；带 selector 时抽取非 `null` 字段/lambda 值后去重 |
 
 - selector 可为字段名/点路径字符串或 `r -> ...` lambda；无 selector 时直接聚合 list 元素（`sum([1,2,3])`）。
-- 去重键与 OBJ `Values.key` 一致：整值数字规范化（`1` 与 `1.0` 同键）。
+- 去重键与 `Values.key` 一致：整值数字规范化（`1` 与 `1.0` 同键）。
 - 聚合值提取统一经 `ZRuntime.adapt`，与 ZScript 值模型一致。
 
 ### 6.3 两处顺手修复
@@ -155,8 +155,8 @@ Object v = ZLang.create()
 - **Map 字面量引号字符串键**：`ZHandler.MAP_ENTRY` 原先只特判裸 `IDENT` 键，`{"as": "map"}` 这类引号键
   会因无 `DqString`/`SqString` handler 报错；现在引号键（含双引号插值串）按字符串字面量产出。
   （`as` 成为关键字后，`"as"` 键请加引号。）
-- **ObjEngine 模板多段插值**：`Templates.WHOLE` 原正则 `^\s*\$\{(.*)}\s*$` 贪婪吞并多段模板，
-  导致 `${name}:${score}` 被当成单个 EL 表达式 `name}:${score`；收紧为 `^\s*\$\{([^{}]*)}\s*$`，
+- **ZShapeEngine 模板多段插值**：`Templates.WHOLE` 原正则 `^\s*\$\{(.*)}\s*$` 贪婪吞并多段模板，
+  导致 `${name}:${score}` 被当成单个表达式 `name}:${score`；收紧为 `^\s*\$\{([^{}]*)}\s*$`，
   单段保留原类型、多段按字符串拼接的口径恢复正确。
 
 ## 7. 诊断错误码扩展
@@ -177,5 +177,5 @@ Object v = ZLang.create()
   maxSteps/maxDepth/timeout 及不可捕获性、预算不影响正常脚本；
 - 新增 `ZLangShapingNativeTest`（18）：13 整形算子（含方法式链、闭包槽位、map 模式、pivot/unpivot 往返、树、路径 get/set 不可变与模板）、
   7 聚合内置（EL/字段/lambda/标量列表/去重/null 忽略/非数值报错）、与 `shape`/`query` 互操作；
-- 合计：`z-util-expr-zlang` **136** 测试全绿（既有 93 + 新增 43）；`z-util-expr-obj` **64** 测试全绿；
-  验证命令 `mvn -o test -pl z-util-dsl/z-util-expr/z-util-expr-obj,z-util-dsl/z-util-expr/z-util-expr-zlang -am`。
+- 合计：`z-util-expr-zlang` 合并原 `z-util-expr-obj` 的 64 个整形测试后全部测试全绿；
+  验证命令 `mvn -o test -pl z-util-dsl/z-util-expr/z-util-expr-zlang -am`。

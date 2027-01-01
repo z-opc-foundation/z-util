@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 三 DSL 融合：EL 表达式即 ZScript 原生表达式与 lambda，SQL 为内置 {@code query}，
- * OBJ 为内置 {@code shape}（槽位可直接写 ZScript lambda）。
+ * 三 DSL 融合：表达式即 ZScript 原生表达式与 lambda，SQL 为内置 {@code query}，
+ * 对象整形为内置 {@code shape}（槽位可直接写 ZScript lambda）。
  *
  * @author zifang
  */
@@ -27,7 +27,7 @@ public class ZLangFusionTest {
 
     @Test
     public void elExpressionsAreNativeZScript() {
-        // EL: amount * 1.13 与首字母大写等表达式语义在 ZScript 里原生成立
+        // 表达式语义（amount * 1.13、首字母大写）在 ZScript 里原生成立
         Object v = ZLang.create().eval(SALES + "\n"
                 + "rows = filter(sales, r -> r.amount >= 100)\n"
                 + "map(rows, r -> r.amount * 1.13)");
@@ -60,7 +60,7 @@ public class ZLangFusionTest {
     }
 
     @Test
-    public void shapeBuiltinWithElStringSlots() {
+    public void shapeBuiltinWithExprStringSlots() {
         Object out = ZLang.create().eval(SALES + "\n"
                 + "shape({op: \"from\", rows: sales})");
         assertEquals(4, ((List<?>) out).size());

@@ -24,7 +24,7 @@ import java.util.Map;
  * {@code and/or/not} 关键字、{@code ->} lambda、{@code in} 成员判定；
  * Java 对象绑定后的属性访问与方法调用；try/catch/finally、throw、switch/case/default、
  * import 模块、执行预算（maxSteps/maxDepth/timeoutMillis）；60 个内置函数白名单
- * （含 OBJ 原生整形算子 select/where/order/limit/one/group/fold/keyBy/tree/pivot/unpivot/get/set
+ * （含对象整形原生算子 select/where/order/limit/one/group/fold/keyBy/tree/pivot/unpivot/get/set
  * 与聚合 sum/avg/count/count_distinct/first/last/distinct）。
  * <p>
  * 闭包语义（注意）：lambda 按变量槽捕获词法作用域（同 JS {@code var}/Python），

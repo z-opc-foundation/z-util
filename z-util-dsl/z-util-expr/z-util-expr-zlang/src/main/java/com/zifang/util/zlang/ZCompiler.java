@@ -96,6 +96,20 @@ public final class ZCompiler {
         return compiler.chunk;
     }
 
+    /**
+     * 编译单个表达式为表达式模式 chunk（{@link ZExpression} 使用）：
+     * 解析 expression 规则后直接 emit RETURN，求值语义走表达式口径。
+     */
+    public static ZChunk compileExpression(String source) {
+        String src = source == null ? "" : source;
+        ASTNode expr = parseExpression(src);
+        ZCompiler compiler = new ZCompiler();
+        compiler.chunk.expressionMode = true;
+        compiler.compileExpr(expr);
+        compiler.emit(ZOpcode.RETURN, expr.getLine());
+        return compiler.chunk;
+    }
+
     /** 解析单个表达式（插值片段/表达式求值），不追加隐式返回 */
     static ASTNode parseExpression(String source) {
         ASTNode node = parseTree(new ZTokenizer(source).tokenize(), "expression", source);

@@ -1,20 +1,19 @@
 # ZScript 多引擎语法特性对比与吸收建议
 
-> 日期：2026-12-31。对象：`z-util-expr` 家族 7 个子件（zlang / el / js / groovy / lua / sql / obj）。
+> 日期：2026-12-31（2027-01-01 收口：EL 与对象整形能力并入 `z-util-expr-zlang`，`z-util-expr-el` / `z-util-expr-obj` 退场）。
+> 对象：`z-util-expr` 家族 5 个子件（zlang / js / groovy / lua / sql）。
 > 结论先行：**吸收 8 项语法糖进 ZScript，未吸收项逐条给出原因**；zlang 的词法、语法、产码、
 > 指令集、优化、执行、断点调试全部自研零依赖（groovy/luaj 仅 test 域参考）。
 
-## 1. 七引擎语法面盘点
+## 1. 五引擎语法面盘点
 
 | 引擎 | 定位 | 语法形态 | 对 zlang 的参考价值 |
 |------|------|----------|---------------------|
 | `z-util-expr-zlang` | 自研主力脚本语言 ZScript | 语句块 `{}`、`if/elif/else`、`while`、`for-in`、`fn`、闭包、list/map/range、字符串插值、Elvis `?:`、安全导航 `?.`、方法式内置调用、Java 互操作 | 承载者：吸收其他引擎的优质糖 |
-| `z-util-expr-el` | 自研 EL（SpEL 子集） | `+ - * / %`、比较、`&& \|\| !`、三目、`bean.prop`、`map['k']`/`list[0]`、`obj.method()`、`#name` 变量 | 三目/属性/索引/反射调用已在；`#name` 语法不复用 |
 | `z-util-expr-js` | 自研 JS 引擎雏形（lexer + 指令执行） | 表达式级算术/比较、指令栈 | 作为「指令枚举」先例；其指令模型较薄，不作语法来源 |
 | `z-util-expr-groovy` | Groovy 参考宿主（test 域） | 动态脚本全集：Elvis、安全导航、GString 插值、`**` 幂、`+=` 等复合赋值、`.method()` 链、Map 字面量、闭包 `->` | **主要糖来源**：Elvis/安全导航/方法式调用已吸收，本轮再吸收 `**`/复合赋值/`->` lambda |
 | `z-util-expr-lua` | Lua 参考宿主（test 域） | `and/or` 返回操作数、`not` 关键字、`~=`、`..` 拼接、`#` 长度、表、闭包 | **关键字运算符** `and/or/not` 与「and/or 返回操作数」语义参考 |
 | `z-util-expr-sql` | 内存 SQL（VirtualTableEngine） | `select/where/join/group by`、SQL 函数、`in` 谓词 | `in` 成员判定语法来源；SQL 语句面不属于脚本语言吸收范围 |
-| `z-util-expr-obj` | 对象整形（ObjEngine，15 算子） | `from/select/where/order/limit/one/group/fold/...` 链式算子 | 链式调用风格已由方法式调用覆盖；无新语法点 |
 
 ## 2. 吸收清单（本轮落地 8 项）
 
@@ -72,7 +71,7 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（48 个枚举�
   新增语法点 = **改 g4 增规则 + 加 ZHandler 常量**，VM 指令集不变时无需改 `ZVm`。
 - 底层最小指令集完全枚举：`ZOpcode` 50 个，编码统一为 `(opcode, a, b, line)`；
   `a` 为常量/名字池下标或跳转目标或计数，`b` 为调用参数个数，`line` 为源码行号（调试/报错定位）。
-- 后续演进（2027-01-01 脚本执行五件套：try/catch/finally、switch、import 模块、执行预算、OBJ 整形算子与聚合原生化（13 整形内置 + 7 聚合内置））见 `14-zlang-script-execution.md`；`ZHandler` 39→43、`ZOpcode` 48→50、内置白名单 40→60。
+- 后续演进（2027-01-01 脚本执行五件套：try/catch/finally、switch、import 模块、执行预算、对象整形算子与聚合原生化（13 整形内置 + 7 聚合内置））见 `14-zlang-script-execution.md`；`ZHandler` 39→43、`ZOpcode` 48→50、内置白名单 40→60。
 - 优化可观察：`1 + 2 * 3` 被常量折叠成单条 `CONST 7`；`if false {...}` 死分支清除后结果不变。
 
 ## 5. 断点调试面（2026-12-31 新增）

@@ -31,7 +31,7 @@
 
         <dependency>
             <groupId>io.github.yuku123</groupId>
-            <artifactId>z-util-expr-el</artifactId>
+            <artifactId>z-util-expr-zlang</artifactId>
             <version>${revision}</version>
         </dependency>
         <dependency>
