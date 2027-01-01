@@ -79,10 +79,22 @@ public class MixedTokenizer implements Tokenizer {
         Matcher matcher = WORD_PATTERN.matcher(text.toLowerCase());
         while (matcher.find()) {
             String token = matcher.group();
-            if (containsCjk(token)) {
-                addCjkTerms(token, terms);
-            } else if (token.length() >= minLatinLength && !stopWords.contains(token)) {
-                terms.add(token);
+            // 一个 token 内可能混排 CJK 与拉丁/数字（如 "Python3编程"），按类别分段处理，
+            // 两段都保留，不能因为含 CJK 就把拉丁字母数字整段丢掉
+            int start = 0;
+            while (start < token.length()) {
+                boolean cjk = isCjkChar(token.charAt(start));
+                int end = start + 1;
+                while (end < token.length() && isCjkChar(token.charAt(end)) == cjk) {
+                    end++;
+                }
+                String segment = token.substring(start, end);
+                if (cjk) {
+                    addCjkTerms(segment, terms);
+                } else if (segment.length() >= minLatinLength && !stopWords.contains(segment)) {
+                    terms.add(segment);
+                }
+                start = end;
             }
         }
         return terms;
@@ -91,15 +103,6 @@ public class MixedTokenizer implements Tokenizer {
     @Override
     public String name() {
         return NAME;
-    }
-
-    private static boolean containsCjk(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            if (isCjkChar(s.charAt(i))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static boolean isCjkChar(char c) {

@@ -63,6 +63,7 @@ public class MarkdownChunker {
                     headingStack[i] = null;
                 }
                 currentPath = joinPath(headingStack);
+                dropOverlapIfOverflow(buffer, line.length());
                 appendLine(buffer, line);
                 continue;
             }
@@ -70,7 +71,13 @@ public class MarkdownChunker {
                 ordinal = flush(chunks, currentPath, buffer, ordinal);
                 int start = 0;
                 while (start < line.length()) {
-                    int end = Math.min(start + maxChars, line.length());
+                    int remaining = maxChars - buffer.length() - (buffer.length() > 0 ? 1 : 0);
+                    if (remaining <= 0) {
+                        // overlap 占满容量时丢弃 overlap，保证硬切必有进展且不超上限
+                        buffer.setLength(0);
+                        remaining = maxChars;
+                    }
+                    int end = Math.min(start + remaining, line.length());
                     appendLine(buffer, line.substring(start, end));
                     ordinal = flush(chunks, currentPath, buffer, ordinal);
                     start = end;
@@ -79,6 +86,7 @@ public class MarkdownChunker {
             }
             if (buffer.length() > 0 && buffer.length() + line.length() + 1 > maxChars) {
                 ordinal = flush(chunks, currentPath, buffer, ordinal);
+                dropOverlapIfOverflow(buffer, line.length());
             }
             appendLine(buffer, line);
         }
@@ -98,6 +106,13 @@ public class MarkdownChunker {
             buffer.append(tail);
         }
         return ordinal;
+    }
+
+    /** flush 追回的 overlap 若与下一行合起来超上限，则丢弃 overlap（行本身 ≤ maxChars）。 */
+    private void dropOverlapIfOverflow(StringBuilder buffer, int lineLength) {
+        if (buffer.length() > 0 && buffer.length() + lineLength + 1 > maxChars) {
+            buffer.setLength(0);
+        }
     }
 
     private static void appendLine(StringBuilder buffer, String line) {

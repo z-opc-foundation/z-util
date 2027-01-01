@@ -120,6 +120,10 @@ public final class ZInput {
         if (len < 0) {
             throw new IOException("Negative length: " + len);
         }
+        if (len > Magic.MAX_BODY_LEN) {
+            throw new IOException("Length-delimited field too large: " + len
+                    + " > " + Magic.MAX_BODY_LEN);
+        }
         byte[] data = new byte[len];
         readFully(data, 0, len);
         return data;
@@ -130,6 +134,10 @@ public final class ZInput {
         int len = readVarInt();
         if (len < 0) {
             throw new IOException("Negative length: " + len);
+        }
+        if (dstOffset < 0 || dstOffset > dst.length || len > dst.length - dstOffset) {
+            throw new IOException("Length-delimited field " + len
+                    + " exceeds destination capacity " + (dst.length - dstOffset));
         }
         readFully(dst, dstOffset, len);
         return len;

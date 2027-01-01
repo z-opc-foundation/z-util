@@ -10,7 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.util.Base64;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 图形验证码生成工具。
@@ -18,8 +18,7 @@ import java.util.Random;
  */
 public final class CaptchaUtil {
 
-    private static final Random RANDOM = new Random();
-    private static Font DEFAULT_FONT = new Font("Verdana", Font.ITALIC | Font.BOLD, 28);
+    private static volatile Font DEFAULT_FONT = new Font("Verdana", Font.ITALIC | Font.BOLD, 28);
 
     private CaptchaUtil() {
     }
@@ -40,6 +39,9 @@ public final class CaptchaUtil {
      * @return 验证码图片
      */
     public static BufferedImage pngCaptcha(String randomStr, int width, int height) {
+        if (randomStr == null || randomStr.isEmpty()) {
+            throw new IllegalArgumentException("randomStr must not be empty");
+        }
         char[] chars = randomStr.toCharArray();
         BufferedImage bi = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = (Graphics2D) bi.getGraphics();
@@ -106,6 +108,22 @@ public final class CaptchaUtil {
      * @return GIF 图片
      */
     public static BufferedImage gifCaptcha(String randomStr, int width, int height, int frameDelay) {
+        byte[] gifBytes = encodeGif(randomStr, width, height, frameDelay);
+        try {
+            // BufferedImage 只能承载单帧，返回首帧；需要完整动画请用 gifCaptchaBase64/文件重载
+            return ImageIO.read(new ByteArrayInputStream(gifBytes));
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 编码多帧 GIF 字节（保留所有动画帧）。
+     */
+    private static byte[] encodeGif(String randomStr, int width, int height, int frameDelay) {
+        if (randomStr == null || randomStr.isEmpty()) {
+            throw new IllegalArgumentException("randomStr must not be empty");
+        }
         char[] chars = randomStr.toCharArray();
         int len = chars.length;
 
@@ -130,22 +148,16 @@ public final class CaptchaUtil {
         gifEncoder.setDelay(frameDelay * 5);
         gifEncoder.addFrame(createGifFrame(chars, fontColors, len - 1, width, height, len));
         gifEncoder.finish();
-
-        try {
-            return ImageIO.read(new ByteArrayInputStream(out.toByteArray()));
-        } catch (IOException e) {
-            return null;
-        }
+        return out.toByteArray();
     }
 
     /**
-     * 生成 GIF 并写出到文件。
+     * 生成 GIF 并写出到文件（保留多帧动画）。
      */
     public static boolean gifCaptcha(String randomStr, int width, int height, int frameDelay, String filePath) {
         try {
-            BufferedImage gif = gifCaptcha(randomStr, width, height, frameDelay);
-            if (gif == null) return false;
-            ImageIO.write(gif, "gif", new File(filePath));
+            byte[] gifBytes = encodeGif(randomStr, width, height, frameDelay);
+            java.nio.file.Files.write(new File(filePath).toPath(), gifBytes);
             return true;
         } catch (IOException e) {
             return false;
@@ -153,24 +165,17 @@ public final class CaptchaUtil {
     }
 
     /**
-     * 生成 GIF 并返回 Base64。
+     * 生成 GIF 并返回 Base64（保留多帧动画）。
      */
     public static String gifCaptchaBase64(String randomStr, int width, int height, int frameDelay) {
-        BufferedImage gif = gifCaptcha(randomStr, width, height, frameDelay);
-        if (gif == null) return null;
-        try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ImageIO.write(gif, "gif", out);
-            return "data:image/gif;base64," + Base64.getEncoder().encodeToString(out.toByteArray());
-        } catch (IOException e) {
-            return null;
-        }
+        byte[] gifBytes = encodeGif(randomStr, width, height, frameDelay);
+        return "data:image/gif;base64," + Base64.getEncoder().encodeToString(gifBytes);
     }
 
     // ==================== 内部工具 ====================
 
     private static int num(int bound) {
-        return RANDOM.nextInt(bound);
+        return ThreadLocalRandom.current().nextInt(bound);
     }
 
     private static Color color(int fc, int bc) {

@@ -60,8 +60,12 @@ public final class ReflectCodec implements Codec {
 
     private void writeField(ZOutput out, SchemaRegistry.FieldDescriptor fd,
                             Object value) throws IOException {
+        writeField(out, fd, fd.getJavaType(), value);
+    }
+
+    private void writeField(ZOutput out, SchemaRegistry.FieldDescriptor fd, Class<?> type,
+                            Object value) throws IOException {
         int fieldId = fd.getId();
-        Class<?> type = fd.getJavaType();
 
         switch (fd.getType()) {
             case VARINT:
@@ -72,7 +76,7 @@ public final class ReflectCodec implements Codec {
             case FIXED32:
                 out.writeTag(fieldId, WireType.FIXED32);
                 if (type == float.class || type == Float.class) {
-                    out.writeFloat((Float) value);
+                    out.writeFloat(((Number) value).floatValue());
                 } else {
                     out.writeFixed32(((Number) value).intValue());
                 }
@@ -81,7 +85,7 @@ public final class ReflectCodec implements Codec {
             case FIXED64:
                 out.writeTag(fieldId, WireType.FIXED64);
                 if (type == double.class || type == Double.class) {
-                    out.writeDouble((Double) value);
+                    out.writeDouble(((Number) value).doubleValue());
                 } else {
                     out.writeFixed64(((Number) value).longValue());
                 }
@@ -137,7 +141,10 @@ public final class ReflectCodec implements Codec {
             out.writeLengthDelimited(packed.toByteArray());
         } else {
             for (Object v : values) {
-                writeField(out, fd, v);
+                if (v == null) continue;
+                Class<?> elemType = fd.getElementType() != null
+                        ? fd.getElementType() : v.getClass();
+                writeField(out, fd, elemType, v);
             }
         }
     }
@@ -145,53 +152,59 @@ public final class ReflectCodec implements Codec {
     private void writeMap(ZOutput out, SchemaRegistry.FieldDescriptor fd,
                           Map<?, ?> map) throws IOException {
         // Map 编码：每个 entry 作为 length-delimited message
-        // entry 内: tag(1) key + tag(2) value
+        // entry 内: tag(1) key + tag(2) value；null key/value 不写对应字段（读侧保持 null）
         for (Map.Entry<?, ?> e : map.entrySet()) {
             ByteArrayOutputStream entry = new ByteArrayOutputStream(64);
             ZOutput nested = new ZOutput(entry);
-            // key
-            if (e.getKey() == null) {
-                nested.writeTag(1, WireType.VARINT);
-                nested.writeVarInt(0);
-            } else if (e.getKey() instanceof String) {
-                nested.writeTag(1, WireType.LENGTH_DELIMITED);
-                nested.writeLengthDelimited(((String) e.getKey()).getBytes(StandardCharsets.UTF_8));
-            } else if (e.getKey() instanceof Integer) {
-                nested.writeTag(1, WireType.VARINT);
-                nested.writeSignedVarInt((Integer) e.getKey());
-            } else if (e.getKey() instanceof Long) {
-                nested.writeTag(1, WireType.VARINT);
-                nested.writeSignedVarLong((Long) e.getKey());
-            } else {
-                // fallback: toString
-                nested.writeTag(1, WireType.LENGTH_DELIMITED);
-                nested.writeLengthDelimited(e.getKey().toString().getBytes(StandardCharsets.UTF_8));
+            if (e.getKey() != null) {
+                writeMapComponent(nested, 1, fd.getKeyType(), e.getKey());
             }
-            // value
-            if (e.getValue() == null) {
-                nested.writeTag(2, WireType.VARINT);
-                nested.writeVarInt(0);
-            } else if (e.getValue() instanceof String) {
-                nested.writeTag(2, WireType.LENGTH_DELIMITED);
-                nested.writeLengthDelimited(((String) e.getValue()).getBytes(StandardCharsets.UTF_8));
-            } else if (e.getValue() instanceof Integer) {
-                nested.writeTag(2, WireType.VARINT);
-                nested.writeSignedVarInt((Integer) e.getValue());
-            } else if (e.getValue() instanceof Long) {
-                nested.writeTag(2, WireType.VARINT);
-                nested.writeSignedVarLong((Long) e.getValue());
-            } else if (e.getValue() instanceof Boolean) {
-                nested.writeTag(2, WireType.VARINT);
-                nested.writeVarInt(((Boolean) e.getValue()) ? 1 : 0);
-            } else if (e.getValue() instanceof Number) {
-                nested.writeTag(2, WireType.VARINT);
-                nested.writeVarInt(((Number) e.getValue()).intValue());
-            } else {
-                nested.writeTag(2, WireType.LENGTH_DELIMITED);
-                nested.writeLengthDelimited(e.getValue().toString().getBytes(StandardCharsets.UTF_8));
+            if (e.getValue() != null) {
+                writeMapComponent(nested, 2, fd.getElementType(), e.getValue());
             }
             out.writeTag(fd.getId(), WireType.LENGTH_DELIMITED);
             out.writeLengthDelimited(entry.toByteArray());
+        }
+    }
+
+    private void writeMapComponent(ZOutput nested, int fieldId, Class<?> declaredType,
+                                   Object value) throws IOException {
+        Class<?> type = declaredType != null && declaredType != Object.class
+                ? declaredType : value.getClass();
+        if (type == String.class) {
+            nested.writeTag(fieldId, WireType.LENGTH_DELIMITED);
+            nested.writeLengthDelimited(((String) value).getBytes(StandardCharsets.UTF_8));
+        } else if (type == byte[].class) {
+            nested.writeTag(fieldId, WireType.LENGTH_DELIMITED);
+            nested.writeLengthDelimited((byte[]) value);
+        } else if (type.isAnnotationPresent(ZMessage.class)) {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream(64);
+            ZOutput child = new ZOutput(baos);
+            writeMessage(child, value, SchemaRegistry.get(type));
+            nested.writeTag(fieldId, WireType.LENGTH_DELIMITED);
+            nested.writeLengthDelimited(baos.toByteArray());
+        } else if (type == boolean.class || type == Boolean.class) {
+            nested.writeTag(fieldId, WireType.VARINT);
+            nested.writeVarInt(((Boolean) value) ? 1 : 0);
+        } else if (type == int.class || type == Integer.class) {
+            nested.writeTag(fieldId, WireType.VARINT);
+            nested.writeSignedVarInt(((Number) value).intValue());
+        } else if (type == long.class || type == Long.class) {
+            nested.writeTag(fieldId, WireType.VARINT);
+            nested.writeSignedVarLong(((Number) value).longValue());
+        } else if (type.isEnum()) {
+            nested.writeTag(fieldId, WireType.VARINT);
+            nested.writeSignedVarInt(((Enum<?>) value).ordinal());
+        } else if (type == float.class || type == Float.class) {
+            nested.writeTag(fieldId, WireType.FIXED32);
+            nested.writeFloat(((Number) value).floatValue());
+        } else if (type == double.class || type == Double.class) {
+            nested.writeTag(fieldId, WireType.FIXED64);
+            nested.writeDouble(((Number) value).doubleValue());
+        } else {
+            // fallback: toString
+            nested.writeTag(fieldId, WireType.LENGTH_DELIMITED);
+            nested.writeLengthDelimited(value.toString().getBytes(StandardCharsets.UTF_8));
         }
     }
 
@@ -359,19 +372,37 @@ public final class ReflectCodec implements Codec {
                 return;
             }
 
-            // 非 packed：单个元素
-            switch (fd.getType()) {
-                case VARINT:    coll.add(readVarIntValue(in, elemType)); break;
-                case FIXED32:   coll.add(in.readFloat()); break;
-                case FIXED64:   coll.add(in.readDouble()); break;
-                case LENGTH_DELIMITED:
-                    if (elemType == String.class) {
-                        coll.add(new String(in.readLengthDelimited(), StandardCharsets.UTF_8));
-                    } else {
-                        coll.add(in.readLengthDelimited());
-                    }
-                    break;
-                default: throw new IOException("Unsupported collection element type");
+            // 非 packed：按元素类型 + wireType 解码单个元素
+            if (wireType == WireType.VARINT) {
+                coll.add(readVarIntValue(in, elemType));
+            } else if (wireType == WireType.FIXED32) {
+                if (elemType == float.class || elemType == Float.class) {
+                    coll.add(in.readFloat());
+                } else {
+                    coll.add(in.readFixed32());
+                }
+            } else if (wireType == WireType.FIXED64) {
+                if (elemType == double.class || elemType == Double.class) {
+                    coll.add(in.readDouble());
+                } else {
+                    coll.add(in.readFixed64());
+                }
+            } else if (wireType == WireType.LENGTH_DELIMITED) {
+                if (elemType == String.class) {
+                    coll.add(new String(in.readLengthDelimited(), StandardCharsets.UTF_8));
+                } else if (elemType == byte[].class) {
+                    coll.add(in.readLengthDelimited());
+                } else if (elemType.isAnnotationPresent(ZMessage.class)) {
+                    byte[] bytes = in.readLengthDelimited();
+                    coll.add(read(new ZInput(new ByteArrayInputStream(bytes)), elemType));
+                } else if (elemType == Object.class) {
+                    coll.add(in.readLengthDelimited());
+                } else {
+                    throw new IOException("Unsupported collection element type: "
+                            + elemType.getName());
+                }
+            } else {
+                throw new IOException("Unsupported collection wire type: " + wireType);
             }
         } catch (IllegalAccessException e) {
             throw new IOException("Collection read error", e);
@@ -389,44 +420,16 @@ public final class ReflectCodec implements Codec {
                 f.set(message, map);
             }
             byte[] entryBytes = in.readLengthDelimited();
-            ByteArrayInputStream bais = new ByteArrayInputStream(entryBytes);
-            ZInput nested = new ZInput(bais);
+            ZInput nested = new ZInput(entryBytes);
             Object key = null, value = null;
             while (nested.hasMore()) {
                 int entryTag = nested.readTag();
                 int entryFieldId = ZInput.fieldId(entryTag);
                 int entryWireType = ZInput.wireTypeOf(entryTag);
                 if (entryFieldId == 1) {
-                    // key
-                    if (entryWireType == WireType.LENGTH_DELIMITED) {
-                        key = new String(nested.readLengthDelimited(), StandardCharsets.UTF_8);
-                    } else if (entryWireType == WireType.VARINT) {
-                        key = (int) nested.readSignedVarLong();
-                    } else {
-                        skipUnknown(nested, entryWireType);
-                    }
+                    key = readMapComponent(nested, entryWireType, fd.getKeyType());
                 } else if (entryFieldId == 2) {
-                    // value（按 elementType 类型读）
-                    if (entryWireType == WireType.VARINT) {
-                        Class<?> valueType = fd.getElementType();
-                        if (valueType == Integer.class || valueType == int.class) {
-                            value = nested.readSignedVarInt();
-                        } else if (valueType == Long.class || valueType == long.class) {
-                            value = nested.readSignedVarLong();
-                        } else if (valueType == Boolean.class || valueType == boolean.class) {
-                            value = nested.readVarInt() != 0;
-                        } else {
-                            value = nested.readSignedVarLong();
-                        }
-                    } else if (entryWireType == WireType.LENGTH_DELIMITED) {
-                        if (fd.getElementType() == String.class) {
-                            value = new String(nested.readLengthDelimited(), StandardCharsets.UTF_8);
-                        } else {
-                            value = nested.readLengthDelimited();
-                        }
-                    } else {
-                        skipUnknown(nested, entryWireType);
-                    }
+                    value = readMapComponent(nested, entryWireType, fd.getElementType());
                 } else {
                     skipUnknown(nested, entryWireType);
                 }
@@ -434,6 +437,71 @@ public final class ReflectCodec implements Codec {
             map.put(key, value);
         } catch (IllegalAccessException e) {
             throw new IOException("Map read error", e);
+        }
+    }
+
+    /** 按声明的 Java 类型 + wireType 解码 Map 的 key/value 或非 packed 集合元素。 */
+    private Object readMapComponent(ZInput in, int wireType, Class<?> declaredType)
+            throws IOException {
+        Class<?> type = declaredType;
+        switch (wireType) {
+            case WireType.VARINT:
+                if (type == null || type == Object.class) {
+                    long raw = in.readSignedVarLong();
+                    return raw >= Integer.MIN_VALUE && raw <= Integer.MAX_VALUE
+                            ? (Object) (int) raw : (Object) raw;
+                }
+                if (type == boolean.class || type == Boolean.class) {
+                    return in.readVarInt() != 0;
+                }
+                if (type == int.class || type == Integer.class) {
+                    return in.readSignedVarInt();
+                }
+                if (type == long.class || type == Long.class) {
+                    return in.readSignedVarLong();
+                }
+                if (type.isEnum()) {
+                    int ord = in.readSignedVarInt();
+                    Object[] constants = type.getEnumConstants();
+                    if (ord < 0 || ord >= constants.length) {
+                        throw new IOException("Invalid enum ordinal: " + ord
+                                + " for " + type.getName());
+                    }
+                    return constants[ord];
+                }
+                throw new IOException("Unsupported VARINT component type: " + type.getName());
+
+            case WireType.FIXED32:
+                if (type == float.class || type == Float.class) {
+                    return in.readFloat();
+                }
+                return in.readFixed32();
+
+            case WireType.FIXED64:
+                if (type == double.class || type == Double.class) {
+                    return in.readDouble();
+                }
+                return in.readFixed64();
+
+            case WireType.LENGTH_DELIMITED:
+                if (type == String.class) {
+                    return new String(in.readLengthDelimited(), StandardCharsets.UTF_8);
+                }
+                if (type == byte[].class) {
+                    return in.readLengthDelimited();
+                }
+                if (type != null && type.isAnnotationPresent(ZMessage.class)) {
+                    byte[] bytes = in.readLengthDelimited();
+                    return read(new ZInput(new ByteArrayInputStream(bytes)), type);
+                }
+                if (type == null || type == Object.class) {
+                    return new String(in.readLengthDelimited(), StandardCharsets.UTF_8);
+                }
+                throw new IOException("Unsupported LENGTH_DELIMITED component type: "
+                        + type.getName());
+
+            default:
+                throw new IOException("Unsupported wire type: " + wireType);
         }
     }
 }

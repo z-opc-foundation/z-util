@@ -56,6 +56,13 @@ public final class Header {
         int s0 = in.read(), s1 = in.read(), s2 = in.read(), s3 = in.read();
         int schemaId = (s0) | (s1 << 8) | (s2 << 16) | (s3 << 24);
         int bodyLen = readVarInt(in);
+        if (bodyLen < 0) {
+            throw new IOException("Negative body length: " + bodyLen);
+        }
+        if (bodyLen > Magic.MAX_BODY_LEN) {
+            throw new IOException("Body length exceeds limit: " + bodyLen
+                    + " > " + Magic.MAX_BODY_LEN);
+        }
         return new HeaderInfo(schemaId, (byte) flags, bodyLen);
     }
 
@@ -74,6 +81,7 @@ public final class Header {
         do {
             b = in.read();
             if (b < 0) throw new IOException("Unexpected EOF in bodyLen varint");
+            if (shift >= 35) throw new IOException("bodyLen varint too long (int overflow)");
             value |= (b & 0x7F) << shift;
             shift += 7;
         } while ((b & 0x80) != 0);

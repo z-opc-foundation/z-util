@@ -31,6 +31,9 @@ public final class Magic {
     /** Header 固定部分字节数（magic 2 + ver 1 + flags 1 + schemaId 4 = 8）。 */
     public static final int HEADER_FIXED_LEN = 8;
 
+    /** 单条消息 body / length-delimited 字段允许的最大字节数（防恶意长度导致 OOM）。 */
+    public static final int MAX_BODY_LEN = 64 * 1024 * 1024;
+
     // Flags
     public static final byte FLAG_COMPRESSED = 0x01;
     public static final byte FLAG_ENCRYPTED  = 0x02;

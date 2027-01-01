@@ -55,20 +55,22 @@ public final class ZSerializer {
         ZOutput zout = new ZOutput(bodyOut);
         codec.write(zout, message);
 
-        // 2. 计算 flags（schema 注解 + 运行时配置）
+        // 2. 计算 flags（schema 注解 + 运行时配置），仅在实际执行压缩/加密时置位
         byte flags = 0;
-        boolean doCompress = schema.isCompressed() || config.isCompress();
-        boolean doEncrypt = schema.isEncrypted() || config.isEncrypt();
+        boolean doCompress = (schema.isCompressed() || config.isCompress())
+                && config.getCompressor() != null;
+        boolean doEncrypt = (schema.isEncrypted() || config.isEncrypt())
+                && config.getEncryptor() != null;
         if (doCompress) flags |= Magic.FLAG_COMPRESSED;
         if (doEncrypt) flags |= Magic.FLAG_ENCRYPTED;
         if (!"none".equals(schema.getIndex())) flags |= Magic.FLAG_INDEXED;
 
-        // 3. 处理 body：压缩 -> 加密
+        // 3. 处理 body：压缩 -> 加密（与 flags 严格一致）
         byte[] body = bodyOut.toByteArray();
-        if (doCompress && config.getCompressor() != null) {
+        if (doCompress) {
             body = config.getCompressor().compress(body);
         }
-        if (doEncrypt && config.getEncryptor() != null) {
+        if (doEncrypt) {
             body = config.getEncryptor().encrypt(body);
         }
 

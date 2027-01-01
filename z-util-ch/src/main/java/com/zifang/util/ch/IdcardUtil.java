@@ -143,7 +143,10 @@ public class IdcardUtil {
      * @return 如果格式符合18位身份证标准返回true，否则返回false
      */
     public static boolean is18Idcard(String idcard) {
-        return Pattern.matches("^[1-9]\\d{5}[1-9]\\d{3}((0\\d)|(1[0-2]))(([0|1|2]\\d)|3[0-1])\\d{3}([\\d|x|X]{1})$", idcard);
+        if (idcard == null) {
+            return false;
+        }
+        return Pattern.matches("^[1-9]\\d{5}[1-9]\\d{3}((0\\d)|(1[0-2]))(([0-2]\\d)|3[0-1])\\d{3}([0-9xX])$", idcard);
     }
 
     /**
@@ -393,17 +396,21 @@ public class IdcardUtil {
         if (idno == null) {
             return 1;
         }
-        String sex;
-        if (idno.length() > 15) {
+        int index;
+        if (idno.length() == 18) {
             // 18位：第17位（索引16）
-            sex = idno.substring(16, 17);
+            index = 16;
         } else if (idno.length() == 15) {
             // 15位：第15位（索引14）
-            sex = idno.substring(14, 15);
+            index = 14;
         } else {
-            sex = "1";
+            // 15/18 位之外的长度无法判定，沿用默认男性标识
+            return 1;
         }
-
-        return Integer.parseInt(sex) % 2 == 0 ? 0 : 1;
+        char c = idno.charAt(index);
+        if (c < '0' || c > '9') {
+            return 1;
+        }
+        return (c - '0') % 2 == 0 ? 0 : 1;
     }
 }

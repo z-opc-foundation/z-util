@@ -92,10 +92,14 @@ public final class SchemaRegistry {
 
         boolean isEnum = f.getType().isEnum();
         Class<?> elementType = null;
+        Class<?> keyType = null;
         if (isCollection || isMap) {
             ParameterizedType pt = (ParameterizedType) genericType;
             Type[] args = pt.getActualTypeArguments();
             elementType = (Class<?>) args[args.length - 1];
+            if (isMap && args.length == 2) {
+                keyType = (Class<?>) args[0];
+            }
         }
 
         // oneof 处理
@@ -111,7 +115,7 @@ public final class SchemaRegistry {
                 zf.deprecated(), zf.since(), zf.removed(),
                 zf.packed(), zf.defaultValue(),
                 isCollection, isMapField, isEnum, isOneof,
-                elementType);
+                elementType, keyType);
     }
 
     // ==================== 描述符 ====================
@@ -177,13 +181,14 @@ public final class SchemaRegistry {
         private final boolean isEnum;
         private final boolean oneof;
         private final Class<?> elementType;
+        private final Class<?> keyType;
 
         FieldDescriptor(Field field, int id,
                         com.zifang.util.serialize.annotation.FieldType type,
                         boolean deprecated, String since, String removed,
                         boolean packed, String defaultValue,
                         boolean collection, boolean map, boolean isEnum,
-                        boolean oneof, Class<?> elementType) {
+                        boolean oneof, Class<?> elementType, Class<?> keyType) {
             this.field = field;
             this.id = id;
             this.type = type;
@@ -197,6 +202,7 @@ public final class SchemaRegistry {
             this.isEnum = isEnum;
             this.oneof = oneof;
             this.elementType = elementType;
+            this.keyType = keyType;
         }
 
         public Field getField() { return field; }
@@ -212,6 +218,9 @@ public final class SchemaRegistry {
         public boolean isEnum() { return isEnum; }
         public boolean isOneof() { return oneof; }
         public Class<?> getElementType() { return elementType; }
+
+        /** Map 字段的 key 类型（仅 isMap() 时有意义，可能为 null）。 */
+        public Class<?> getKeyType() { return keyType; }
 
         public String getName() { return field.getName(); }
         public Class<?> getDeclaringClass() { return field.getDeclaringClass(); }

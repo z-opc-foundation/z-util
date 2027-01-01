@@ -33,10 +33,15 @@ public final class ZDeserializer {
 
     /** 从完整字节数组反序列化。 */
     public <T> T fromBytes(byte[] data, Class<T> messageClass) throws IOException {
+        if (data == null) throw new IllegalArgumentException("data");
         ByteArrayInputStream bais = new ByteArrayInputStream(data);
         Header.HeaderInfo info = Header.readHeader(bais);
 
-        // 读 body 字节
+        // 读 body 字节（bodyLen 已由 Header 校验非负且不超上限，这里再校验实际剩余字节）
+        if (info.bodyLen > bais.available()) {
+            throw new IOException("Body length " + info.bodyLen
+                    + " exceeds available bytes " + bais.available());
+        }
         byte[] body = new byte[info.bodyLen];
         int read = 0;
         while (read < info.bodyLen) {
@@ -64,6 +69,9 @@ public final class ZDeserializer {
     /** 从流反序列化（流起始为 header）。 */
     public <T> T fromStream(InputStream in, Class<T> messageClass) throws IOException {
         Header.HeaderInfo info = Header.readHeader(in);
+        if (info.bodyLen < 0 || info.bodyLen > Magic.MAX_BODY_LEN) {
+            throw new IOException("Invalid body length: " + info.bodyLen);
+        }
         byte[] body = new byte[info.bodyLen];
         int read = 0;
         while (read < info.bodyLen) {

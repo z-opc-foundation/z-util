@@ -64,6 +64,7 @@ public class DfaMatcher {
             Node node = root;
             int j = i;
             Node best = null;
+            int bestEnd = -1;
             while (j < text.length()) {
                 node = node.children.get(text.charAt(j));
                 if (node == null) {
@@ -72,15 +73,17 @@ public class DfaMatcher {
                 j++;
                 if (node.terminal) {
                     best = node;
+                    bestEnd = j;
                 }
             }
             if (best != null) {
                 // 一个词挂多个词条时逐条报出：词条自带的类型与标签才是调用方要的信息，
                 // 统一按 WORD 报出去等于把 add(word, type) 这个入口作废
                 for (WordEntry entry : best.entries) {
-                    matches.add(new SensitiveMatch(entry.type(), text.substring(i, j), i, j, entry.tag()));
+                    matches.add(new SensitiveMatch(entry.type(),
+                            text.substring(i, bestEnd), i, bestEnd, entry.tag()));
                 }
-                i = j;
+                i = bestEnd;
             } else {
                 i++;
             }
