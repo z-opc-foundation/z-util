@@ -64,7 +64,7 @@ public final class JsonTranscoder {
         return decodeFrom(JsonUtil.toPlainValue(JsonUtil.parseObject(json)), messageClass);
     }
 
-    private static Object encode(Object message) {
+    private static Object encode(Object message) throws IOException {
         SchemaRegistry.SchemaDescriptor schema = SchemaRegistry.get(message.getClass());
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("_id", schema.getId());
@@ -80,7 +80,7 @@ public final class JsonTranscoder {
             try {
                 v = fd.getField().get(message);
             } catch (IllegalAccessException e) {
-                throw new RuntimeException("Cannot read " + fd.getName(), e);
+                throw new IOException("Cannot read " + fd.getName(), e);
             }
             if (v == null) continue;
             fields.add(fd.getName());
@@ -89,7 +89,7 @@ public final class JsonTranscoder {
         return root;
     }
 
-    private static Object encodeValue(Object v) {
+    private static Object encodeValue(Object v) throws IOException {
         if (v == null) return null;
         if (v instanceof Boolean || v instanceof Number || v instanceof String) return v;
         if (v instanceof Collection) {
@@ -129,7 +129,8 @@ public final class JsonTranscoder {
                 String key = String.valueOf(fd.getId());
                 if (!obj.containsKey(key)) continue;
                 presentFieldIds.add(fd.getId());
-                Object v = decodeValue(obj.get(key), fd.getJavaType(), fd.getElementType());
+                Object v = decodeValue(obj.get(key), fd.getJavaType(), fd.getKeyType(),
+                        fd.getElementType());
                 if (v == null) continue;
                 fd.getField().set(instance, v);
             }
@@ -147,8 +148,13 @@ public final class JsonTranscoder {
         }
     }
 
-    private static Object decodeValue(Object n, Class<?> type, Class<?> elemType) {
+    private static Object decodeValue(Object n, Class<?> type, Class<?> keyType, Class<?> elemType)
+            throws IOException {
         if (n == null) return null;
+        if (type == null || type == Object.class) {
+            if (n instanceof JsonObject || n instanceof JsonArray) return JsonUtil.toPlainValue(n);
+            return n;
+        }
         if (type == boolean.class || type == Boolean.class) return asBoolean(n);
         if (type == int.class || type == Integer.class) return (int) asLong(n);
         if (type == long.class || type == Long.class) return asLong(n);
@@ -163,33 +169,84 @@ public final class JsonTranscoder {
             return e;
         }
         if (Collection.class.isAssignableFrom(type)) {
-            Collection<Object> coll = new ArrayList<>();
+            // 按声明的集合类型还原：Set 不再退化成 ArrayList
+            Collection<Object> coll = newCollection(type);
             List<?> items = asList(n);
             if (items != null) {
                 for (Object item : items) {
-                    coll.add(decodeValue(item, elemType, null));
+                    coll.add(decodeValue(item, elemType, null, null));
                 }
             }
             return coll;
         }
         if (Map.class.isAssignableFrom(type)) {
-            Map<Object, Object> map = new LinkedHashMap<>();
+            Map<Object, Object> map = newMap(type);
             Map<?, ?> src = asMap(n);
             if (src != null) {
                 for (Map.Entry<?, ?> e : src.entrySet()) {
-                    map.put(String.valueOf(e.getKey()), decodeValue(e.getValue(), elemType, null));
+                    map.put(decodeMapKey(e.getKey(), keyType),
+                            decodeValue(e.getValue(), elemType, null, null));
                 }
             }
             return map;
         }
         if (type.isAnnotationPresent(ZMessage.class)) {
-            try {
-                return decodeFrom(n, type);
-            } catch (IOException ex) {
-                throw new RuntimeException(ex);
-            }
+            // 嵌套消息的 IOException 直接向上传播，不包成裸 RuntimeException
+            return decodeFrom(n, type);
         }
         return asText(n);
+    }
+
+    /** JSON 对象键解析为字段声明的 Map key 类型（Integer/Long/Enum 等），默认 String。 */
+    private static Object decodeMapKey(Object rawKey, Class<?> keyType) throws IOException {
+        if (rawKey == null) return null;
+        String text = String.valueOf(rawKey);
+        if (keyType == null || keyType == Object.class || keyType == String.class) {
+            return text;
+        }
+        return decodeValue(text, keyType, null, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Collection<Object> newCollection(Class<?> type) {
+        if (!type.isInterface() && !java.lang.reflect.Modifier.isAbstract(type.getModifiers())) {
+            try {
+                Object instance = type.getDeclaredConstructor().newInstance();
+                if (instance instanceof Collection) {
+                    return (Collection<Object>) instance;
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // 无可用无参构造时按接口族降级
+            }
+        }
+        if (java.util.SortedSet.class.isAssignableFrom(type)) {
+            return new java.util.TreeSet<>();
+        }
+        if (Set.class.isAssignableFrom(type)) {
+            return new java.util.LinkedHashSet<>();
+        }
+        if (java.util.Deque.class.isAssignableFrom(type) || java.util.Queue.class.isAssignableFrom(type)) {
+            return new java.util.LinkedList<>();
+        }
+        return new ArrayList<>();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<Object, Object> newMap(Class<?> type) {
+        if (!type.isInterface() && !java.lang.reflect.Modifier.isAbstract(type.getModifiers())) {
+            try {
+                Object instance = type.getDeclaredConstructor().newInstance();
+                if (instance instanceof Map) {
+                    return (Map<Object, Object>) instance;
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // 降级到接口族默认实现
+            }
+        }
+        if (java.util.SortedMap.class.isAssignableFrom(type)) {
+            return new java.util.TreeMap<>();
+        }
+        return new LinkedHashMap<>();
     }
 
     // ==================== 类型归一 ====================

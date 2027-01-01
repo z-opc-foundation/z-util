@@ -153,8 +153,8 @@ class MaskAndResultTest {
     }
 
     @Test
-    void 默认PII规则集覆盖六类() {
-        assertEquals(6, SensitiveDetector.defaultPiiRules().size());
+    void 默认PII规则集覆盖八类() {
+        assertEquals(8, SensitiveDetector.defaultPiiRules().size());
         assertThrows(UnsupportedOperationException.class, () -> SensitiveDetector.defaultPiiRules().clear());
         SensitiveResult r = SensitiveDetector.create()
                 .detect("11010519491231002X 4111111111111111 13800138000 a@b.cn 192.168.1.10 http://a.cn");

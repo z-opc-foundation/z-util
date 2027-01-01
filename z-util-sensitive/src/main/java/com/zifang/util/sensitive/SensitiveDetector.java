@@ -1,11 +1,13 @@
 package com.zifang.util.sensitive;
 
 import com.zifang.util.sensitive.pii.BankCardRule;
+import com.zifang.util.sensitive.pii.CredentialKvRule;
 import com.zifang.util.sensitive.pii.EmailRule;
 import com.zifang.util.sensitive.pii.IdCardRule;
 import com.zifang.util.sensitive.pii.IpRule;
 import com.zifang.util.sensitive.pii.MobileRule;
 import com.zifang.util.sensitive.pii.PiiRule;
+import com.zifang.util.sensitive.pii.SecretConstantRule;
 import com.zifang.util.sensitive.pii.UrlRule;
 
 import java.util.ArrayList;
@@ -34,7 +36,7 @@ public class SensitiveDetector {
         this.piiRules = piiRules;
     }
 
-    /** 默认构造：六类 PII 规则，无敏感词库 */
+    /** 默认构造：内置 PII 规则（含凭据键值与密钥常量），无敏感词库 */
     public static SensitiveDetector create() {
         return new SensitiveDetector(DfaMatcher.empty(), defaultPiiRules());
     }
@@ -52,7 +54,9 @@ public class SensitiveDetector {
     public static List<PiiRule> defaultPiiRules() {
         return Collections.unmodifiableList(Arrays.<PiiRule>asList(
                 new IdCardRule(), new BankCardRule(), new MobileRule(),
-                new EmailRule(), new IpRule(), new UrlRule()));
+                new EmailRule(), new IpRule(), new UrlRule(),
+                // 凭据键值（password=.../token=...）与代码密钥常量（SECRET = "..."）
+                new CredentialKvRule(), new SecretConstantRule()));
     }
 
     /** 热更新词库。匹配器不可变，所以这里只换引用 */

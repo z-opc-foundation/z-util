@@ -196,18 +196,66 @@ final class Manifest {
         Files.write(currentTmp, (manifestFile.getFileName().toString() + "\n")
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         Files.move(currentTmp, current, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        // CURRENT 已切到新版本，清理旧 MANIFEST 快照（保留当前与被引用的临时文件）
+        deleteOldManifests(dir, manifestFile.getFileName().toString());
+    }
+
+    private static void deleteOldManifests(Path dir, String keep) throws IOException {
+        try (java.nio.file.DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "MANIFEST-*")) {
+            for (Path p : ds) {
+                String name = p.getFileName().toString();
+                if (name.endsWith(".tmp") || name.equals(keep)) {
+                    continue;
+                }
+                Files.deleteIfExists(p);
+            }
+        }
     }
 
     static Version read(Path dir) throws IOException {
         Path current = dir.resolve("CURRENT");
-        if (!Files.exists(current)) {
+        if (Files.exists(current)) {
+            String name = new String(Files.readAllBytes(current), java.nio.charset.StandardCharsets.UTF_8).trim();
+            if (name.isEmpty()) {
+                throw new KvException("CURRENT 内容为空");
+            }
+            Path manifestFile = dir.resolve(name);
+            if (!Files.exists(manifestFile)) {
+                throw new KvException("CURRENT 指向不存在的 MANIFEST: " + name);
+            }
+            return decode(Files.readAllBytes(manifestFile));
+        }
+        // CURRENT 缺失：若目录里存在 MANIFEST-*（写 MANIFEST 后、原子切 CURRENT 前崩溃），
+        // 取编号最大的一份恢复；仅当连 MANIFEST 都没有时才视为全新空库。
+        // 绝不能直接返回空版本 —— 否则上层 cleanupOrphanSst 会把全部 SST 当孤儿删除，静默丢数据。
+        Path latest = latestManifest(dir);
+        if (latest == null) {
             return Version.empty();
         }
-        String name = new String(Files.readAllBytes(current), java.nio.charset.StandardCharsets.UTF_8).trim();
-        Path manifestFile = dir.resolve(name);
-        if (!Files.exists(manifestFile)) {
-            throw new KvException("CURRENT 指向不存在的 MANIFEST: " + name);
+        return decode(Files.readAllBytes(latest));
+    }
+
+    /** 目录里编号最大的 MANIFEST-N（忽略 .tmp）；没有返回 null。 */
+    private static Path latestManifest(Path dir) throws IOException {
+        Path latest = null;
+        int max = -1;
+        try (java.nio.file.DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "MANIFEST-*")) {
+            for (Path p : ds) {
+                String name = p.getFileName().toString();
+                if (name.endsWith(".tmp")) {
+                    continue;
+                }
+                try {
+                    int n = Integer.parseInt(name.substring("MANIFEST-".length()));
+                    if (n > max) {
+                        max = n;
+                        latest = p;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // 非 MANIFEST-N 命名的文件跳过
+                }
+            }
         }
-        return decode(Files.readAllBytes(manifestFile));
+        return latest;
     }
 }

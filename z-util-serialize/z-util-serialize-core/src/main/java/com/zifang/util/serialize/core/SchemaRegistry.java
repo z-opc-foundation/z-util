@@ -84,21 +84,26 @@ public final class SchemaRegistry {
     private static FieldDescriptor buildFieldDescriptor(Field f, ZField zf) {
         f.setAccessible(true);
 
-        Type genericType = f.getGenericType();
-        boolean isCollection = genericType instanceof ParameterizedType
-                && Collection.class.isAssignableFrom((Class<?>) ((ParameterizedType) genericType).getRawType());
-        boolean isMap = genericType instanceof ParameterizedType
-                && Map.class.isAssignableFrom((Class<?>) ((ParameterizedType) genericType).getRawType());
+        // 以字段原始类型判定集合/Map：原始类型（raw List/Map）没有泛型参数，同样是集合字段，
+        // 否则会被当普通字段走标量写路径而失败。
+        Class<?> rawType = f.getType();
+        boolean isCollection = Collection.class.isAssignableFrom(rawType);
+        boolean isMap = Map.class.isAssignableFrom(rawType);
 
-        boolean isEnum = f.getType().isEnum();
+        boolean isEnum = rawType.isEnum();
         Class<?> elementType = null;
         Class<?> keyType = null;
-        if (isCollection || isMap) {
-            ParameterizedType pt = (ParameterizedType) genericType;
+        if ((isCollection || isMap) && f.getGenericType() instanceof ParameterizedType pt) {
             Type[] args = pt.getActualTypeArguments();
-            elementType = (Class<?>) args[args.length - 1];
-            if (isMap && args.length == 2) {
-                keyType = (Class<?>) args[0];
+            if (isMap) {
+                if (args.length >= 1) {
+                    keyType = rawClass(args[0]);
+                }
+                if (args.length >= 2) {
+                    elementType = rawClass(args[1]);
+                }
+            } else if (args.length >= 1) {
+                elementType = rawClass(args[args.length - 1]);
             }
         }
 
@@ -116,6 +121,36 @@ public final class SchemaRegistry {
                 zf.packed(), zf.defaultValue(),
                 isCollection, isMapField, isEnum, isOneof,
                 elementType, keyType);
+    }
+
+    /**
+     * 泛型实参 → 原始 Class。嵌套泛型（如 {@code List<List<String>>} 的实参是
+     * ParameterizedType）、通配符、类型变量都不能直接强转 Class，按类型边界降级返回。
+     */
+    private static Class<?> rawClass(Type type) {
+        if (type instanceof Class<?> c) {
+            return c;
+        }
+        if (type instanceof ParameterizedType pt && pt.getRawType() instanceof Class<?> c) {
+            return c;
+        }
+        if (type instanceof java.lang.reflect.WildcardType wt) {
+            Type[] lower = wt.getLowerBounds();
+            if (lower.length > 0) {
+                return rawClass(lower[0]);
+            }
+            Type[] upper = wt.getUpperBounds();
+            return upper.length > 0 ? rawClass(upper[0]) : Object.class;
+        }
+        if (type instanceof java.lang.reflect.GenericArrayType gat) {
+            Class<?> component = rawClass(gat.getGenericComponentType());
+            return java.lang.reflect.Array.newInstance(component, 0).getClass();
+        }
+        if (type instanceof java.lang.reflect.TypeVariable<?> tv) {
+            Type[] bounds = tv.getBounds();
+            return bounds.length > 0 ? rawClass(bounds[0]) : Object.class;
+        }
+        return Object.class;
     }
 
     // ==================== 描述符 ====================

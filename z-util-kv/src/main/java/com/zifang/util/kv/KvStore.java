@@ -144,6 +144,7 @@ public final class KvStore implements AutoCloseable {
                 live.add(fm.number);
             }
         }
+        List<Path> orphans = new ArrayList<>();
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir.resolve("sst"), "*.sst")) {
             for (Path p : ds) {
                 String name = p.getFileName().toString();
@@ -154,9 +155,18 @@ public final class KvStore implements AutoCloseable {
                     continue;
                 }
                 if (!live.contains(n)) {
-                    Files.deleteIfExists(p);
+                    orphans.add(p);
                 }
             }
+        }
+        if (live.isEmpty() && !orphans.isEmpty() && !Files.exists(dir.resolve("CURRENT"))) {
+            // CURRENT 与 MANIFEST 全部缺失时无法判断这些 SST 的归属：
+            // 此时按空库清理等于静默销毁全部数据，宁可拒绝打开。
+            throw new KvException("CURRENT 与 MANIFEST 均缺失但 sst 目录存在 " + orphans.size()
+                    + " 个数据文件，拒绝按空库清理");
+        }
+        for (Path p : orphans) {
+            Files.deleteIfExists(p);
         }
     }
 

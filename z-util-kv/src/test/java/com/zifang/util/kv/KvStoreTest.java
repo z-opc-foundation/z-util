@@ -379,6 +379,90 @@ class KvStoreTest {
         }
     }
 
+    /** 中间帧损坏时只丢该帧，其后的完好帧仍要重放（不得一遇坏帧就截断丢后续写入）。 */
+    @Test
+    void walCorruptMiddleFrameKeepsLaterFrames(@TempDir Path dir, @TempDir Path crashDir) throws Exception {
+        try (KvStore kv = KvStore.open(dir, new Options().syncWrites(false))) {
+            kv.put("k1", "v1");
+            kv.put("k2", "v2");
+            kv.put("k3", "v3");
+            crashCopy(dir, crashDir);
+        }
+        Path wal = crashDir.resolve("wal.log");
+        byte[] data = Files.readAllBytes(wal);
+        assertTrue(data.length > 0);
+        // 第一帧长度 → 第二帧起点
+        int secondStart = Wal.HEADER + Bytes.getInt(data, 4);
+        assertTrue(secondStart + Wal.HEADER < data.length, "应有至少三帧");
+        // 翻转第二帧负载中的一个字节，使 CRC 失败但魔数仍完整
+        data[secondStart + Wal.HEADER + 2] ^= 0x5A;
+        Files.write(wal, data);
+
+        try (KvStore kv = KvStore.open(crashDir)) {
+            assertEquals("v1", kv.getString("k1"));
+            assertNull(kv.getString("k2"), "损坏帧应被跳过");
+            assertEquals("v3", kv.getString("k3"), "损坏帧之后的完好帧必须被重放");
+            assertEquals(0L, kv.recoveryReport().truncatedBytes(), "中间坏帧不应截断文件尾部");
+        }
+    }
+
+    /** CURRENT 丢失但 MANIFEST 还在（崩溃窗口）：按最新 MANIFEST 恢复，不得当空库把 SST 全删。 */
+    @Test
+    void currentMissingRecoversFromManifestInsteadOfWipingSst(@TempDir Path dir) throws Exception {
+        try (KvStore kv = KvStore.open(dir)) {
+            for (int i = 0; i < 20; i++) {
+                kv.put("key" + i, "val" + i);
+            }
+            kv.flush();
+        }
+        Files.delete(dir.resolve("CURRENT"));
+        try (KvStore kv = KvStore.open(dir)) {
+            for (int i = 0; i < 20; i++) {
+                assertEquals("val" + i, kv.getString("key" + i), "key" + i);
+            }
+            assertTrue(kv.verify().ok(), () -> kv.verify().toString());
+        }
+    }
+
+    /** CURRENT 与 MANIFEST 全部缺失但 SST 仍在：拒绝按空库打开，避免静默销毁数据。 */
+    @Test
+    void refusesToOpenWhenCurrentAndManifestMissingButSstPresent(@TempDir Path dir) throws Exception {
+        try (KvStore kv = KvStore.open(dir)) {
+            kv.put("a", "1");
+            kv.flush();
+        }
+        Files.delete(dir.resolve("CURRENT"));
+        try (java.nio.file.DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "MANIFEST-*")) {
+            for (Path p : ds) {
+                Files.delete(p);
+            }
+        }
+        assertThrows(KvException.class, () -> KvStore.open(dir));
+        try (java.nio.file.DirectoryStream<Path> ds = Files.newDirectoryStream(dir.resolve("sst"), "*.sst")) {
+            assertTrue(ds.iterator().hasNext(), "拒绝打开时不得删除 SST");
+        }
+    }
+
+    /** 每次写 MANIFEST 后清理旧版本，目录里只留当前一份。 */
+    @Test
+    void oldManifestsAreCleanedUp(@TempDir Path dir) throws Exception {
+        try (KvStore kv = KvStore.open(dir)) {
+            for (int i = 0; i < 5; i++) {
+                kv.put("k" + i, "v" + i);
+                kv.flush();
+            }
+            int manifests = 0;
+            try (java.nio.file.DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "MANIFEST-*")) {
+                for (Path p : ds) {
+                    if (!p.getFileName().toString().endsWith(".tmp")) {
+                        manifests++;
+                    }
+                }
+            }
+            assertEquals(1, manifests, "旧 MANIFEST 应被清理");
+        }
+    }
+
     @Test
     void compactionPreservesDataAndSurvivesReopen(@TempDir Path dir) throws Exception {
         java.nio.charset.Charset utf8 = StandardCharsets.UTF_8;
