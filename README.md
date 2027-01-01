@@ -331,13 +331,16 @@ mvn test -pl z-util-pattern/z-util-pattern-cache -am
 mvn test -Dtest=JsonUtilTest -pl z-util-dsl/z-util-parser/z-util-parser-json
 ```
 
-- 规模（2027-01-01 实测）：主源 **1664** 个 `.java`、测试 **846** 个 `.java`；
+- 规模（2027-01-01 实测）：主源 **1664** 个 `.java`、测试 **848** 个 `.java`；
   `z-util-core`(232)、`z-util-dsl`(108)、`z-util-ml`(78)、`z-util-bc`(69)、`z-util-jdbc`(39)/`z-util-monitor`(39) 占了大头（按测试文件数）。
   `@Disabled` 共 5 处，全部是有理由的：需 MySQL 连接（`z-util-jdbc` 2 处）、故意触发 OOM / StackOverflow 的 JVM 作业（`z-util-core` 2 处）、Lambda 泛型擦除作业（`z-util-core` 1 处）。
 - surefire `argLine` 只留 `-Xss4m`（无 `--add-opens`）：项目口径是 Java 17（`compile.version=17`），全量 `mvn test` 需在 JDK 17 上跑。
-- 部分用例碰外部世界，离线或无凭据环境会红：`z-util-http`（真实出网）、`z-util-devops`（GitHub API / docker 命令）、
+- 部分用例碰外部世界，离线或无凭据环境会红：`z-util-devops`（GitHub API / docker 命令）、
   `z-util-jdbc`（MySQL 连接串，另有一批走 H2）。这类失败不代表代码坏了，验证时可以先按模块跑：
   `mvn test -pl z-util-core,z-util-dsl/z-util-parser/z-util-parser-json,z-util-dsl/z-util-expr/z-util-expr-obj`。
+- `z-util-http` 全量零出网：client 侧测试内自建 `com.sun.net.httpserver.HttpServer` 对它打接口
+  （`HttpExecutorTest`/`HttpExecutorFullLoopTest`/`HttpExecutorTracePropagationTest`/`HttpExecutorWriteTimeoutTest`），
+  server 侧用自家 `HttpExecutor` 回打自家 `HttpServerBuilder`（`HttpServerExecutorE2eTest`），离线全绿。
 - 判"测过"要以 `mvn clean ...` 为准：增量构建会复用旧 `target/`，绿色不一定可信。
 
 ---

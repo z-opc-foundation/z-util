@@ -454,7 +454,11 @@ public class HttpServerBuilder {
             // 处理 @RequestBody
             RequestBody requestBodyAnnotation = param.getAnnotation(RequestBody.class);
             if (requestBodyAnnotation != null) {
-                args[i] = requestBody;
+                if (paramType == String.class) {
+                    args[i] = requestBody;
+                } else {
+                    args[i] = convertJsonBody(requestBody, paramType);
+                }
                 continue;
             }
 
@@ -468,6 +472,34 @@ public class HttpServerBuilder {
         }
 
         return args;
+    }
+
+    /**
+     * JSON 请求体绑定到非 String 参数：与 HttpServerRequestHandler#convertJsonOrScalar 同口径
+     * （JSON 文本 → POJO，非 JSON 文本按标量转换）。此前 socket 路径把原始 String 直接塞给任意
+     * 参数类型，POJO 参数反射调用时必然 argument type mismatch。
+     */
+    private Object convertJsonBody(String body, Class<?> paramType) {
+        if (body == null || body.isEmpty()) {
+            return null;
+        }
+        String trimmed = body.trim();
+        if ((trimmed.startsWith("{") && trimmed.endsWith("}"))
+                || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+            if (paramType != String.class && !isSimpleType(paramType)) {
+                try {
+                    return com.zifang.util.json.JsonUtil.fromJson(trimmed, paramType);
+                } catch (RuntimeException ignored) {
+                    // 不是合法 JSON 或形状不匹配，退回标量转换
+                }
+            }
+        }
+        return convertValue(body, paramType);
+    }
+
+    private static boolean isSimpleType(Class<?> t) {
+        return t.isPrimitive() || Number.class.isAssignableFrom(t) || t == Boolean.class
+                || t == Character.class;
     }
 
     /**
