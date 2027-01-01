@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -20,15 +21,37 @@ public final class ShardingRule {
 
     private final List<String> dataSourceNames;
     private final Map<String, TableRule> tables;
+    private final Map<String, TableRule> tableLookup;
     private final Map<String, List<String>> bindingMap;
+    private final Map<String, List<String>> bindingLookup;
     private final Set<String> broadcastTables;
+    private final Set<String> broadcastLookup;
 
     private ShardingRule(List<String> dataSourceNames, Map<String, TableRule> tables,
                          Map<String, List<String>> bindingMap, Set<String> broadcastTables) {
         this.dataSourceNames = Collections.unmodifiableList(dataSourceNames);
         this.tables = Collections.unmodifiableMap(tables);
+        Map<String, TableRule> byName = new LinkedHashMap<String, TableRule>();
+        for (Map.Entry<String, TableRule> e : tables.entrySet()) {
+            byName.put(normalize(e.getKey()), e.getValue());
+        }
+        this.tableLookup = Collections.unmodifiableMap(byName);
         this.bindingMap = Collections.unmodifiableMap(bindingMap);
+        Map<String, List<String>> bindingByName = new LinkedHashMap<String, List<String>>();
+        for (Map.Entry<String, List<String>> e : bindingMap.entrySet()) {
+            bindingByName.put(normalize(e.getKey()), e.getValue());
+        }
+        this.bindingLookup = Collections.unmodifiableMap(bindingByName);
         this.broadcastTables = Collections.unmodifiableSet(broadcastTables);
+        Set<String> broadcastByName = new LinkedHashSet<String>();
+        for (String t : broadcastTables) {
+            broadcastByName.add(normalize(t));
+        }
+        this.broadcastLookup = Collections.unmodifiableSet(broadcastByName);
+    }
+
+    private static String normalize(String name) {
+        return name == null ? null : name.trim().toLowerCase(Locale.ROOT);
     }
 
     public static ShardingRule build(ShardingRuleConfiguration configuration) {
@@ -77,30 +100,35 @@ public final class ShardingRule {
         return tables;
     }
 
+    /** 逻辑表名匹配大小写不敏感（SQL 中常见大写表名 T_ORDER）。 */
     public TableRule findTableRule(String logicTable) {
-        return tables.get(logicTable);
+        return logicTable == null ? null : tableLookup.get(normalize(logicTable));
     }
 
     public boolean hasTableRule(String logicTable) {
-        return tables.containsKey(logicTable);
+        return logicTable != null && tableLookup.containsKey(normalize(logicTable));
     }
 
     public boolean isBroadcastTable(String logicTable) {
-        return broadcastTables.contains(logicTable);
+        return logicTable != null && broadcastLookup.contains(normalize(logicTable));
     }
 
+    /**
+     * 是否为显式配置的广播表，或未配置表规则的表。
+     * 注意：路由写操作不会把未配置表当作广播表，仅显式广播表才全数据源执行。
+     */
     public boolean isBroadcastTableOrNoRule(String logicTable) {
-        return broadcastTables.contains(logicTable) || !tables.containsKey(logicTable);
+        return isBroadcastTable(logicTable) || !hasTableRule(logicTable);
     }
 
     /** 绑定表的同伴（同组分片键路由一致）。 */
     public List<String> getBindingTables(String logicTable) {
-        List<String> peers = bindingMap.get(logicTable);
+        List<String> peers = logicTable == null ? null : bindingLookup.get(normalize(logicTable));
         return peers == null ? Collections.<String>emptyList() : Collections.unmodifiableList(peers);
     }
 
     public boolean isBindingTable(String logicTable) {
-        List<String> peers = bindingMap.get(logicTable);
+        List<String> peers = logicTable == null ? null : bindingLookup.get(normalize(logicTable));
         return peers != null && !peers.isEmpty();
     }
 }

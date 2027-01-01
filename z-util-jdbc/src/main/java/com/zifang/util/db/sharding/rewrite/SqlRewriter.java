@@ -72,8 +72,26 @@ public final class SqlRewriter {
         if (prev.isPunct(',')) {
             return afterFromClause(tokens, index);
         }
-        // schema.table 形式：取点号后的表名
+        // schema.table / catalog.schema.table 形式：取点号后的表名。
+        // 向前跳过 `标识符 .` 链，链起点前若为表引入关键字（或 FROM 列表中的逗号）则仍是表位置，
+        // 而列限定（如 t.col）链起点前不是表引入关键字，不会被改写。
         if (prev.isPunct('.')) {
+            int i = index - 1;
+            while (i >= 1 && tokens.get(i).isPunct('.') && tokens.get(i - 1).isWord()) {
+                i -= 2;
+            }
+            if (i < 0) {
+                return false;
+            }
+            SqlToken before = tokens.get(i);
+            if (before.isWord()) {
+                String u = before.upper();
+                return "FROM".equals(u) || "JOIN".equals(u) || "UPDATE".equals(u)
+                        || "INTO".equals(u) || "TABLE".equals(u);
+            }
+            if (before.isPunct(',')) {
+                return afterFromClause(tokens, i);
+            }
             return false;
         }
         return false;

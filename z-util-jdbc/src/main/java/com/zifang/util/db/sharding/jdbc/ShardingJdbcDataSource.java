@@ -45,6 +45,11 @@ import java.util.logging.Logger;
  */
 public class ShardingJdbcDataSource implements DataSource {
 
+    private static final String TRANSACTION_UNSUPPORTED_MESSAGE =
+            "ShardingJdbcDataSource 不支持跨分片本地事务（伪事务）：每次 SQL 执行使用独立连接自动提交，"
+                    + "无法保证 setAutoCommit(false)/commit()/rollback() 的原子性；"
+                    + "请使用分布式事务协调器（TCC/SAGA/AT）或将操作拆分为单数据源事务";
+
     private final ShardingRule rule;
     private final ShardingJdbcExecutor executor;
     private volatile PrintWriter logWriter;
@@ -122,11 +127,17 @@ public class ShardingJdbcDataSource implements DataSource {
                     return autoCommit[0];
                 }
                 if (name.equals("setAutoCommit")) {
-                    autoCommit[0] = (Boolean) args[0];
+                    boolean value = (Boolean) args[0];
+                    if (!value) {
+                        throw new UnsupportedOperationException(TRANSACTION_UNSUPPORTED_MESSAGE);
+                    }
+                    autoCommit[0] = true;
                     return null;
                 }
                 if (name.equals("commit") || name.equals("rollback")) {
-                    return null;
+                    // 绝不静默伪成功：执行器每条 SQL 使用独立连接自动提交，
+                    // 无法保证跨分片/多语句原子性，必须显式拒绝。
+                    throw new UnsupportedOperationException(TRANSACTION_UNSUPPORTED_MESSAGE);
                 }
                 if (name.equals("prepareStatement")) {
                     if (args != null && args.length > 0 && args[0] instanceof String) {

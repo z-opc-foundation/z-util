@@ -1,10 +1,12 @@
 package com.zifang.util.db.sharding.route;
 
+import com.zifang.util.db.sharding.ShardingException;
 import com.zifang.util.db.sharding.algorithm.HintManager;
 import com.zifang.util.db.sharding.algorithm.HintShardingAlgorithm;
 import com.zifang.util.db.sharding.algorithm.ShardingAlgorithm;
 import com.zifang.util.db.sharding.algorithm.ShardingValue;
 import com.zifang.util.db.sharding.config.ShardingStrategyConfiguration;
+import com.zifang.util.db.sharding.rewrite.SqlRewriter;
 import com.zifang.util.db.sharding.rule.ActualDataNode;
 import com.zifang.util.db.sharding.rule.ShardingRule;
 import com.zifang.util.db.sharding.rule.TableRule;
@@ -52,11 +54,19 @@ public final class ShardingRouter {
             return Collections.singletonList(new RouteUnit(null, null, stmt.getRawSql(),
                     Collections.<List<Object>>emptyList()));
         }
-        if (rule.isBroadcastTableOrNoRule(logicTable)) {
+        if (rule.isBroadcastTable(logicTable)) {
             return routeBroadcast(stmt, logicTable, additional);
         }
         TableRule tableRule = rule.findTableRule(logicTable);
-        return routeTable(stmt, tableRule, additional);
+        if (tableRule != null) {
+            return routeTable(stmt, tableRule, additional);
+        }
+        if (stmt.isSelect()) {
+            // 未配置规则的逻辑表查询保持既有兜底行为（聚合查全库，否则取首个数据源）
+            return routeBroadcast(stmt, logicTable, additional);
+        }
+        throw new ShardingException("逻辑表 " + logicTable + " 未配置分片规则，拒绝将写操作广播到所有数据源: "
+                + stmt.getRawSql() + "；请显式配置表规则或将其加入 broadcastTables");
     }
 
     // ------------------------------------------------------------------ 广播表/无规则表
@@ -423,19 +433,20 @@ public final class ShardingRouter {
                 break;
             case LOGICAL:
                 if ("OR".equals(cond.getLogical())) {
-                    // OR 分支每个子条件都可能是命中值：对等值条件做并集；含 OTHER 子条件则退化为无条件
+                    // OR 分支每个子条件都可能是命中值：仅当所有分支都严格限定在当前分片列的
+                    // 等值/IN 上时才可做并集收窄；分支含其他列条件、OTHER 或区间时，
+                    // 该 OR 允许任意分片列取值，不能跳过其他分片（退化为全分片路由）。
+                    if (!isExactColumnConstraint(cond, column)) {
+                        return;
+                    }
                     List<Object> localValues = new ArrayList<Object>();
                     List<ShardingValue> localRanges = new ArrayList<ShardingValue>();
                     for (SqlStatement.Condition child : cond.getChildren()) {
-                        if (child.getKind() == SqlStatement.ConditionKind.OTHER) {
-                            return;
-                        }
                         collectColumnConditions(child, column, localValues, localRanges, additional);
                     }
                     if (!localValues.isEmpty() && localRanges.isEmpty()) {
                         values.addAll(localValues);
                     }
-                    // OR 含区间/混合：无法精确路由，忽略（走全量）
                 } else {
                     for (SqlStatement.Condition child : cond.getChildren()) {
                         collectColumnConditions(child, column, values, ranges, additional);
@@ -444,6 +455,34 @@ public final class ShardingRouter {
                 break;
             default:
                 break;
+        }
+    }
+
+    /**
+     * 判断条件树是否完全由当前分片列上的等值/IN 条件组成（可安全用于 OR 分支并集收窄）。
+     * 其他列条件、区间、OTHER 等无法确定当前分片列取值范围的分支返回 false，按全分片保守路由。
+     */
+    private static boolean isExactColumnConstraint(SqlStatement.Condition cond, String column) {
+        if (cond == null) {
+            return false;
+        }
+        switch (cond.getKind()) {
+            case VALUE:
+            case IN:
+                return cond.getColumn() != null && column != null
+                        && column.equalsIgnoreCase(cond.getColumn());
+            case LOGICAL:
+                if (cond.getChildren().isEmpty()) {
+                    return false;
+                }
+                for (SqlStatement.Condition child : cond.getChildren()) {
+                    if (!isExactColumnConstraint(child, column)) {
+                        return false;
+                    }
+                }
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -506,7 +545,7 @@ public final class ShardingRouter {
                 stmt.getRawSql(), logicTable, actualTable);
     }
 
-    /** INSERT 单行改写：把逻辑表改为实际表；多行 VALUES 拆成单行并仅保留对应行。 */
+    /** INSERT 单行改写：把逻辑表改为实际表；多行 VALUES 拆成单行并仅保留对应行（保留尾随子句）。 */
     private String rewriteSingleInsert(SqlStatement stmt, String logicTable, String actualTable,
                                        int rowIndex, List<Object> row) {
         String sql = rewriteSingle(stmt, logicTable, actualTable);
@@ -515,28 +554,51 @@ public final class ShardingRouter {
         }
         List<SqlToken> tokens = stmt.getTokens();
         String raw = stmt.getRawSql();
-        int[] span = stmt.getInsertValueSpans().get(rowIndex);
+        List<int[]> spans = stmt.getInsertValueSpans();
+        if (rowIndex < 0 || rowIndex >= spans.size()) {
+            return sql;
+        }
+        int[] span = spans.get(rowIndex);
         int openIdx = span[0] - 1;
-        if (openIdx < 0 || !tokens.get(openIdx).isPunct('(')) {
+        if (openIdx < 0 || openIdx >= tokens.size() || !tokens.get(openIdx).isPunct('(')) {
             return sql;
         }
         int closeIdx = span[1];
-        int valuesPos = raw.toUpperCase().indexOf("VALUES");
-        if (valuesPos < 0) {
+        if (closeIdx < 0 || closeIdx >= tokens.size()) {
             return sql;
         }
-        String head = raw.substring(0, valuesPos + 6);
-        head = replaceTableNameInText(head, logicTable, actualTable);
-        return head + " " + raw.substring(tokens.get(openIdx).getStart(), tokens.get(closeIdx).getEnd());
+        int valuesKeywordIdx = findValuesKeywordIndex(tokens, stmt.getValuesStartToken());
+        if (valuesKeywordIdx < 0) {
+            return sql;
+        }
+        int firstOpenIdx = spans.get(0)[0] - 1;
+        if (firstOpenIdx < 0 || firstOpenIdx >= tokens.size()) {
+            return sql;
+        }
+        // 只替换 VALUES 行段：前缀保留到首个 VALUES 行左括号（含 VALUES 关键字与表名改写），
+        // 中间取当前行，尾随子句（ON DUPLICATE KEY UPDATE / RETURNING 等）原样保留。
+        String head = SqlRewriter.rewriteTableName(
+                raw.substring(0, tokens.get(firstOpenIdx).getStart()), logicTable, actualTable);
+        String rowText = raw.substring(tokens.get(openIdx).getStart(), tokens.get(closeIdx).getEnd());
+        int lastCloseIdx = spans.get(spans.size() - 1)[1];
+        String tail = lastCloseIdx >= 0 && lastCloseIdx < tokens.size()
+                ? raw.substring(tokens.get(lastCloseIdx).getEnd()) : "";
+        return head + rowText + tail;
     }
 
-    private static String replaceTableNameInText(String text, String logicTable, String actualTable) {
-        if (logicTable == null || actualTable == null || logicTable.equalsIgnoreCase(actualTable)) {
-            return text;
+    private static int findValuesKeywordIndex(List<SqlToken> tokens, int valuesStartToken) {
+        if (valuesStartToken > 0 && valuesStartToken - 1 < tokens.size()) {
+            SqlToken candidate = tokens.get(valuesStartToken - 1);
+            if (candidate.is("VALUES") || candidate.is("VALUE")) {
+                return valuesStartToken - 1;
+            }
         }
-        java.util.regex.Pattern p = java.util.regex.Pattern.compile(
-                "(?i)(?<![A-Za-z0-9_$])" + java.util.regex.Pattern.quote(logicTable) + "(?![A-Za-z0-9_$])");
-        return p.matcher(text).replaceFirst(java.util.regex.Matcher.quoteReplacement(actualTable));
+        for (int i = 0; i < tokens.size(); i++) {
+            if (tokens.get(i).is("VALUES") || tokens.get(i).is("VALUE")) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /** 路由结果单元：一次物理执行需要的数据源、逻辑表、实际表、SQL 与绑定参数。 */

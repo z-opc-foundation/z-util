@@ -318,8 +318,20 @@ public final class SqlStatementParser {
                     }
                     stmt.getInsertValueSpans().add(new int[]{k + 1, close});
                     k = close + 1;
-                } else {
+                    if (k >= n) {
+                        break;
+                    }
+                    if (tokens.get(k).isPunct(',')) {
+                        k++;
+                    } else {
+                        // 遇到 ON DUPLICATE KEY UPDATE / RETURNING 等尾随子句：停止扫描，
+                        // 避免将其中的函数括号（如 VALUES(amount)）误判为额外的 VALUES 行
+                        break;
+                    }
+                } else if (stmt.getInsertValueSpans().isEmpty()) {
                     k++;
+                } else {
+                    break;
                 }
             }
             stmt.setBatchInsert(stmt.getInsertValueSpans().size() > 1);

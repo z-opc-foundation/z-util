@@ -269,12 +269,22 @@ public class ShardingGapTest {
             Assertions.assertThrows(SQLFeatureNotSupportedException.class,
                     () -> c.prepareCall("{call do_something()}"));
 
+            // 事务契约：执行器每条 SQL 独立连接自动提交，不能静默伪装事务；
+            // setAutoCommit(false) / commit() / rollback() 必须显式拒绝（UnsupportedOperationException）
             Assertions.assertTrue(c.getAutoCommit());
-            c.setAutoCommit(false);
-            Assertions.assertFalse(c.getAutoCommit());
-            c.commit();
-            c.rollback();
             c.setAutoCommit(true);
+            Assertions.assertTrue(c.getAutoCommit());
+            UnsupportedOperationException autoCommitFalse = Assertions.assertThrows(
+                    UnsupportedOperationException.class, () -> c.setAutoCommit(false));
+            Assertions.assertTrue(autoCommitFalse.getMessage().contains("事务"));
+            Assertions.assertTrue(autoCommitFalse.getMessage().contains("ShardingJdbcDataSource"));
+            UnsupportedOperationException commit = Assertions.assertThrows(
+                    UnsupportedOperationException.class, c::commit);
+            Assertions.assertTrue(commit.getMessage().contains("伪事务"));
+            UnsupportedOperationException rollback = Assertions.assertThrows(
+                    UnsupportedOperationException.class, c::rollback);
+            Assertions.assertTrue(rollback.getMessage().contains("伪事务"));
+            Assertions.assertTrue(c.getAutoCommit());
 
             c.setReadOnly(true);
             Assertions.assertTrue(c.isReadOnly());

@@ -4,7 +4,8 @@ import com.zifang.util.db.sharding.ShardingException;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,15 +36,20 @@ public class InlineShardingAlgorithm implements ShardingAlgorithm {
         if (shardingValue.isRange()) {
             return new ArrayList<String>(availableTargetNames);
         }
+        // IN 列表需汇总所有取值命中的目标，不能命中首个即返回（否则会漏掉其他分片）
+        Set<String> matched = new LinkedHashSet<String>();
         for (Object value : shardingValue.getValues()) {
             String target = evaluate(value);
             for (String available : availableTargetNames) {
                 if (available.equals(target)) {
-                    return Collections.singletonList(available);
+                    matched.add(available);
                 }
             }
         }
-        throw new ShardingException("INLINE 表达式 " + expression + " 未命中任何目标: " + availableTargetNames);
+        if (matched.isEmpty()) {
+            throw new ShardingException("INLINE 表达式 " + expression + " 未命中任何目标: " + availableTargetNames);
+        }
+        return new ArrayList<String>(matched);
     }
 
     private String evaluate(Object value) {
