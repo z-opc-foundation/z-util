@@ -321,6 +321,12 @@ public final class ZOptimizer {
                 targets.add(insn.a);
             }
         }
+        // 异常处理器入口是运行时跳转目标：死代码清除与常量折叠不能把它们当作不可达代码删掉
+        for (ZChunk.TryHandler handler : chunk.handlers) {
+            if (handler.target >= 0) {
+                targets.add(handler.target);
+            }
+        }
         return targets;
     }
 
@@ -340,6 +346,18 @@ public final class ZOptimizer {
         }
         chunk.code.clear();
         chunk.code.addAll(next);
+        for (ZChunk.TryHandler handler : chunk.handlers) {
+            handler.start = remapBoundary(handler.start, pc, pc + removeLen, delta);
+            handler.end = remapBoundary(handler.end, pc, pc + removeLen, delta);
+            handler.target = remapBoundary(handler.target, pc, pc + removeLen, delta);
+        }
+    }
+
+    private static int remapBoundary(int pc, int from, int end, int delta) {
+        if (pc >= from && pc < end) {
+            return from;
+        }
+        return pc >= end ? pc + delta : pc;
     }
 
     private static ZInsn remap(ZInsn insn, int from, int end, int delta) {

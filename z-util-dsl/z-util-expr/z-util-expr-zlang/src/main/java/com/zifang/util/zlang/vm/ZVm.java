@@ -2,7 +2,9 @@ package com.zifang.util.zlang.vm;
 
 import com.zifang.util.zlang.ZBuiltins;
 import com.zifang.util.zlang.ZCapabilities;
+import com.zifang.util.zlang.ZCompiler;
 import com.zifang.util.zlang.ZLangException;
+import com.zifang.util.zlang.opt.ZOptimizer;
 import com.zifang.util.zlang.bytecode.ZChunk;
 import com.zifang.util.zlang.bytecode.ZFunctionProto;
 import com.zifang.util.zlang.bytecode.ZInsn;
@@ -43,6 +45,17 @@ public final class ZVm {
     private ZClosure lastProgram;
     /** 当前程序声明的能力集合（null=未声明=不受限；Script 级 caps 生效） */
     private java.util.Set<String> activeCaps;
+    /** 宿主注册的模块源码（模块名 → 源码），import 语句从这里解析 */
+    private final Map<String, String> moduleSources;
+    private final Map<String, Map<String, Object>> loadedModules = new LinkedHashMap<>();
+    private final java.util.Set<String> loadingModules = new java.util.HashSet<>();
+
+    // 资源预算（0 = 不限；默认调用深度 512 防止栈溢出，步数与时钟预算默认不限）
+    private long maxSteps = 0;
+    private int maxDepth = 512;
+    private long timeoutMillis = 0;
+    private long steps = 0;
+    private long deadlineNanos = 0;
 
     // 断点：函数名（program 入口用 "<main>"）→ 行号集合；null 函数名表示任意函数
     private final Map<String, java.util.Set<Integer>> breakpoints = new LinkedHashMap<>();
@@ -52,7 +65,48 @@ public final class ZVm {
     private ZDebugFrame lastBreakFrame;
 
     public ZVm(Map<String, Object> bindings) {
+        this(bindings, null);
+    }
+
+    public ZVm(Map<String, Object> bindings, Map<String, String> modules) {
         this.globals = bindings == null ? new LinkedHashMap<>() : bindings;
+        this.moduleSources = modules == null ? new LinkedHashMap<>() : modules;
+    }
+
+    // ---------------------------------------------------------------- 资源预算
+
+    /** 最大执行指令数（0 = 不限）；超出抛 E_LIMIT，不可被脚本 catch 拦截 */
+    public ZVm setMaxSteps(long maxSteps) {
+        this.maxSteps = maxSteps < 0 ? 0 : maxSteps;
+        return this;
+    }
+
+    /** 最大调用深度（0 = 不限；默认 512） */
+    public ZVm setMaxDepth(int maxDepth) {
+        this.maxDepth = maxDepth < 0 ? 0 : maxDepth;
+        return this;
+    }
+
+    /** 最大墙钟时长（毫秒，0 = 不限） */
+    public ZVm setTimeoutMillis(long timeoutMillis) {
+        this.timeoutMillis = timeoutMillis < 0 ? 0 : timeoutMillis;
+        return this;
+    }
+
+    public long maxSteps() {
+        return maxSteps;
+    }
+
+    public int maxDepth() {
+        return maxDepth;
+    }
+
+    public long timeoutMillis() {
+        return timeoutMillis;
+    }
+
+    public long steps() {
+        return steps;
     }
 
     // ---------------------------------------------------------------- 调试面
@@ -101,6 +155,9 @@ public final class ZVm {
         target.stepHook = this.stepHook;
         target.trace = this.trace;
         target.lastBreakFrame = this.lastBreakFrame;
+        target.maxSteps = this.maxSteps;
+        target.maxDepth = this.maxDepth;
+        target.timeoutMillis = this.timeoutMillis;
     }
 
     // ---------------------------------------------------------------- 执行入口
@@ -112,7 +169,12 @@ public final class ZVm {
         lastGlobalScope = global;
         // 脚本级能力声明生效（caps 未声明时保持不受限）
         this.activeCaps = program.capabilities;
+        resetBudget();
         ZFrame frame = new ZFrame("<main>", program, global);
+        return runFrame(frame);
+    }
+
+    private Object runFrame(ZFrame frame) {
         frames.push(frame);
         try {
             execute(frame);
@@ -122,6 +184,11 @@ public final class ZVm {
         } finally {
             frames.pop();
         }
+    }
+
+    private void resetBudget() {
+        steps = 0;
+        deadlineNanos = timeoutMillis > 0 ? System.nanoTime() + timeoutMillis * 1_000_000L : 0;
     }
 
     /** 取最近一次 run 后的全局作用域（脚本函数值可从这里取出） */
@@ -135,6 +202,9 @@ public final class ZVm {
 
     /** 宿主侧调用脚本函数闭包 */
     public Object callClosure(ZClosure closure, List<Object> args, int line) {
+        if (frames.isEmpty()) {
+            resetBudget();
+        }
         return invokeClosure(closure, args, line);
     }
 
@@ -146,6 +216,9 @@ public final class ZVm {
 
     private Object invokeClosure(ZClosure closure, List<Object> args, int line) {
         ZFunctionProto proto = closure.proto;
+        if (maxDepth > 0 && frames.size() >= maxDepth) {
+            throw ZLangException.of("E_LIMIT", "调用深度超限: 超过 " + maxDepth + " 层（检查无限递归，或调高 maxDepth 预算）", line);
+        }
         if (args.size() != proto.params.size()) {
             throw new ZLangException("函数 " + proto.name + " 期望 " + proto.params.size()
                     + " 个参数，实际 " + args.size() + " 个", line);
@@ -207,6 +280,7 @@ public final class ZVm {
         while (frame.pc < code.size()) {
             ZInsn insn = code.get(frame.pc);
             frame.lastLine = insn.line;
+            checkBudget(insn.line);
             if (trace) {
                 System.out.println("[zvm] " + frame.functionName + ":" + insn.line + " pc=" + frame.pc + " " + insn);
             }
@@ -218,12 +292,129 @@ public final class ZVm {
             if (stepHook != null) {
                 stepHook.onStep(new ZDebugFrame(this, frame, insn.line, depth));
             }
-            boolean jumped = step(frame, insn);
+            int execPc = frame.pc;
+            boolean jumped;
+            try {
+                jumped = step(frame, insn);
+            } catch (RuntimeException ex) {
+                if (handleRaised(frame, execPc, insn.line, ex)) {
+                    prevLine = -1;
+                    continue;
+                }
+                throw ex;
+            }
             if (jumped) {
                 prevLine = -1;
             } else {
                 frame.pc++;
             }
+        }
+    }
+
+    private void checkBudget(int line) {
+        steps++;
+        if (maxSteps > 0 && steps > maxSteps) {
+            throw ZLangException.of("E_LIMIT",
+                    "执行步数超限: 超过 " + maxSteps + " 条指令（检查死循环，或调高 maxSteps 预算）", line);
+        }
+        if (timeoutMillis > 0 && (steps & 1023L) == 0 && System.nanoTime() > deadlineNanos) {
+            throw ZLangException.of("E_LIMIT",
+                    "执行超时: 超过 " + timeoutMillis + " ms 预算（检查死循环，或调高 timeoutMillis 预算）", line);
+        }
+    }
+
+    /** 异常表分发：找到覆盖当前 PC 的处理器则清栈→压异常对象→跳转；预算类/调试中止异常不可被 catch 拦截 */
+    private boolean handleRaised(ZFrame frame, int pc, int line, RuntimeException ex) {
+        if (ex instanceof ZLangException) {
+            String code = ((ZLangException) ex).code();
+            if ("E_LIMIT".equals(code) || "E_DEBUG_ABORT".equals(code)) {
+                return false;
+            }
+        }
+        ZChunk.TryHandler matched = null;
+        for (ZChunk.TryHandler handler : frame.chunk.handlers) {
+            if (pc >= handler.start && pc < handler.end) {
+                matched = handler;
+                break;
+            }
+        }
+        if (matched == null) {
+            return false;
+        }
+        Map<String, Object> payload = exceptionPayload(frame, line, ex);
+        while (frame.stack.size() > matched.stackDepth) {
+            frame.stack.remove(frame.stack.size() - 1);
+        }
+        frame.stack.add(payload);
+        frame.pc = matched.target;
+        return true;
+    }
+
+    /** 异常 → 脚本可读对象：code / message / line / function / stack / hint */
+    private Map<String, Object> exceptionPayload(ZFrame frame, int line, RuntimeException ex) {
+        ZLangException zle = ex instanceof ZLangException
+                ? (ZLangException) ex
+                : new ZLangException(ex.getMessage() == null ? ex.toString() : ex.getMessage(), line, ex);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("code", zle.code());
+        payload.put("message", zle.rawMessage());
+        payload.put("line", zle.line() >= 0 ? zle.line() : line);
+        payload.put("function", zle.function() == null ? frame.functionName : zle.function());
+        payload.put("stack", zle.stack() == null ? stackTraceText() : zle.stack());
+        payload.put("hint", zle.hint());
+        return payload;
+    }
+
+    private static ZLangException throwValue(Object value, int line) {
+        if (value instanceof ZLangException) {
+            return (ZLangException) value;
+        }
+        if (value instanceof Map) {
+            Map<?, ?> map = (Map<?, ?>) value;
+            Object message = map.get("message");
+            Object code = map.get("code");
+            Object exLine = map.get("line");
+            int l = exLine instanceof Number ? ((Number) exLine).intValue() : line;
+            String msg = message == null ? ZRuntime.str(value) : ZRuntime.str(message);
+            String c = code instanceof String ? (String) code : "E_THROW";
+            return ZLangException.of(c, msg, l);
+        }
+        return ZLangException.of("E_THROW", ZRuntime.str(value), line);
+    }
+
+    /** 加载模块（宿主用 ZLang.module 注册的源码）：同 VM 内缓存，循环导入报错，导出模块顶层绑定 */
+    private Map<String, Object> loadModule(String name, int line) {
+        Map<String, Object> cached = loadedModules.get(name);
+        if (cached != null) {
+            return cached;
+        }
+        String source = moduleSources.get(name);
+        if (source == null) {
+            throw ZLangException.of("E_IMPORT", "未知模块: " + name + "（用 ZLang.module(name, source) 注册）", line);
+        }
+        if (!loadingModules.add(name)) {
+            throw ZLangException.of("E_IMPORT", "循环导入模块: " + name, line);
+        }
+        try {
+            ZChunk moduleChunk = ZCompiler.compile(source);
+            ZOptimizer.optimize(moduleChunk);
+            ZScope base = new ZScope(null);
+            base.putAll(globals);
+            ZScope moduleScope = new ZScope(base);
+            java.util.Set<String> prevCaps = activeCaps;
+            if (moduleChunk.capabilities != null) {
+                activeCaps = moduleChunk.capabilities;
+            }
+            try {
+                runFrame(new ZFrame("<module " + name + ">", moduleChunk, moduleScope));
+            } finally {
+                activeCaps = prevCaps;
+            }
+            Map<String, Object> exports = new LinkedHashMap<>(moduleScope.ownSnapshot());
+            loadedModules.put(name, exports);
+            return exports;
+        } finally {
+            loadingModules.remove(name);
         }
     }
 
@@ -368,6 +559,13 @@ public final class ZVm {
                 String name = frame.chunk.names.get(insn.a);
                 List<Object> args = popArgs(st, insn.b);
                 Object receiver = pop(st);
+                if (receiver instanceof Map) {
+                    Object member = ((Map<?, ?>) receiver).get(name);
+                    if (member instanceof ZClosure) {
+                        st.add(callFnValue(member, args, line));
+                        return false;
+                    }
+                }
                 ZBuiltins.Builtin builtin = ZBuiltins.lookup(name);
                 boolean builtinReceiver = receiver instanceof String || receiver instanceof List
                         || receiver instanceof Map || receiver instanceof ZRange;
@@ -525,6 +723,16 @@ public final class ZVm {
                     frame.pc = insn.a;
                     return true;
                 }
+                return false;
+            }
+            case THROW: {
+                Object value = pop(st);
+                throw throwValue(value, line);
+            }
+            case IMPORT: {
+                String moduleName = (String) frame.chunk.constants.get(insn.a);
+                String alias = frame.chunk.names.get(insn.b);
+                frame.scope.define(alias, loadModule(moduleName, line));
                 return false;
             }
             case MAKE_CLOSURE: {

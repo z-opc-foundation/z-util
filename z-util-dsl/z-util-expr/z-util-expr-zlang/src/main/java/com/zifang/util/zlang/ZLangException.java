@@ -106,6 +106,12 @@ public class ZLangException extends RuntimeException {
                 return "intent 只能在程序顶层声明一次，且使用非插值字符串";
             case "E_TYPE":
                 return "核对操作数类型（type(x) 可查询）";
+            case "E_THROW":
+                return "throw 抛出脚本异常；用 try/catch 捕获，异常对象含 code/message/line/function/stack/hint";
+            case "E_LIMIT":
+                return "执行预算耗尽（maxSteps/timeoutMillis/maxDepth）；检查死循环或无限递归，或通过 ZLang 调高预算";
+            case "E_IMPORT":
+                return "用 ZLang.module(name, source) 预注册模块源码；检查模块名拼写与循环导入";
             case "E_DEBUG_ABORT":
                 return "调试器 hook 返回 false 主动中止执行";
             default:
@@ -169,8 +175,20 @@ public class ZLangException extends RuntimeException {
         if (message.startsWith("调试器中止执行")) {
             return "E_DEBUG_ABORT";
         }
-        if (message.startsWith("赋值左侧") || message.startsWith("break/continue")) {
+        if (message.startsWith("赋值左侧") || message.startsWith("break") || message.startsWith("continue")
+                || message.startsWith("switch ") || message.startsWith("try 至少") || message.startsWith("import ")
+                || message.startsWith("throw 只能")) {
             return "E_SYNTAX";
+        }
+        if (message.startsWith("执行步数超限") || message.startsWith("执行超时")
+                || message.startsWith("调用深度超限")) {
+            return "E_LIMIT";
+        }
+        if (message.startsWith("未知模块") || message.startsWith("循环导入模块")) {
+            return "E_IMPORT";
+        }
+        if (message.startsWith("聚合只接受数值列")) {
+            return "E_TYPE";
         }
         if (message.startsWith("运算符") || message.startsWith("比较只支持")
                 || message.startsWith("类型 ") || message.startsWith("期望 string")

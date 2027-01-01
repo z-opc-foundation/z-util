@@ -122,6 +122,24 @@ public class ZTokenizer {
                 return sym(ZTokenType.KW_CAPS, t);
             case "KW_INTENT":
                 return sym(ZTokenType.KW_INTENT, t);
+            case "KW_TRY":
+                return sym(ZTokenType.KW_TRY, t);
+            case "KW_CATCH":
+                return sym(ZTokenType.KW_CATCH, t);
+            case "KW_FINALLY":
+                return sym(ZTokenType.KW_FINALLY, t);
+            case "KW_THROW":
+                return sym(ZTokenType.KW_THROW, t);
+            case "KW_SWITCH":
+                return sym(ZTokenType.KW_SWITCH, t);
+            case "KW_CASE":
+                return sym(ZTokenType.KW_CASE, t);
+            case "KW_DEFAULT":
+                return sym(ZTokenType.KW_DEFAULT, t);
+            case "KW_IMPORT":
+                return sym(ZTokenType.KW_IMPORT, t);
+            case "KW_AS":
+                return sym(ZTokenType.KW_AS, t);
             // 单字符符号
             case "ASSIGN":
                 return sym(ZTokenType.ASSIGN, t);
@@ -336,6 +354,24 @@ public class ZTokenizer {
                 return ZTokenType.KW_CAPS;
             case "intent":
                 return ZTokenType.KW_INTENT;
+            case "try":
+                return ZTokenType.KW_TRY;
+            case "catch":
+                return ZTokenType.KW_CATCH;
+            case "finally":
+                return ZTokenType.KW_FINALLY;
+            case "throw":
+                return ZTokenType.KW_THROW;
+            case "switch":
+                return ZTokenType.KW_SWITCH;
+            case "case":
+                return ZTokenType.KW_CASE;
+            case "default":
+                return ZTokenType.KW_DEFAULT;
+            case "import":
+                return ZTokenType.KW_IMPORT;
+            case "as":
+                return ZTokenType.KW_AS;
             default:
                 return null;
         }

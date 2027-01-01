@@ -58,10 +58,13 @@ public final class ZInsn {
                 break;
             case CALL_NAMED:
             case CALL_MEMBER:
+            case IMPORT:
                 sb.append(' ').append(a).append(',').append(b);
                 break;
             case ASSERT:
                 sb.append(' ').append(a == 1 ? "require" : a == 2 ? "ensure" : "check");
+                break;
+            case THROW:
                 break;
             default:
                 break;

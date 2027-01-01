@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  */
 final class Templates {
 
-    private static final Pattern WHOLE = Pattern.compile("^\\s*\\$\\{(.*)}\\s*$", Pattern.DOTALL);
+    private static final Pattern WHOLE = Pattern.compile("^\\s*\\$\\{([^{}]*)}\\s*$", Pattern.DOTALL);
 
     private static final Pattern PIECE = Pattern.compile("\\$\\{([^}]*)}");
 

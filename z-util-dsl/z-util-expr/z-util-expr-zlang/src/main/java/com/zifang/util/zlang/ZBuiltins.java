@@ -1,22 +1,30 @@
 package com.zifang.util.zlang;
 
 import com.zifang.util.zlang.vm.ZCaller;
+import com.zifang.util.zlang.vm.ZClosure;
 import com.zifang.util.zlang.vm.ZRange;
 import com.zifang.util.zlang.vm.ZRuntime;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * ZScript 内置函数表（白名单）
  * <p>
  * 类型：type/str/num/int/bool/isnull；集合：len/push/pop/keys/values/contains/
  * index_of/reverse/sort/map/filter/reduce/range_of；字符串：upper/lower/trim/
- * split/join/replace/substring/starts_with/ends_with/index_of_str；数学：
- * abs/min/max/floor/ceil/round/sqrt/pow；杂项：print/now。
+ * split/join/replace/substring/starts_with/ends_with；数学：
+ * abs/min/max/floor/ceil/round/sqrt/pow；杂项：print/now；
+ * 三 DSL 融合：query/shape；
+ * OBJ 原生整形算子：select/where/order/limit/one/group/fold/keyBy/tree/pivot/unpivot/get/set；
+ * OBJ 原生聚合：sum/avg/count/count_distinct/first/last/distinct。
+ * 整形与聚合统一委托 {@link ZEngine#shapeNative}，与 {@code shape(spec)} 共用同一 ObjEngine 语义。
  * 查不到即「未定义函数」，无动态注册面。
  */
 public final class ZBuiltins {
@@ -248,6 +256,347 @@ public final class ZBuiltins {
         // ---------- 三 DSL 融合：SQL 查询 / 对象整形 ----------
         reg("query", (i, a, l) -> ZEngine.query(i, a, l));
         reg("shape", (i, a, l) -> ZEngine.shape(i, a, l));
+
+        // ---------- OBJ 原生整形算子（委托 ObjEngine，字符串槽位为 EL，lambda 槽位由 ZEngine 桥接） ----------
+        reg("select", (i, a, l) -> {
+            Map<String, Object> spec = spec("select");
+            if (a.size() > 1) {
+                spec.put("fields", a.get(1));
+            }
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("where", (i, a, l) -> {
+            Map<String, Object> spec = spec("where");
+            spec.put("expr", arg(a, 1, l));
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("order", (i, a, l) -> {
+            Map<String, Object> spec = spec("order");
+            Object by = a.size() > 2 ? new ArrayList<>(a.subList(1, a.size())) : a.get(1);
+            spec.put("by", by);
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("limit", (i, a, l) -> {
+            Map<String, Object> spec = spec("limit");
+            spec.put("n", arg(a, 1, l));
+            if (a.size() > 2) {
+                spec.put("offset", a.get(2));
+            }
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("one", (i, a, l) -> {
+            Map<String, Object> spec = spec("one");
+            if (a.size() > 1) {
+                spec.put("index", a.get(1));
+            }
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("group", (i, a, l) -> {
+            Map<String, Object> spec = spec("group");
+            if (a.size() > 1 && a.get(1) != null) {
+                spec.put("by", a.get(1));
+            }
+            if (a.size() > 2 && a.get(2) != null) {
+                spec.put("agg", requireSpecMap(a.get(2), "group 的 agg", l));
+            }
+            if (a.size() > 3 && a.get(3) != null) {
+                mergeExtras(spec, requireSpecMap(a.get(3), "group 的 opts", l));
+            }
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("fold", (i, a, l) -> {
+            Map<String, Object> spec = spec("fold");
+            if (a.size() > 1 && a.get(1) != null) {
+                spec.put("agg", requireSpecMap(a.get(1), "fold 的 agg", l));
+            }
+            if (a.size() > 2 && a.get(2) != null) {
+                mergeExtras(spec, requireSpecMap(a.get(2), "fold 的 opts", l));
+            }
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("keyBy", (i, a, l) -> {
+            Map<String, Object> spec = spec("keyBy");
+            spec.put("key", arg(a, 1, l));
+            if (a.size() > 2 && a.get(2) != null) {
+                spec.put("into", a.get(2));
+            }
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("tree", (i, a, l) -> {
+            Map<String, Object> spec = spec("tree");
+            if (a.size() == 2 && a.get(1) instanceof Map) {
+                mergeExtras(spec, requireSpecMap(a.get(1), "tree 的配置", l));
+            } else {
+                spec.put("id", arg(a, 1, l));
+                spec.put("parent", arg(a, 2, l));
+                if (a.size() > 3 && a.get(3) != null) {
+                    spec.put("children", a.get(3));
+                }
+            }
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("pivot", (i, a, l) -> {
+            Map<String, Object> spec = spec("pivot");
+            if (a.size() == 2 && a.get(1) instanceof Map) {
+                mergeExtras(spec, requireSpecMap(a.get(1), "pivot 的配置", l));
+            } else {
+                if (a.size() > 1 && a.get(1) != null) {
+                    spec.put("by", a.get(1));
+                }
+                spec.put("on", arg(a, 2, l));
+                if (a.size() > 3 && a.get(3) != null) {
+                    spec.put("value", a.get(3));
+                }
+                if (a.size() > 4 && a.get(4) != null) {
+                    spec.put("agg", a.get(4));
+                }
+            }
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("unpivot", (i, a, l) -> {
+            Map<String, Object> spec = spec("unpivot");
+            if (a.size() == 2 && a.get(1) instanceof Map) {
+                mergeExtras(spec, requireSpecMap(a.get(1), "unpivot 的配置", l));
+            } else {
+                if (a.size() > 1 && a.get(1) != null) {
+                    spec.put("cols", a.get(1));
+                }
+                if (a.size() > 2 && a.get(2) != null) {
+                    spec.put("keep", a.get(2));
+                }
+                if (a.size() > 3 && a.get(3) != null) {
+                    spec.put("as", a.get(3));
+                }
+            }
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("get", (i, a, l) -> {
+            Map<String, Object> spec = spec("get");
+            spec.put("path", arg(a, 1, l));
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+        reg("set", (i, a, l) -> {
+            Map<String, Object> spec = spec("set");
+            spec.put("path", arg(a, 1, l));
+            Object value = arg(a, 2, l);
+            if (value instanceof ZClosure) {
+                spec.put("expr", value);
+            } else {
+                spec.put("value", value);
+            }
+            return ZEngine.shapeNative(i, spec, arg(a, 0, l), l);
+        });
+
+        // ---------- OBJ 原生聚合（与 Aggregates 语义一致：忽略 null、可选 distinct、整型 SUM 返回整数） ----------
+        reg("sum", (i, a, l) -> aggregate(i, a, l, "SUM"));
+        reg("avg", (i, a, l) -> aggregate(i, a, l, "AVG"));
+        reg("count", (i, a, l) -> {
+            if (a.size() == 1) {
+                Object rows = arg(a, 0, l);
+                if (rows instanceof List) {
+                    return ZRuntime.narrow(((List<?>) rows).size());
+                }
+                if (rows instanceof Map) {
+                    return ZRuntime.narrow(((Map<?, ?>) rows).size());
+                }
+                throw ZLangException.of("E_TYPE", "count() 需要 list 或 map，实际 " + ZRuntime.typeName(rows), l);
+            }
+            List<Object> values = aggValues(i, arg(a, 0, l), a.get(1), l);
+            if (a.size() > 2 && ZRuntime.truthy(a.get(2))) {
+                values = dedupe(values);
+            }
+            return ZRuntime.narrow(values.size());
+        });
+        reg("count_distinct", (i, a, l) -> {
+            Object selector = a.size() > 1 ? a.get(1) : null;
+            List<Object> values = dedupe(aggValues(i, arg(a, 0, l), selector, l));
+            return ZRuntime.narrow(values.size());
+        });
+        reg("first", (i, a, l) -> aggregate(i, a, l, "FIRST"));
+        reg("last", (i, a, l) -> aggregate(i, a, l, "LAST"));
+        reg("distinct", (i, a, l) -> {
+            Object input = arg(a, 0, l);
+            if (a.size() > 1 && a.get(1) != null) {
+                return new ArrayList<>(dedupe(aggValues(i, input, a.get(1), l)));
+            }
+            if (!(input instanceof List)) {
+                throw ZLangException.of("E_TYPE", "distinct() 需要 list，实际 " + ZRuntime.typeName(input), l);
+            }
+            Set<String> seen = new LinkedHashSet<>();
+            List<Object> out = new ArrayList<>();
+            for (Object item : (List<?>) input) {
+                if (seen.add(aggKey(item))) {
+                    out.add(item);
+                }
+            }
+            return out;
+        });
+    }
+
+    private static Map<String, Object> spec(String op) {
+        Map<String, Object> spec = new LinkedHashMap<>();
+        spec.put("op", op);
+        return spec;
+    }
+
+    private static Map<String, Object> requireSpecMap(Object v, String what, int line) {
+        if (!(v instanceof Map)) {
+            throw ZLangException.of("E_TYPE", what + " 必须是 map，实际 " + ZRuntime.typeName(v), line);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : ((Map<?, ?>) v).entrySet()) {
+            out.put(String.valueOf(entry.getKey()), entry.getValue());
+        }
+        return out;
+    }
+
+    private static void mergeExtras(Map<String, Object> spec, Map<String, Object> extras) {
+        for (Map.Entry<String, Object> entry : extras.entrySet()) {
+            if (!"op".equals(entry.getKey())) {
+                spec.put(entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
+    private static Object aggregate(ZCaller caller, List<Object> a, int line, String name) {
+        Object rows = arg(a, 0, line);
+        Object selector = a.size() > 1 ? a.get(1) : null;
+        boolean distinct = a.size() > 2 && ZRuntime.truthy(a.get(2));
+        List<Object> values = aggValues(caller, rows, selector, line);
+        if (distinct) {
+            values = dedupe(values);
+        }
+        switch (name) {
+            case "FIRST":
+                return values.isEmpty() ? null : values.get(0);
+            case "LAST":
+                return values.isEmpty() ? null : values.get(values.size() - 1);
+            case "SUM": {
+                double sum = 0d;
+                boolean integral = true;
+                for (Object v : values) {
+                    sum += aggNumber(v, line);
+                    integral &= aggIntegral(v);
+                }
+                return integral ? ZRuntime.narrow((long) sum) : (Object) sum;
+            }
+            case "AVG": {
+                if (values.isEmpty()) {
+                    return null;
+                }
+                double sum = 0d;
+                for (Object v : values) {
+                    sum += aggNumber(v, line);
+                }
+                return sum / values.size();
+            }
+            default:
+                throw new ZLangException("未知聚合: " + name, line);
+        }
+    }
+
+    /** 取聚合值序列：selector 为字段/点路径字符串或接收当前行的 lambda；null 表示直接聚合 list 元素；忽略 null */
+    private static List<Object> aggValues(ZCaller caller, Object rowsArg, Object selector, int line) {
+        if (rowsArg instanceof Map && selector == null) {
+            throw ZLangException.of("E_TYPE", "聚合需要 list 输入，实际 " + ZRuntime.typeName(rowsArg), line);
+        }
+        if (!(rowsArg instanceof List)) {
+            throw ZLangException.of("E_TYPE", "聚合需要 list 输入，实际 " + ZRuntime.typeName(rowsArg), line);
+        }
+        if (selector != null && !(selector instanceof String) && !(selector instanceof ZClosure)) {
+            throw ZLangException.of("E_TYPE", "聚合选择器必须是字段名或 lambda，实际 "
+                    + ZRuntime.typeName(selector), line);
+        }
+        List<?> rows = (List<?>) rowsArg;
+        List<Object> values = new ArrayList<>(rows.size());
+        for (Object row : rows) {
+            Object v;
+            if (selector == null) {
+                v = row;
+            } else if (selector instanceof ZClosure) {
+                v = caller.call(selector, listOf(row), line);
+            } else {
+                v = pathValue(row, (String) selector);
+            }
+            v = ZRuntime.adapt(v);
+            if (v != null) {
+                values.add(v);
+            }
+        }
+        return values;
+    }
+
+    private static List<Object> dedupe(List<Object> values) {
+        Set<String> seen = new LinkedHashSet<>();
+        List<Object> out = new ArrayList<>(values.size());
+        for (Object v : values) {
+            if (seen.add(aggKey(v))) {
+                out.add(v);
+            }
+        }
+        return out;
+    }
+
+    /** 与 OBJ Values.key 一致：同值 Long/Integer/Double 归到同一键 */
+    private static String aggKey(Object v) {
+        if (v == null) {
+            return "";
+        }
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            if (d == Math.floor(d) && !Double.isInfinite(d)) {
+                return String.valueOf((long) d);
+            }
+        }
+        return String.valueOf(v);
+    }
+
+    private static double aggNumber(Object v, int line) {
+        if (!(v instanceof Number)) {
+            throw ZLangException.of("E_TYPE", "聚合只接受数值列, 实际拿到 " + ZRuntime.typeName(v) + ": " + v, line);
+        }
+        return ((Number) v).doubleValue();
+    }
+
+    private static boolean aggIntegral(Object v) {
+        if (v instanceof Integer || v instanceof Long || v instanceof Short || v instanceof Byte) {
+            return true;
+        }
+        if (v instanceof java.math.BigDecimal) {
+            return ((java.math.BigDecimal) v).scale() <= 0;
+        }
+        double d = ((Number) v).doubleValue();
+        return d == Math.floor(d) && !Double.isInfinite(d);
+    }
+
+    private static Object pathValue(Object root, String path) {
+        if (path == null || path.isEmpty()) {
+            return root;
+        }
+        Object current = root;
+        for (String seg : path.split("\\.")) {
+            if (current == null) {
+                return null;
+            }
+            if (current instanceof Map) {
+                current = ((Map<?, ?>) current).get(seg);
+            } else if (current instanceof List) {
+                List<?> list = (List<?>) current;
+                int index;
+                try {
+                    index = Integer.parseInt(seg);
+                } catch (NumberFormatException e) {
+                    return null;
+                }
+                if (index < 0 || index >= list.size()) {
+                    return null;
+                }
+                current = list.get(index);
+            } else {
+                return null;
+            }
+        }
+        return current;
     }
 
     private static void reg(String name, Builtin builtin) {

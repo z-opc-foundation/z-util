@@ -48,6 +48,16 @@ KW_REQUIRE: 'require';
 KW_ENSURE: 'ensure';
 KW_CAPS: 'caps';
 KW_INTENT: 'intent';
+// 脚本执行：异常 / 多分支 / 模块
+KW_TRY: 'try';
+KW_CATCH: 'catch';
+KW_FINALLY: 'finally';
+KW_THROW: 'throw';
+KW_SWITCH: 'switch';
+KW_CASE: 'case';
+KW_DEFAULT: 'default';
+KW_IMPORT: 'import';
+KW_AS: 'as';
 
 // 单字符符号
 ASSIGN: '=';

@@ -21,6 +21,23 @@ public final class ZChunk {
     public java.util.Set<String> capabilities;
     /** 能力声明所在行号（错误定位用，-1=未声明） */
     public int capabilitiesLine = -1;
+    /** try/catch/finally 异常处理表：按编译顺序排列（内层在前），异常时取第一条覆盖当前 PC 的处理器 */
+    public final List<TryHandler> handlers = new ArrayList<>();
+
+    /** 异常处理器表项：PC ∈ [start, end) 抛异常时清栈到 stackDepth 并把异常对象压栈后跳到 target */
+    public static final class TryHandler {
+        public int start;
+        public int end;
+        public int target;
+        public int stackDepth;
+
+        public TryHandler(int start, int end, int target, int stackDepth) {
+            this.start = start;
+            this.end = end;
+            this.target = target;
+            this.stackDepth = stackDepth;
+        }
+    }
 
     public int emit(ZOpcode op, int a, int b, int line) {
         code.add(new ZInsn(op, a, b, line));
@@ -107,6 +124,12 @@ public final class ZChunk {
                 case CALL_MEMBER: {
                     String n = insn.a < names.size() ? names.get(insn.a) : "<bad>";
                     sb.append(' ').append(n).append(" argc=").append(insn.b);
+                    break;
+                }
+                case IMPORT: {
+                    Object mod = insn.a < constants.size() ? constants.get(insn.a) : "<bad>";
+                    String alias = insn.b < names.size() ? names.get(insn.b) : "<bad>";
+                    sb.append(' ').append(mod).append(" as ").append(alias);
                     break;
                 }
                 case MAKE_LIST:

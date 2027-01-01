@@ -70,6 +70,7 @@ DB → [SQL 引擎] 二维表 → [OBJ 引擎 + EL 表达式] 高维对象 → �
 - **值模型收敛**：`ZEngine.adapt` 把宿主结果递归收敛进 ZScript 值模型——`Long`/`Integer` 窄化、`BigDecimal`（`scale<=0` 转整型否则 `double`）、`Float`→`double`、`Short`/`Byte`→`int`、`Object[]`→`List`，所以 `query`/`shape` 的产物可直接参与脚本算术与比较；
 - **错误口径**：`shape` 的 `ObjException` 包装为 `ZLangException("shape 执行失败: ...", line)`，`query` 的 `SqlException` 包装为 `ZLangException("query 执行失败: ...", line)`，行号定位到脚本调用点；`ObjFunction` 内的脚本 lambda 抛出的 `ZLangException` 原样透传；
 - **能力归属**：`query` / `shape` 与 `map`/`filter` 同为纯计算内置，`ZCapabilities.builtinCapability` 返回 `null`，不受 `caps []` 门禁拦截。
+- **OBJ 原生化（2027-01-01，详见 `14-zlang-script-execution.md`）**：`ZBuiltins` 新增 13 个整形内置（`select/where/order/limit/one/group/fold/keyBy/tree/pivot/unpivot/get/set`）与 7 个聚合内置（`sum/avg/count/count_distinct/first/last/distinct`），全部经 `ZEngine.shapeNative` 委托 OBJ 引擎（语义唯一），内置白名单 40→**60**；同时修复 `Templates.WHOLE` 贪婪正则对多段模板 `${name}:${score}` 的误判（收紧为 `^\s*\$\{([^{}]*)\}\s*$`）。
 
 ### 4.1 模板槽位与 ZScript 字符串插值
 
@@ -110,6 +111,6 @@ Object out = ZLang.create().eval("""
 
 ## 7. 测试守卫
 
-- `z-util-expr-obj`：原有 47 个测试全绿；新增 `ObjFunctionTest`（7）：行级/聚合级/模板级函数槽位、resolver 解析宿主可调用值、EL 原文槽位兼容；
-- `z-util-expr-zlang`：原有 74 个测试全绿；新增 `ZLangFusionTest`（14）：EL 表达式即原生表达式、`query` 建表与聚合、`shape` EL 字符串槽位与 lambda 槽位、闭包捕获作用域、group/fold/pivot/keyBy/tree/set/map 函数槽位、`from.table`/`from.sql` 配 `tables`、错误行号与错误码、`caps []` 放行纯计算；
+- `z-util-expr-obj`：原有 47 个测试全绿（2027-01-01 已增至 64，见 `14-zlang-script-execution.md`）；新增 `ObjFunctionTest`（7）：行级/聚合级/模板级函数槽位、resolver 解析宿主可调用值、EL 原文槽位兼容；
+- `z-util-expr-zlang`：原有 74 个测试全绿（2027-01-01 已增至 136，见 `14-zlang-script-execution.md`）；新增 `ZLangFusionTest`（14）：EL 表达式即原生表达式、`query` 建表与聚合、`shape` EL 字符串槽位与 lambda 槽位、闭包捕获作用域、group/fold/pivot/keyBy/tree/set/map 函数槽位、`from.table`/`from.sql` 配 `tables`、错误行号与错误码、`caps []` 放行纯计算；
 - 下游回归：`z-util-flow`（272）、`z-util-jdbc`（176）、`z-util-strategy`（137）全绿，`z-util-expr-sql` 去掉 core 依赖（TRIM 内联 JDK trim）后 358 个测试保持全绿。

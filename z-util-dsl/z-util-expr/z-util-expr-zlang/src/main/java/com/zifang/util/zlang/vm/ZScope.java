@@ -63,6 +63,11 @@ public final class ZScope {
         return out;
     }
 
+    /** 当前作用域自身的变量快照（不含父链；模块导出用） */
+    public Map<String, Object> ownSnapshot() {
+        return new LinkedHashMap<>(values);
+    }
+
     public void putAll(Map<String, Object> source) {
         if (source != null) {
             values.putAll(source);

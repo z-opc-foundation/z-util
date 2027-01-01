@@ -88,6 +88,22 @@ public final class ZEngine {
     }
 
     /**
+     * 原生整形算子的统一入口：{@code select/where/order/...} 内置函数在 ZBuiltins 里把参数
+     * 组装成 OBJ spec，直接交给同一个 {@link ObjEngine} 执行，语义与 {@code shape()} 完全一致。
+     */
+    public static Object shapeNative(ZCaller caller, Object spec, Object input, int line) {
+        ObjEngine engine = new ObjEngine(TableSource.none(), v -> v instanceof ZClosure
+                ? closure(caller, (ZClosure) v, line) : null);
+        try {
+            return adapt(engine.shape(spec, input));
+        } catch (ZLangException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new ZLangException("shape 执行失败: " + e.getMessage(), line, e);
+        }
+    }
+
+    /**
      * ZScript 闭包 → 槽位函数：0 参闭包不收上下文，1 参收当前行 / 行数组 / 模板上下文。
      * 上下文先经 {@link #adapt} 收敛进值模型——from.sql 里 AVG 之类的 BigDecimal 若漏进来，
      * 脚本里的算术与比较会因为不认它而出错或静默判 false。

@@ -30,8 +30,16 @@ public final class ZCompiler {
 
     private final ZChunk chunk;
     private final List<LoopContext> loops = new ArrayList<>();
+    /** break 作用域栈：循环与 switch 共享 break 目标；continue 只认 loops */
+    private final Deque<BreakContext> breakScopes = new ArrayDeque<>();
+    /** 当前语句所在的 finally 块（栈顶为最内层）：return/break/continue 退出时内联执行 */
+    final Deque<ASTNode> pendingFinals = new ArrayDeque<>();
+    /** 编译器生成的临时变量序号（switch 判别值 / 异常暂存） */
+    private int tempCounter = 0;
     /** 嵌套函数编译深度：0=程序顶层层（intent/caps 只能在此声明），函数体为 1 */
     int functionDepth = 0;
+    /** 当前嵌套的 for-in 循环数：每个循环在 VM 栈上留下一个迭代器，异常处理器截栈时要保住它们 */
+    int iterDepth = 0;
 
     /** 已被提升为函数契约的 require/ensure 节点（函数体遍历时跳过，避免重复求值） */
     private final java.util.Set<ASTNode> hoistedContracts =
@@ -48,11 +56,27 @@ public final class ZCompiler {
         hoistedContracts.add(node);
     }
 
-    /** 循环上下文：break 跳到 end；continue 跳到 continueTarget */
+    /** 循环上下文：continue 跳到 continueTarget；break 目标共享 BreakContext */
     static final class LoopContext {
         int continueTarget = -1;
-        final List<Integer> breakJumps = new ArrayList<>();
         final List<Integer> continueJumps = new ArrayList<>();
+        final BreakContext breaks;
+        final int finalDepth;
+
+        LoopContext(BreakContext breaks, int finalDepth) {
+            this.breaks = breaks;
+            this.finalDepth = finalDepth;
+        }
+    }
+
+    /** break 作用域上下文（循环 / switch）：break 跳到 end；finalDepth 记录进入时的 finally 嵌套深度 */
+    static final class BreakContext {
+        final List<Integer> breakJumps = new ArrayList<>();
+        final int finalDepth;
+
+        BreakContext(int finalDepth) {
+            this.finalDepth = finalDepth;
+        }
     }
 
     ZCompiler() {
@@ -194,20 +218,81 @@ public final class ZCompiler {
     }
 
     LoopContext pushLoop() {
-        LoopContext ctx = new LoopContext();
+        BreakContext breaks = new BreakContext(pendingFinals.size());
+        breakScopes.push(breaks);
+        LoopContext ctx = new LoopContext(breaks, pendingFinals.size());
         loops.add(ctx);
         return ctx;
     }
 
     void popLoop() {
         loops.remove(loops.size() - 1);
+        breakScopes.pop();
     }
 
     LoopContext currentLoop(int line) {
         if (loops.isEmpty()) {
-            throw new ZLangException("break/continue 只能在循环内使用", line);
+            throw new ZLangException("continue 只能在循环内使用", line);
         }
         return loops.get(loops.size() - 1);
+    }
+
+    BreakContext pushBreakScope() {
+        BreakContext ctx = new BreakContext(pendingFinals.size());
+        breakScopes.push(ctx);
+        return ctx;
+    }
+
+    void popBreakScope() {
+        breakScopes.pop();
+    }
+
+    BreakContext currentBreak(int line) {
+        if (breakScopes.isEmpty()) {
+            throw new ZLangException("break 只能在循环或 switch 内使用", line);
+        }
+        return breakScopes.peek();
+    }
+
+    void pushFinally(ASTNode finallyBlock) {
+        pendingFinals.push(finallyBlock);
+    }
+
+    void popFinally() {
+        pendingFinals.pop();
+    }
+
+    /** 内联编译当前待执行的 finally 块（由内向外）；编译期间清空栈避免 return-in-finally 递归 */
+    void emitPendingFinals(int count) {
+        if (count <= 0 || pendingFinals.isEmpty()) {
+            return;
+        }
+        List<ASTNode> toRun = new ArrayList<>();
+        int n = 0;
+        for (ASTNode f : pendingFinals) {
+            if (n++ >= count) {
+                break;
+            }
+            toRun.add(f);
+        }
+        Deque<ASTNode> saved = new ArrayDeque<>(pendingFinals);
+        pendingFinals.clear();
+        try {
+            for (ASTNode block : toRun) {
+                ZHandler.BLOCK.compileBlock(this, block);
+            }
+        } finally {
+            pendingFinals.clear();
+            pendingFinals.addAll(saved);
+        }
+    }
+
+    void addHandler(int start, int end, int target) {
+        chunk.handlers.add(new ZChunk.TryHandler(start, end, target, iterDepth));
+    }
+
+    String tempName(String hint) {
+        return "__z_" + hint + "_" + (++tempCounter);
     }
 
     void emitImplicitReturn() {

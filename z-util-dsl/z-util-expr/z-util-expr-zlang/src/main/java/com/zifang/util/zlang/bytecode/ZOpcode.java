@@ -113,6 +113,10 @@ public enum ZOpcode {
     JUMP_IF_NULL,
     /** 弹出条件，不为 null 时跳转（a=目标 PC） */
     JUMP_IF_NOT_NULL,
+    /** 抛出异常：栈 [value] → []；字符串为消息，Map 可携带 code/message/line；非可捕获码（E_LIMIT/E_DEBUG_ABORT）例外 */
+    THROW,
+    /** 导入模块：a=常量池中模块名下标，b=名字池中绑定名下标；执行模块后把其顶层导出绑成对象 */
+    IMPORT,
 
     // ---------- 函数与返回 ----------
     /** 创建闭包（a=常量池中 ZFunctionProto 的下标） */

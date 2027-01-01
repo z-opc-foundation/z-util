@@ -142,7 +142,9 @@ public enum ZHandler {
             loop.continueTarget = loopStart;
             int next = c.emit(ZOpcode.ITER_NEXT, -1, n.getLine());
             c.emit(ZOpcode.DEFINE, c.chunk().addName(varName), n.getLine());
+            c.iterDepth++;
             c.compileExpr(body);
+            c.iterDepth--;
             c.emit(ZOpcode.JUMP, loopStart, n.getLine());
             int end = c.here();
             c.patch(next, end);
@@ -186,6 +188,8 @@ public enum ZHandler {
             } else {
                 c.compileExpr(value);
             }
+            // finally 语义：return 退出前按由内向外内联执行所有待执行 finally（返回值留在栈底）
+            c.emitPendingFinals(c.pendingFinals.size());
             // 后置契约覆盖所有显式 return 出口：返回值留在栈上，ASSERT 只消耗自身的 cond/msg
             if (c.activeEnsures != null) {
                 for (ASTNode ens : c.activeEnsures) {
@@ -198,14 +202,16 @@ public enum ZHandler {
     BREAK {
         @Override
         public void compile(ZCompiler c, ASTNode n) {
-            ZCompiler.LoopContext loop = c.currentLoop(n.getLine());
-            loop.breakJumps.add(c.emitJump(ZOpcode.JUMP, n.getLine()));
+            ZCompiler.BreakContext ctx = c.currentBreak(n.getLine());
+            c.emitPendingFinals(c.pendingFinals.size() - ctx.finalDepth);
+            ctx.breakJumps.add(c.emitJump(ZOpcode.JUMP, n.getLine()));
         }
     },
     CONTINUE {
         @Override
         public void compile(ZCompiler c, ASTNode n) {
             ZCompiler.LoopContext loop = c.currentLoop(n.getLine());
+            c.emitPendingFinals(c.pendingFinals.size() - loop.finalDepth);
             if (loop.continueTarget >= 0) {
                 loop.continueJumps.add(c.emit(ZOpcode.JUMP, loop.continueTarget, n.getLine()));
             } else {
@@ -291,6 +297,241 @@ public enum ZHandler {
             String text = token != null && token.value != null ? String.valueOf(token.value)
                     : stringNode == null ? "" : stringNode.getText();
             c.chunk().intent = text;
+        }
+    },
+    // ---------------- 脚本执行：异常 / 多分支 / 模块 ----------------
+    TRY {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            int line = n.getLine();
+            ASTNode tryBlock = null;
+            ASTNode catchClause = null;
+            ASTNode finallyClause = null;
+            for (ASTNode k : n.getChildren()) {
+                switch (k.getType()) {
+                    case "block":
+                        if (tryBlock == null) {
+                            tryBlock = k;
+                        }
+                        break;
+                    case "catchClause":
+                        catchClause = k;
+                        break;
+                    case "finallyClause":
+                        finallyClause = k;
+                        break;
+                    default:
+                        break;
+                }
+            }
+            ASTNode catchBlock = null;
+            String catchVar = null;
+            if (catchClause != null) {
+                for (ASTNode k : catchClause.getChildren()) {
+                    if ("IDENT".equals(k.getType())) {
+                        catchVar = k.getText();
+                    } else if ("block".equals(k.getType())) {
+                        catchBlock = k;
+                    }
+                }
+            }
+            ASTNode finallyBlock = null;
+            if (finallyClause != null) {
+                for (ASTNode k : finallyClause.getChildren()) {
+                    if ("block".equals(k.getType())) {
+                        finallyBlock = k;
+                    }
+                }
+            }
+            if (catchBlock == null && finallyBlock == null) {
+                throw ZLangException.of("E_SYNTAX", "try 至少需要 catch 或 finally 子句", line);
+            }
+            int tryStart = c.here();
+            if (finallyBlock != null) {
+                c.pushFinally(finallyBlock);
+            }
+            c.compileExpr(tryBlock);
+            int tryEnd = c.here();
+            if (catchBlock != null) {
+                int jumpOverCatch = c.emitJump(ZOpcode.JUMP, line);
+                int catchTarget = c.here();
+                c.addHandler(tryStart, tryEnd, catchTarget);
+                if (catchVar != null) {
+                    c.emit(ZOpcode.DEFINE, c.chunk().addName(catchVar), line);
+                } else {
+                    c.emit(ZOpcode.POP, line);
+                }
+                c.compileExpr(catchBlock);
+                int catchEnd = c.here();
+                if (finallyBlock != null) {
+                    c.popFinally();
+                    // try 正常结束与 catch 正常结束都落到 finally 正常段
+                    c.patch(jumpOverCatch);
+                    c.compileExpr(finallyBlock);
+                    int jumpAfterFinally = c.emitJump(ZOpcode.JUMP, line);
+                    // try 或 catch 内再抛异常：先跑 finally 再把原异常重新抛出
+                    int finallyOnException = c.here();
+                    c.addHandler(tryStart, catchEnd, finallyOnException);
+                    String exName = c.tempName("ex");
+                    int exIdx = c.chunk().addName(exName);
+                    c.emit(ZOpcode.DEFINE, exIdx, line);
+                    c.compileExpr(finallyBlock);
+                    c.emit(ZOpcode.LOAD, exIdx, line);
+                    c.emit(ZOpcode.THROW, line);
+                    c.patch(jumpAfterFinally);
+                } else {
+                    c.patch(jumpOverCatch);
+                }
+            } else {
+                // try/finally：无 catch
+                c.popFinally();
+                int jumpOverHandler = c.emitJump(ZOpcode.JUMP, line);
+                int handlerTarget = c.here();
+                c.addHandler(tryStart, tryEnd, handlerTarget);
+                String exName = c.tempName("ex");
+                int exIdx = c.chunk().addName(exName);
+                c.emit(ZOpcode.DEFINE, exIdx, line);
+                c.compileExpr(finallyBlock);
+                c.emit(ZOpcode.LOAD, exIdx, line);
+                c.emit(ZOpcode.THROW, line);
+                c.patch(jumpOverHandler);
+                c.compileExpr(finallyBlock);
+            }
+        }
+    },
+    THROW {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            ASTNode value = kids.size() > 1 ? kids.get(1) : null;
+            if (value == null) {
+                c.emit(ZOpcode.NULL, n.getLine());
+            } else {
+                c.compileExpr(value);
+            }
+            c.emit(ZOpcode.THROW, n.getLine());
+        }
+    },
+    SWITCH {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            ASTNode discriminant = null;
+            ASTNode content = null;
+            for (ASTNode k : kids) {
+                if ("switchContent".equals(k.getType())) {
+                    content = k;
+                } else if (discriminant == null && !isLineTerminator(k) && !"LBRACE".equals(k.getType())
+                        && !"RBRACE".equals(k.getType()) && !isKeyword(k)) {
+                    discriminant = k;
+                }
+            }
+            // 拆成 case 子句：switchLabel 开新子句，后续 statement 归入当前子句
+            List<ASTNode> caseLabels = new ArrayList<>();
+            List<List<ASTNode>> caseBodies = new ArrayList<>();
+            ASTNode defaultLabel = null;
+            int defaultIndex = -1;
+            if (content != null) {
+                for (ASTNode child : content.getChildren()) {
+                    String type = child.getType();
+                    if (isLineTerminator(child)) {
+                        continue;
+                    }
+                    if ("switchLabel".equals(type)) {
+                        List<ASTNode> lk = child.getChildren();
+                        boolean isDefault = lk.size() > 0 && "KW_DEFAULT".equals(lk.get(0).getType());
+                        ASTNode expr = null;
+                        for (int i = 1; i < lk.size(); i++) {
+                            if (!"COLON".equals(lk.get(i).getType()) && !isLineTerminator(lk.get(i))) {
+                                expr = lk.get(i);
+                                break;
+                            }
+                        }
+                        if (isDefault) {
+                            defaultLabel = child;
+                            defaultIndex = caseLabels.size();
+                            caseLabels.add(null);
+                            caseBodies.add(new ArrayList<>());
+                        } else {
+                            caseLabels.add(expr);
+                            caseBodies.add(new ArrayList<>());
+                        }
+                        continue;
+                    }
+                    if ("statement".equals(type)) {
+                        if (caseBodies.isEmpty()) {
+                            throw ZLangException.of("E_SYNTAX", "switch 内语句必须位于 case/default 之后", child.getLine());
+                        }
+                        caseBodies.get(caseBodies.size() - 1).add(child);
+                    }
+                }
+            }
+            String tempName = c.tempName("switch");
+            int tempIdx = c.chunk().addName(tempName);
+            if (discriminant == null) {
+                c.emit(ZOpcode.NULL, n.getLine());
+            } else {
+                c.compileExpr(discriminant);
+            }
+            c.emit(ZOpcode.STORE, tempIdx, n.getLine());
+            List<Integer> caseJumps = new ArrayList<>();
+            for (ASTNode label : caseLabels) {
+                if (label == null) {
+                    caseJumps.add(-1);
+                    continue;
+                }
+                c.emit(ZOpcode.LOAD, tempIdx, label.getLine());
+                c.compileExpr(label);
+                c.emit(ZOpcode.EQ, label.getLine());
+                caseJumps.add(c.emitJump(ZOpcode.JUMP_IF_TRUE, label.getLine()));
+            }
+            int defaultOrEndJump = c.emitJump(ZOpcode.JUMP, n.getLine());
+            ZCompiler.BreakContext breaks = c.pushBreakScope();
+            int defaultBodyPc = -1;
+            for (int i = 0; i < caseBodies.size(); i++) {
+                int bodyStart = c.here();
+                if (i == defaultIndex) {
+                    defaultBodyPc = bodyStart;
+                } else {
+                    c.patch(caseJumps.get(i), bodyStart);
+                }
+                for (ASTNode stmt : caseBodies.get(i)) {
+                    ZHandler.dispatch(c, stmt);
+                }
+            }
+            int end = c.here();
+            c.patch(defaultOrEndJump, defaultBodyPc >= 0 ? defaultBodyPc : end);
+            for (int jump : breaks.breakJumps) {
+                c.patch(jump, end);
+            }
+            c.popBreakScope();
+        }
+    },
+    IMPORT {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            List<ASTNode> kids = n.getChildren();
+            String moduleName = null;
+            String alias = null;
+            boolean seenAs = false;
+            for (ASTNode k : kids) {
+                if ("KW_AS".equals(k.getType())) {
+                    seenAs = true;
+                } else if ("IDENT".equals(k.getType())) {
+                    if (moduleName == null) {
+                        moduleName = k.getText();
+                        alias = moduleName;
+                    } else if (seenAs) {
+                        alias = k.getText();
+                    }
+                }
+            }
+            if (moduleName == null) {
+                throw ZLangException.of("E_SYNTAX", "import 缺少模块名", n.getLine());
+            }
+            int modConst = c.chunk().addConst(moduleName);
+            int aliasIdx = c.chunk().addName(alias);
+            c.emit(ZOpcode.IMPORT, modConst, aliasIdx, n.getLine());
         }
     },
     ASSIGNMENT {
@@ -606,9 +847,16 @@ public enum ZHandler {
                 }
             }
             ASTNode key = kids.get(0);
-            // 裸标识符键 host: ... 等价字符串键 "host"
+            // 裸标识符键 host: ... 等价字符串键 "host"；引号字符串键直接按字符串字面量产出
             if (colon == 1 && "IDENT".equals(key.getType())) {
                 c.emitConst(key.getText(), key.getLine());
+            } else if (colon == 1 && ("DqString".equals(key.getType()) || "SqString".equals(key.getType()))) {
+                ZToken token = c.tokenOf(key);
+                if (token != null && token.type == ZTokenType.INTERP_STRING) {
+                    compileInterp(c, token, key.getLine());
+                } else {
+                    c.emitConst(token != null ? token.value : key.getText(), key.getLine());
+                }
             } else {
                 c.compileExpr(key);
             }
@@ -688,6 +936,14 @@ public enum ZHandler {
                 return CAPS;
             case "intentStmt":
                 return INTENT;
+            case "tryStmt":
+                return TRY;
+            case "throwStmt":
+                return THROW;
+            case "switchStmt":
+                return SWITCH;
+            case "importStmt":
+                return IMPORT;
             case "assignment":
                 return ASSIGNMENT;
             case "exprStmt":
@@ -914,7 +1170,7 @@ public enum ZHandler {
     }
 
     static void patchLoop(ZCompiler c, ZCompiler.LoopContext loop, int end) {
-        for (int jump : loop.breakJumps) {
+        for (int jump : loop.breaks.breakJumps) {
             c.patch(jump, end);
         }
         for (int jump : loop.continueJumps) {

@@ -22,7 +22,10 @@ import java.util.Map;
  * 花括号/美元花括号字符串插值；Elvis、安全导航、方法式内置调用；
  * 语法糖：{@code ??} 空合并、{@code **} 幂、{@code +=}-{@code %=} 复合赋值、
  * {@code and/or/not} 关键字、{@code ->} lambda、{@code in} 成员判定；
- * Java 对象绑定后的属性访问与方法调用；40 个内置函数白名单。
+ * Java 对象绑定后的属性访问与方法调用；try/catch/finally、throw、switch/case/default、
+ * import 模块、执行预算（maxSteps/maxDepth/timeoutMillis）；60 个内置函数白名单
+ * （含 OBJ 原生整形算子 select/where/order/limit/one/group/fold/keyBy/tree/pivot/unpivot/get/set
+ * 与聚合 sum/avg/count/count_distinct/first/last/distinct）。
  * <p>
  * 闭包语义（注意）：lambda 按变量槽捕获词法作用域（同 JS {@code var}/Python），
  * 不做每次迭代新绑定——循环里 {@code fns.push(() -> i)} 收集到的闭包共享同一个 {@code i}，
@@ -43,8 +46,13 @@ import java.util.Map;
 public class ZLang {
 
     private final Map<String, Object> bindings;
+    private final Map<String, String> modules = new java.util.LinkedHashMap<>();
     private ZChunk program;
     private ZVm vm;
+
+    private long maxSteps = 0;
+    private int maxDepth = 512;
+    private long timeoutMillis = 0;
 
     private ZLang(Map<String, Object> bindings) {
         this.bindings = bindings;
@@ -64,14 +72,57 @@ public class ZLang {
         return this;
     }
 
+    /**
+     * 注册脚本模块（供 {@code import 名字 [as 别名]} 使用）。
+     * 模块源码在独立作用域执行，顶层绑定作为导出对象；同一次运行内按名缓存、循环导入报错。
+     */
+    public ZLang module(String name, String source) {
+        if (name == null || name.trim().isEmpty()) {
+            throw new ZLangException("模块名不能为空");
+        }
+        if (source == null) {
+            throw new ZLangException("模块源码不能为空: " + name);
+        }
+        modules.put(name, source);
+        return this;
+    }
+
+    /** 最大执行指令数（0 = 不限）；超限抛 E_LIMIT，脚本无法 catch 拦截 */
+    public ZLang maxSteps(long maxSteps) {
+        this.maxSteps = maxSteps < 0 ? 0 : maxSteps;
+        if (vm != null) {
+            vm.setMaxSteps(this.maxSteps);
+        }
+        return this;
+    }
+
+    /** 最大调用深度（0 = 不限，默认 512） */
+    public ZLang maxDepth(int maxDepth) {
+        this.maxDepth = maxDepth < 0 ? 0 : maxDepth;
+        if (vm != null) {
+            vm.setMaxDepth(this.maxDepth);
+        }
+        return this;
+    }
+
+    /** 最大墙钟时长（毫秒，0 = 不限） */
+    public ZLang timeoutMillis(long timeoutMillis) {
+        this.timeoutMillis = timeoutMillis < 0 ? 0 : timeoutMillis;
+        if (vm != null) {
+            vm.setTimeoutMillis(this.timeoutMillis);
+        }
+        return this;
+    }
+
     /** 编译脚本（语法错误在此抛出）；保留已注册的断点与调试回调 */
     public ZLang compile(String source) {
         this.program = ZCompiler.compile(source);
         ZOptimizer.optimize(program);
-        ZVm next = new ZVm(bindings);
+        ZVm next = new ZVm(bindings, modules);
         if (vm != null) {
             vm.copyDebugStateTo(next);
         }
+        next.setMaxSteps(maxSteps).setMaxDepth(maxDepth).setTimeoutMillis(timeoutMillis);
         this.vm = next;
         return this;
     }
@@ -272,7 +323,8 @@ public class ZLang {
 
     private ZVm ensureVm() {
         if (vm == null) {
-            vm = new ZVm(bindings);
+            vm = new ZVm(bindings, modules);
+            vm.setMaxSteps(maxSteps).setMaxDepth(maxDepth).setTimeoutMillis(timeoutMillis);
         }
         return vm;
     }

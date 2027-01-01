@@ -36,6 +36,10 @@ statement
     | ensureStmt
     | capsStmt
     | intentStmt
+    | tryStmt
+    | throwStmt
+    | switchStmt
+    | importStmt
     | block
     | assignment
     | exprStmt
@@ -61,6 +65,41 @@ capsStmt
 
 intentStmt
     : KW_INTENT (DqString | SqString)
+    ;
+
+// ---------------- 异常 / 多分支 / 模块 ----------------
+
+tryStmt
+    : KW_TRY block (NEWLINE | SEMICOLON)* (catchClause (NEWLINE | SEMICOLON)*)? finallyClause?
+    ;
+
+catchClause
+    : KW_CATCH (NEWLINE | SEMICOLON)* (LPAREN IDENT RPAREN)? (NEWLINE | SEMICOLON)* block
+    ;
+
+finallyClause
+    : KW_FINALLY block
+    ;
+
+throwStmt
+    : KW_THROW expression
+    ;
+
+switchStmt
+    : KW_SWITCH expression LBRACE switchContent RBRACE
+    ;
+
+switchContent
+    : (NEWLINE | SEMICOLON | switchLabel | statement)*
+    ;
+
+switchLabel
+    : KW_CASE expression COLON
+    | KW_DEFAULT COLON
+    ;
+
+importStmt
+    : KW_IMPORT IDENT (KW_AS IDENT)?
     ;
 
 ifStmt

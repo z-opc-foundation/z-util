@@ -53,7 +53,7 @@
 G4TreeParser + ZlangParser.g4   保留规则层级的语法树（节点类型=规则名）
   │
   ▼
-ZHandler 枚举（39 个常量）        每个语法规则一个 handler：compile(ZCompiler, ASTNode) 发射 ZOpcode
+ZHandler 枚举（43 个常量）        每个语法规则一个 handler：compile(ZCompiler, ASTNode) 发射 ZOpcode
   │  如 RANGE→MAKE_RANGE、COALESCE→DUP/JUMP_IF_NOT_NULL、LAMBDA→compileLambda+MAKE_CLOSURE
   ▼
 ZChunk（code + constants + names）
@@ -70,8 +70,9 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（48 个枚举�
 
 - 词法、语法均由 `.g4` 驱动：`ZlangLexer.g4`（23 个 `.g4` 之一）+ `ZlangParser.g4`；
   新增语法点 = **改 g4 增规则 + 加 ZHandler 常量**，VM 指令集不变时无需改 `ZVm`。
-- 底层最小指令集完全枚举：`ZOpcode` 48 个，编码统一为 `(opcode, a, b, line)`；
+- 底层最小指令集完全枚举：`ZOpcode` 50 个，编码统一为 `(opcode, a, b, line)`；
   `a` 为常量/名字池下标或跳转目标或计数，`b` 为调用参数个数，`line` 为源码行号（调试/报错定位）。
+- 后续演进（2027-01-01 脚本执行五件套：try/catch/finally、switch、import 模块、执行预算、OBJ 整形算子与聚合原生化（13 整形内置 + 7 聚合内置））见 `14-zlang-script-execution.md`；`ZHandler` 39→43、`ZOpcode` 48→50、内置白名单 40→60。
 - 优化可观察：`1 + 2 * 3` 被常量折叠成单条 `CONST 7`；`if false {...}` 死分支清除后结果不变。
 
 ## 5. 断点调试面（2026-12-31 新增）
