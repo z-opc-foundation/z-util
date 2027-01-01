@@ -8,12 +8,10 @@ package com.zifang.util.serialize.core;
  * [ver 1B]      = 0x01
  * [flags 1B]    = bit0: compressed | bit1: encrypted | bit2: indexed
  * [schemaId 4B] = little-endian int (来自 @ZMessage.id)
- * [schemaNameLen 1B] = UTF-8 长度（0 表示无）
- * [schemaName  N B] = UTF-8 字符串（仅 schemaNameLen > 0 时存在）
- * [bodyLen varint] = body 字节数（不含 header）
+ * [bodyLen varint] = body 字节数（不含 header；固定 8 字节头之后紧接）
  * [body N B]    = tag + value 序列
- * [index]       = 可选字段索引
- * [footer 16B]  = HMAC-SHA256 truncated（仅加密）
+ * [index]       = 可选字段索引（当前 ZSerializer 不产出；由 FieldIndex/IndexBuilder 独立使用）
+ * [footer]      = 无独立 footer；AES-GCM 认证标签含在加密后的 body 尾部
  * </pre>
  *
  * <p><b>跨语言契约：</b>所有语言的实现必须严格遵守此布局。</p>

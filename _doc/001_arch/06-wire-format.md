@@ -23,30 +23,24 @@ Z-Serialize is a cross-language, schema-first, zero-copy binary serialization fo
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                      HEADER (固定)                       │
+│                  HEADER (固定 8 字节)                    │
 ├──────────┬──────────┬──────────┬──────────┬─────────────┤
-│ magic[2] │ ver[1]   │ flags[1] │ schemaId[4] │ ...      │
+│ magic[2] │ ver[1]   │ flags[1] │ schemaId[4] (LE)        │
 ├──────────┴──────────┴──────────┴──────────┴─────────────┤
-│                   VARIABLE HEADER                        │
-├─────────────────────────────────────────────────────────┤
-│ schemaNameLen[1] │ schemaName[N] (可选)                  │
-├─────────────────────────────────────────────────────────┤
-│ bodyLen[varint]                                         │
+│ bodyLen[varint]  (固定头之后紧接，无 schemaName 字段)     │
 ├─────────────────────────────────────────────────────────┤
 │                      BODY                                │
 ├─────────────────────────────────────────────────────────┤
-│ tag[1-N] │ value[0-N] │ tag[1-N] │ value[0-N] │ ...   │
+│ tag[1-N] │ value[0-N] │ tag[1-N] │ value[0-N] │ ...      │
 ├─────────────────────────────────────────────────────────┤
-│                   FIELD INDEX (可选)                     │
-├─────────────────────────────────────────────────────────┤
-│ indexCount[varint] │ [fieldId,varint,offset,varint,    │
-│                      length,varint] × indexCount        │
-├─────────────────────────────────────────────────────────┤
-│                   FOOTER (可选, 仅加密)                   │
-├─────────────────────────────────────────────────────────┤
-│ HMAC-SHA256 truncated (16 bytes)                        │
+│  可选字段索引 / 加密体（见第 5、7 节；当前 ZSerializer    │
+│  写出 body 后直接结束，不追加索引表或独立 footer）          │
 └─────────────────────────────────────────────────────────┘
 ```
+
+> 实测口径：`Header.writeHeader` 只写 magic(2) + version(1) + flags(1) +
+> schemaId(4, little-endian) + bodyLen(varint) + body。`@ZMessage.name/version`
+> 保留在内存元数据（`SchemaRegistry`）与 JSON 转码中，**不进入二进制 header**。
 
 ---
 
@@ -181,9 +175,9 @@ When `FLAG_COMPRESSED` is set, the body is compressed before encryption.
 
 | Algorithm | Header Flag | Notes |
 |-----------|-------------|-------|
-| gzip | `compressed` | JDK built-in, moderate ratio/speed |
-| zstd | `compressed` | High ratio + fast (requires zstd-jni) |
-| lz4 | `compressed` | Fastest (requires lz4-java) |
+| gzip | `compressed` | 当前唯一已实现压缩器（`GzipCompressor`，JDK 内置） |
+| zstd | `compressed` | 规划中（需 zstd-jni；代码尚未落地） |
+| lz4 | `compressed` | 规划中（需 lz4-java；代码尚未落地） |
 
 ### 6.2 Compression Pipeline
 
@@ -203,9 +197,10 @@ When `FLAG_ENCRYPTED` is set, the body is encrypted.
 [IV 12 bytes] [ciphertext + tag 16 bytes]
 ```
 
-- **IV**: Random 12-byte initialization vector
-- **Ciphertext**: AES-256-GCM encrypted body
-- **Tag**: 128-bit authentication tag (provides integrity)
+- **IV**: Random 12-byte initialization vector（每次加密随机生成）
+- **Ciphertext**: AES-GCM encrypted body（密钥长度由调用方提供）
+- **Tag**: 128-bit authentication tag（附在 ciphertext 尾部，无独立 footer）
+- flags 的 `ENCRYPTED` 位由 `ZSerializer` 在真正执行加密时置位；解密按同一配置进行
 
 ### 7.2 Decryption Pipeline
 
@@ -333,3 +328,52 @@ BA BE              // magic
 ```
 
 Total: 19 bytes
+
+---
+
+## 9. Schema Evolution & Cross-Language Contract
+
+### 9.1 演进规则（由 `SchemaCompatibility` 静态检查）
+
+- **字段 ID 是唯一身份**，字段改名不破坏线格式（仅影响 JSON `_fields` 可读名）。
+- **同 ID 字段的物理类型（`FieldType`）与集合/Map 形态不可变**，变更判为 ERROR。
+- **新增字段**：ID 不得与已有 ID 冲突；旧读取方按未知 tag 跳过，新读取方缺省取
+  `@ZField.defaultValue` 或 Java 字段默认值（INFO，不算不兼容）。
+- **删除字段**：不得复用已删除的 ID；使用 `@ZField(removed = "x.y")` 后写出方不再输出该字段。
+- **message id（`@ZMessage.id`）必须稳定**，它是 header 的 schemaId 与路由键，变更判为 ERROR。
+- 编译期/发布前用 `SchemaCompatibility.check(OldClass.class, NewClass.class)` 对比，
+  `checkOrThrow` 可在测试中直接卡住不兼容改动。
+
+### 9.2 跨语言黄金向量（`CrossLanguageGoldenTest` 逐字节锁定）
+
+所有多语言实现必须产出完全一致的字节：
+
+```
+消息：@ZMessage(id = 300)
+  @ZField(id=1, VARINT)          long   id     = 42
+  @ZField(id=2, LENGTH_DELIMITED) String name  = "hi"
+  @ZField(id=3, VARINT)          boolean active = true
+
+完整字节（17 字节，hex）：
+  ba be              magic 0xBABE
+  01                 wire version 1
+  00                 flags（无压缩/加密/索引）
+  2c 01 00 00        schemaId = 300 (little-endian)
+  08                 bodyLen = 8 (varint)
+  08 54              tag=0x08 (field 1, VARINT) + zigzag(42)=84=0x54
+  12 02 68 69        tag=0x12 (field 2, LENGTH_DELIMITED) + len 2 + "hi"
+  18 01              tag=0x18 (field 3, VARINT) + true=1
+  => babe01002c010000080854120268691801
+```
+
+固定头与标量向量：
+
+```
+Header(schemaId=200, flags=0, body="hi") => ba be 01 00 c8 00 00 00 02 68 69
+VARINT  field 1 = -1 (zigzag=1)          => 08 01
+FIXED32 field 4 = 0x01020304 (小端)       => 25 04 03 02 01
+String  field 2 = "中" (UTF-8 e4b8ad)     => 12 03 e4 b8 ad
+```
+
+> `ZSerializer` 不置位 `INDEXED`（当前不追加索引表）；字段索引由 `FieldIndex`/`IndexBuilder`
+> 独立产出与消费。

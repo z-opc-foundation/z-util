@@ -63,7 +63,7 @@ public final class ZSerializer {
                 && config.getEncryptor() != null;
         if (doCompress) flags |= Magic.FLAG_COMPRESSED;
         if (doEncrypt) flags |= Magic.FLAG_ENCRYPTED;
-        if (!"none".equals(schema.getIndex())) flags |= Magic.FLAG_INDEXED;
+        // ZSerializer 当前不追加字段索引表，因此不置位 INDEXED（索引表由 IndexBuilder/FieldIndex 独立产出）
 
         // 3. 处理 body：压缩 -> 加密（与 flags 严格一致）
         byte[] body = bodyOut.toByteArray();

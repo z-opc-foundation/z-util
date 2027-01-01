@@ -81,7 +81,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 
 | 子模块 | 内容 |
 |--------|------|
-| `z-util-parser-json` | `JSONParser` + `JsonObject`/`JsonArray` + `JsonUtil` + `BeautifyJsonUtils` + 序列化注解/`serializer.*`（依赖 `z-util-dsl-kernel`） |
+| `z-util-parser-json` | `JSONParser` + `JsonObject`/`JsonArray` + `JsonUtil` + `BeautifyJsonUtils` + 序列化注解/`serializer.*` + JSON Schema 子集校验 `com.zifang.util.json.schema`（`JsonSchema`/`JsonSchemaValidator`，见 `16-json-schema-validation.md`；依赖 `z-util-dsl-kernel`） |
 | `z-util-parser-xml` | `XDocument`/`XElement`/`XAttribute` 模型 + XPath 查询 + 注解绑定（`AnnotationIntrospector`） |
 | `z-util-parser-yaml` | `YamlG4Parser` + `SimpleYamlParser` + `SnakeYamlBackend` 门面 |
 | `z-util-parser-csv` | `CsvReader`/`CsvWriter`/`CsvG4Parser` + `CsvCharsetDetector` |
@@ -127,7 +127,7 @@ Object doc = mem.shape(spec);          // spec 就是 JSON 树；new ZShapeEngin
 | 子模块 | 内容 |
 |--------|------|
 | `z-util-serialize-schema` | 纯注解：`@ZMessage` `@ZField` `@ZEnum` `@ZMap` `@ZOneof` + `FieldType`（零运行时依赖） |
-| `z-util-serialize-core` | 线格式与编解码：`ZSerializer`/`ZDeserializer`/`FieldIndex`/`Header`/`IndexBuilder`/`Codec`/`CodecConfig`/`CodecRegistry` |
+| `z-util-serialize-core` | 线格式与编解码：`ZSerializer`/`ZDeserializer`/`FieldIndex`/`Header`/`IndexBuilder`/`Codec`/`CodecConfig`/`CodecRegistry`；Schema 演进兼容检查 `SchemaCompatibility`（`check`/`checkOrThrow`）与跨语言黄金向量测试 `CrossLanguageGoldenTest` |
 | `z-util-serialize-codegen` | 注解处理器 `ZSerializeProcessor`：生成零反射的 Serializer/Deserializer（模块自身编译禁用注解处理，见 commit `4921635d`） |
 | `z-util-serialize-formats` | 互通转码器 `JsonTranscoder`（Jackson） |
 | `z-util-serialize-it` | 跨模块集成测试（`GeneratedCodecTest`，靠注解处理器在 test 域跨 core/formats/codegen 生成 codec）；性能基准 `CodeGenVsReflectBench`（codegen Codec vs 反射 Codec，@Test 可持续跑）。kryo 跑分工具已删（2026-12-29：kryo 参照物退场，仓内零 kryo）。**不对外发布**：1.2.7 把测试夹具挪进 `src/test` 后 `src/main` 整个不存在，jar 只剩 META-INF，1.2.8 起由 central profile 的 `excludeArtifacts` 退出发布包 |
@@ -190,7 +190,7 @@ POI/PDFBox 路线的 `z-util-office` 已从仓库删除（模块目录、根 pom
 ```
 z-util/
 ├── pom.xml                # 根聚合 POM：无 parent，<revision> 统一版本，DM 自供全部第三方+自家构件版本
-├── z-util-core/           # 基础库（43 个包：lang/io/jwt/encrypt/ratelimit/resilience/meta/...）
+├── z-util-core/           # 基础库（44 个包：lang/io/jwt/encrypt/ratelimit/resilience/meta/...）
 ├── z-util-{aop,ioc,proxy,cache,validation,bc}/          # 容器、切面、代理、缓存、校验、字节码+源码工具
 ├── z-util-dsl/            # 自研 lexer/parser/AST，运行时加载 .g4
 │   ├── z-util-dsl-kernel/ #   自研词法/语法/AST 内核（DynamicLexer/DynamicParser）
@@ -414,7 +414,7 @@ _Maintained by the z-opc-foundation organization._
 
 - [`_doc/001_arch/`](_doc/001_arch/) — 架构与发布文档：
   - [`00-overview.md`](_doc/001_arch/00-overview.md) — 项目总览：模块架构、核心功能、上下游、目录结构
-  - [`06-wire-format.md`](_doc/001_arch/06-wire-format.md) — Z-Serialize 线格式规范（header/varint/schemaId/压缩加密；zstd、lz4 尚未落地为代码）
+  - [`06-wire-format.md`](_doc/001_arch/06-wire-format.md) — Z-Serialize 线格式规范（header/varint/schemaId/压缩加密；zstd、lz4 尚未落地为代码；含 Schema 演进规则与跨语言黄金向量）
   - [`01-pivot-handler.md`](_doc/001_arch/01-pivot-handler.md) — `engine.service.pivot` 的 `pivot` / `unpivot` 参数说明
   - [`02-resource-handler.md`](_doc/001_arch/02-resource-handler.md) — `engine.service.resourceHandler`：本地文件 / MySQL / 集群 / HDFS 读写与表映射
   - [`10-churn-target.md`](_doc/001_arch/10-churn-target.md) — `engine.service.target`：churn 的 target 生成
@@ -426,6 +426,11 @@ _Maintained by the z-opc-foundation organization._
   - [`13-dsl-fusion.md`](_doc/001_arch/13-dsl-fusion.md) — 三 DSL 融合：ZLang 表达式/`->` lambda、内置 `query` 内存 SQL、内置 `shape` 对象整形与 `ShapeFunction` 可插拔函数槽位
   - [`14-zlang-script-execution.md`](_doc/001_arch/14-zlang-script-execution.md) — ZScript 脚本执行五件套：try/catch/finally + throw、switch/case/default、import 模块、执行预算、对象整形算子与聚合原生化（13 整形内置 + 7 聚合内置，共 60 内置）
   - [`15-core-contract-convergence.md`](_doc/001_arch/15-core-contract-convergence.md) — 核心契约收敛：z-util-core 无框架错误码/异常/结果/分页/幂等键原语 + z-boot-web-starter TraceIdFilter/异常映射适配
+  - [`16-json-schema-validation.md`](_doc/001_arch/16-json-schema-validation.md) — JSON Schema 校验：parser-json `com.zifang.util.json.schema` 子集关键字、路径语义、构造期 schema 校验
+  - [`17-observability-metrics.md`](_doc/001_arch/17-observability-metrics.md) — 可观测性公共原语：W3C trace context、MDC/线程透传、`com.zifang.util.core.metrics` 指标门面与各仓接入方式
+  - [`18-zlang-sandbox-diagnostics-manifest.md`](_doc/001_arch/18-zlang-sandbox-diagnostics-manifest.md) — ZLang 公共库能力：沙箱、能力声明、结构化诊断、manifest 与 z-script 薄适配
+  - [`19-fleet-compat-matrix.md`](_doc/001_arch/19-fleet-compat-matrix.md) — 跨仓兼容性矩阵：`fleet_compat_matrix.py` 用法、当前矩阵实测与 z-boot BOM 升级联动口径
+  - [`20-password-kdf.md`](_doc/001_arch/20-password-kdf.md) — 口令哈希与密钥派生：`PasswordHasher`（PBKDF2 fail-closed）与 `Hkdf`（RFC 5869），及 z-ctc/z-mist 现状核查
 - [`_doc/003_script/`](_doc/003_script/) — 脚本：
   - [`deploy_maven_center.sh`](_doc/003_script/deploy_maven_center.sh) — 发布入口（`gpg-init` / `publish` / `verify` / `readme` / `help`；须在仓库根目录上下文运行，凭据取 `.env`）
   - [`install-settings.sh`](_doc/003_script/install-settings.sh) — 把 `<server id="central">` 写进 `~/.m2/settings.xml`
