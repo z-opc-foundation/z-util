@@ -157,4 +157,11 @@ public class SmartDateParserTest {
         assertEquals(LocalDateTime.of(2024, 2, 29, 0, 0, 0), SmartDateParser.parseDateTime("2024-02-29"));
         assertNull(SmartDateParser.parseDateTime("2023-02-29"));
     }
+
+    @Test
+    public void testSegmentedRejectsTrailingTextAndOverlongSegments() {
+        assertNull(SmartDateParser.parseDateTime("2026-08-22abc"));
+        assertNull(SmartDateParser.parseDateTime("2026-08-22 10:00xyz"));
+        assertNull(SmartDateParser.parseDateTime("99999999999999999999-08-22"));
+    }
 }

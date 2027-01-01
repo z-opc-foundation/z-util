@@ -162,6 +162,16 @@ public class SmartDateParser {
      * @return 解析结果；字段数不合法或日期非法时返回null
      */
     private static LocalDateTime parseSegmented(String text) {
+        // 拒绝字母等非法字符（例如 2026-08-22abc），仅允许数字与常见日期分隔符
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (isDigitsChar(c)) {
+                continue;
+            }
+            if ("-/.:, T年月日时分秒".indexOf(c) < 0) {
+                return null;
+            }
+        }
         String[] rawSegments = text.split("\\D+");
         List<Integer> fields = new ArrayList<>();
         for (String segment : rawSegments) {
@@ -171,7 +181,11 @@ public class SmartDateParser {
             if (!isDigits(segment)) {
                 return null;
             }
-            fields.add(Integer.parseInt(segment));
+            try {
+                fields.add(Integer.parseInt(segment));
+            } catch (NumberFormatException e) {
+                return null;
+            }
         }
 
         if (fields.size() < 3 || fields.size() > 6) {
@@ -218,12 +232,18 @@ public class SmartDateParser {
      * @return 全部为数字返回true，否则返回false
      */
     private static boolean isDigits(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
         for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c < '0' || c > '9') {
+            if (!isDigitsChar(text.charAt(i))) {
                 return false;
             }
         }
-        return !text.isEmpty();
+        return true;
+    }
+
+    private static boolean isDigitsChar(char c) {
+        return c >= '0' && c <= '9';
     }
 }

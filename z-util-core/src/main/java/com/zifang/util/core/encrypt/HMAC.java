@@ -6,6 +6,8 @@ import javax.crypto.Mac;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.security.NoSuchAlgorithmException;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,7 +71,7 @@ import org.slf4j.LoggerFactory;
  * @Company: Beijing INFCN Software Co.,Ltd.
  * @ClassName: HMAC
  * @Project: jdk_demo
- * @Description: TODO(这里用一句话描述这个类的作用)
+ * @Description: HMAC 消息认证码工具
  * @date 2019年12月1日 下午4:49:20
  */
 public class HMAC {
@@ -85,7 +87,7 @@ public class HMAC {
      * HmacSHA512
      * </pre>
      */
-    private final static String KEY_MAC = "HmacMD5";
+    private final static String KEY_MAC = "HmacSHA256";
 
     /**
      * 全局数组
@@ -136,8 +138,10 @@ public class HMAC {
             str = encryptBase64(key.getEncoded());
         } catch (NoSuchAlgorithmException e) {
             log.error("生成 HMAC 密钥失败，算法不可用: {}", KEY_MAC, e);
+            throw new IllegalStateException("HMAC algorithm unavailable: " + KEY_MAC, e);
         } catch (Exception e) {
             log.error("生成 HMAC 密钥失败", e);
+            throw new IllegalStateException("HMAC key generation failed", e);
         }
         return str;
     }
@@ -150,17 +154,18 @@ public class HMAC {
      * @return 字节数组
      */
     public static byte[] encryptHMAC(byte[] data, String key) {
-        SecretKey secretKey;
-        byte[] bytes = null;
         try {
-            secretKey = new SecretKeySpec(decryptBase64(key), KEY_MAC);
+            if (key == null || key.isEmpty()) {
+                throw new IllegalArgumentException("HMAC key must not be null or empty");
+            }
+            SecretKey secretKey = new SecretKeySpec(decryptBase64(key), KEY_MAC);
             Mac mac = Mac.getInstance(secretKey.getAlgorithm());
             mac.init(secretKey);
-            bytes = mac.doFinal(data);
+            return mac.doFinal(data);
         } catch (Exception e) {
             log.error("HMAC 计算失败", e);
+            throw new IllegalStateException("HMAC computation failed", e);
         }
-        return bytes;
     }
 
     /**
@@ -174,7 +179,7 @@ public class HMAC {
         if (data == null || data.trim().equals("")) {
             return null;
         }
-        byte[] bytes = encryptHMAC(data.getBytes(), key);
+        byte[] bytes = encryptHMAC(data.getBytes(StandardCharsets.UTF_8), key);
         return byteArrayToHexString(bytes);
     }
 
@@ -203,6 +208,9 @@ public class HMAC {
      * @return 十六进制字符串
      */
     private static String byteArrayToHexString(byte[] bytes) {
+        if (bytes == null) {
+            throw new IllegalArgumentException("bytes must not be null");
+        }
         StringBuffer sb = new StringBuffer();
         for (int i = 0; i < bytes.length; i++) {
             sb.append(byteToHexString(bytes[i]));
@@ -210,15 +218,4 @@ public class HMAC {
         return sb.toString();
     }
 
-    /**
-     * 测试方法
-     *
-     * @param args
-     */
-    public static void main(String[] args) throws Exception {
-        String key = HMAC.init();
-        System.out.println("Mac密钥:" + key);
-        String word = "123";
-        System.out.println(encryptHMAC(word, key));
-    }
 }

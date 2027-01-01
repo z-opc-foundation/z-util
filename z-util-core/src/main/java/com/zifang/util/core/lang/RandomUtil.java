@@ -2,25 +2,32 @@ package com.zifang.util.core.lang;
 
 import java.util.Base64;
 import java.util.Date;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.UUID;
 
 /**
  * 随机数工具类
  */
 public class RandomUtil {
-    public static final String LETTERCHAR = "abcdefghijkllmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    public static final String LETTERCHAR = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
     public static final String NUMBERCHAR = "0123456789";
     private static final String ALL_CHAR = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final String LETTER_CHAR = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final String NUMBER_CHAR = "0123456789";
+    private static final String LETTER_CHAR = LETTERCHAR;
+    private static final String NUMBER_CHAR = NUMBERCHAR;
 
     /**
      * 生成制定范围内的随机数
      */
     public static int integer(int scopeMin, int scoeMax) {
-        Random random = new Random();
-        return (random.nextInt(scoeMax) % (scoeMax - scopeMin + 1) + scopeMin);
+        if (scopeMin > scoeMax) {
+            throw new IllegalArgumentException("scopeMin must be <= scopeMax: " + scopeMin + " > " + scoeMax);
+        }
+        long range = (long) scoeMax - (long) scopeMin + 1L;
+        if (range <= 0) {
+            // full int range: nextLong() bounded by 2^32 handles it
+            return (int) ThreadLocalRandom.current().nextLong(scopeMin, (long) scoeMax + 1L);
+        }
+        return (int) ThreadLocalRandom.current().nextLong((long) scopeMin, (long) scoeMax + 1L);
     }
 
     /**
@@ -28,9 +35,8 @@ public class RandomUtil {
      */
     public static String number(int length) {
         StringBuilder sb = new StringBuilder();
-        Random random = new Random();
         for (int i = 0; i < length; i++) {
-            sb.append(NUMBERCHAR.charAt(random.nextInt(NUMBERCHAR.length())));
+            sb.append(NUMBERCHAR.charAt(ThreadLocalRandom.current().nextInt(NUMBERCHAR.length())));
         }
         return sb.toString();
     }
@@ -40,9 +46,8 @@ public class RandomUtil {
      */
     public static String string(int length) {
         StringBuilder sb = new StringBuilder();
-        Random random = new Random();
         for (int i = 0; i < length; i++) {
-            sb.append(ALL_CHAR.charAt(random.nextInt(ALL_CHAR.length())));
+            sb.append(ALL_CHAR.charAt(ThreadLocalRandom.current().nextInt(ALL_CHAR.length())));
         }
         return sb.toString();
     }
@@ -52,22 +57,21 @@ public class RandomUtil {
      */
     public static String mixString(int length) {
         StringBuilder sb = new StringBuilder();
-        Random random = new Random();
         for (int i = 0; i < length; i++) {
-            sb.append(ALL_CHAR.charAt(random.nextInt(LETTERCHAR.length())));
+            sb.append(LETTER_CHAR.charAt(ThreadLocalRandom.current().nextInt(LETTER_CHAR.length())));
         }
         return sb.toString();
     }
 
     /**
-     * 返回一个定长的随机纯大写字母字符串(只包含大小写字母)
+     * 返回一个定长的随机纯小写字母字符串(只包含小写字母)
      */
     public static String lowerString(int length) {
         return mixString(length).toLowerCase();
     }
 
     /**
-     * 返回一个定长的随机纯小写字母字符串(只包含大小写字母)
+     * 返回一个定长的随机纯大写字母字符串(只包含大写字母)
      */
     public static String upperString(int length) {
         return mixString(length).toUpperCase();
@@ -126,7 +130,10 @@ public class RandomUtil {
      * @return 定长的数字
      */
     public static int getNotSimple(int[] param, int len) {
-        Random rand = new Random();
+        if (len < 0 || len > param.length) {
+            throw new IllegalArgumentException("len must be in [0, " + param.length + "], got " + len);
+        }
+        java.util.Random rand = ThreadLocalRandom.current();
         for (int i = param.length; i > 1; i--) {
             int index = rand.nextInt(i);
             int tmp = param[index];
@@ -144,7 +151,10 @@ public class RandomUtil {
      * 从指定的数组中随机数组中的某个元素
      */
     public static <T> T randomItem(T[] param) {
-        int index = integer(0, param.length);
+        if (param == null || param.length == 0) {
+            throw new IllegalArgumentException("param must not be null or empty");
+        }
+        int index = ThreadLocalRandom.current().nextInt(param.length);
         return param[index];
     }
 
@@ -154,15 +164,7 @@ public class RandomUtil {
      * @return static String类型返回值
      */
     public static String uuid16() {
-        String uuid = UUID.randomUUID().toString();
-        char[] cs = new char[32];
-        char c = 0;
-        for (int i = uuid.length() / 2, j = 1; i-- > 0; ) {
-            if ((c = uuid.charAt(i)) != '-') {
-                cs[j++] = c;
-            }
-        }
-        return String.valueOf(cs);
+        return uuidShort(16);
     }
 
     /**
@@ -343,10 +345,9 @@ public class RandomUtil {
      * @return
      */
     public static String generateString(int length) {
-        StringBuffer sb = new StringBuffer();
-        Random random = new Random();
+        StringBuilder sb = new StringBuilder();
         for (int i = 0; i < length; i++) {
-            sb.append(ALL_CHAR.charAt(random.nextInt(ALL_CHAR.length())));
+            sb.append(ALL_CHAR.charAt(ThreadLocalRandom.current().nextInt(ALL_CHAR.length())));
         }
         return sb.toString();
     }
@@ -358,10 +359,9 @@ public class RandomUtil {
      * @return
      */
     public static String generateMixString(int length) {
-        StringBuffer sb = new StringBuffer();
-        Random random = new Random();
+        StringBuilder sb = new StringBuilder();
         for (int i = 0; i < length; i++) {
-            sb.append(LETTER_CHAR.charAt(random.nextInt(LETTER_CHAR.length())));
+            sb.append(LETTER_CHAR.charAt(ThreadLocalRandom.current().nextInt(LETTER_CHAR.length())));
         }
         return sb.toString();
     }
@@ -390,10 +390,9 @@ public class RandomUtil {
      * @return
      */
     public static String generateNumberString(int length) {
-        StringBuffer sb = new StringBuffer();
-        Random random = new Random();
+        StringBuilder sb = new StringBuilder();
         for (int i = 0; i < length; i++) {
-            sb.append(NUMBER_CHAR.charAt(random.nextInt(NUMBER_CHAR.length())));
+            sb.append(NUMBER_CHAR.charAt(ThreadLocalRandom.current().nextInt(NUMBER_CHAR.length())));
         }
         return sb.toString();
     }

@@ -34,13 +34,13 @@ public class RandomUtilTest {
 
     @Test
     /**
-     * testInteger_WithNegativeRange方法。
+     * testInteger_WithNegativeRange方法：负区间也应返回闭区间内的值。
      */
     public void testInteger_WithNegativeRange() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
-        // RandomUtil.integer does nextInt(scoeMax) which throws if scoeMax <= 0
-        RandomUtil.integer(-5, -1);
-        });
+        for (int i = 0; i < 100; i++) {
+            int value = RandomUtil.integer(-5, -1);
+            assertTrue(value >= -5 && value <= -1, "out of range: " + value);
+        }
     }
 
     // --- number ---

@@ -1,91 +1,80 @@
 package com.zifang.util.core.encrypt;
 
 import javax.crypto.Cipher;
-import javax.crypto.SecretKey;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.DESKeySpec;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 
 /**
- * DES加解密工具类
+ * 对称加解密工具类（历史命名保留）。
+ * <p>
+ * 因 DES/ECB 已不安全，内部改用 AES-GCM 认证加密：密钥由传入口令经 SHA-256 派生，
+ * 每次加密生成随机 96-bit IV 并前置在密文中，密文整体 Base64 编码。
+ * </p>
  */
 class DESUtils {
     /**
-     * 默认key
+     * 兼容旧调用方的默认 key（已不推荐使用硬编码密钥）。
      */
+    @Deprecated
     protected final static String KEY = "ScAKC0XhadTHT3Al0QIDAQAB";
 
+    private static final int IV_LENGTH = 12;
+    private static final int TAG_BITS = 128;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     /**
-     * DES加密
-     *
-     * @param data 待加密字符串
-     * @param key  校验位
-     * @return
-     * @author zifang chenssy
-     * @date : 2016年5月20日 下午5:51:37
-     */
-    @SuppressWarnings("restriction")
-    /**
-     * encrypt方法。
-     *      * @param data String类型参数
-     * @param key String类型参数
-     * @return static String类型返回值
+     * 使用口令加密字符串（UTF-8 明文），返回 Base64 密文。
      */
     protected static String encrypt(String data, String key) {
-        String encryptedData = null;
+        if (data == null || key == null) {
+            throw new IllegalArgumentException("data and key must not be null");
+        }
         try {
-            // DES算法要求有一个可信任的随机数源  
-            SecureRandom sr = new SecureRandom();
-            DESKeySpec deskey = new DESKeySpec(key.getBytes());
-            // 创建一个密匙工厂，然后用它把DESKeySpec转换成一个SecretKey对象  
-            SecretKeyFactory keyFactory = SecretKeyFactory.getInstance("DES");
-            SecretKey secretKey = keyFactory.generateSecret(deskey);
-            // 加密对象  
-            Cipher cipher = Cipher.getInstance("DES");
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey, sr);
-            // 加密，并把字节数组编码成字符串  
-            encryptedData = new String(Base64.getEncoder().encode(cipher.doFinal(data.getBytes())));
+            byte[] keyBytes = sha256(key.getBytes(StandardCharsets.UTF_8));
+            byte[] iv = new byte[IV_LENGTH];
+            RANDOM.nextBytes(iv);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(keyBytes, "AES"), new GCMParameterSpec(TAG_BITS, iv));
+            byte[] encrypted = cipher.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            byte[] combined = new byte[iv.length + encrypted.length];
+            System.arraycopy(iv, 0, combined, 0, iv.length);
+            System.arraycopy(encrypted, 0, combined, iv.length, encrypted.length);
+            return Base64.getEncoder().encodeToString(combined);
         } catch (Exception e) {
             throw new RuntimeException("加密错误，错误信息：", e);
         }
-        return encryptedData;
     }
 
     /**
-     * DES解密
-     *
-     * @param cryptData 待解密密文
-     * @param key       校验位
-     * @return
-     * @author zifang chenssy
-     * @date : 2016年5月20日 下午5:52:23
-     */
-    @SuppressWarnings("restriction")
-    /**
-     * decrypt方法。
-     *      * @param cryptData String类型参数
-     * @param key String类型参数
-     * @return static String类型返回值
+     * 解密 Base64 密文，返回 UTF-8 明文。
      */
     protected static String decrypt(String cryptData, String key) {
-        String decryptedData = null;
+        if (cryptData == null || key == null) {
+            throw new IllegalArgumentException("cryptData and key must not be null");
+        }
         try {
-            // DES算法要求有一个可信任的随机数源  
-            SecureRandom sr = new SecureRandom();
-            DESKeySpec deskey = new DESKeySpec(key.getBytes());
-            // 创建一个密匙工厂，然后用它把DESKeySpec转换成一个SecretKey对象  
-            SecretKeyFactory keyFactory = SecretKeyFactory.getInstance("DES");
-            SecretKey secretKey = keyFactory.generateSecret(deskey);
-            // 解密对象  
-            Cipher cipher = Cipher.getInstance("DES");
-            cipher.init(Cipher.DECRYPT_MODE, secretKey, sr);
-            // 把字符串解码为字节数组，并解密  
-            decryptedData = new String(cipher.doFinal(Base64.getDecoder().decode(cryptData)));
+            byte[] combined = Base64.getDecoder().decode(cryptData);
+            if (combined.length <= IV_LENGTH) {
+                throw new IllegalArgumentException("ciphertext too short");
+            }
+            byte[] keyBytes = sha256(key.getBytes(StandardCharsets.UTF_8));
+            byte[] iv = new byte[IV_LENGTH];
+            byte[] encrypted = new byte[combined.length - IV_LENGTH];
+            System.arraycopy(combined, 0, iv, 0, IV_LENGTH);
+            System.arraycopy(combined, IV_LENGTH, encrypted, 0, encrypted.length);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(keyBytes, "AES"), new GCMParameterSpec(TAG_BITS, iv));
+            return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
         } catch (Exception e) {
             throw new RuntimeException("解密错误，错误信息：", e);
         }
-        return decryptedData;
     }
 
+    private static byte[] sha256(byte[] input) throws Exception {
+        return MessageDigest.getInstance("SHA-256").digest(input);
+    }
 }

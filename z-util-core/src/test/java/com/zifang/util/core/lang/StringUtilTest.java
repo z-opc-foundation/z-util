@@ -198,6 +198,11 @@ public class StringUtilTest {
      * endsWith方法。
      */
     public void endsWith() {
+        assertTrue(StringUtil.endsWith("abcXabc", "abc", 7, true));
+        assertFalse(StringUtil.endsWith("abcXabc", "abc", 4, true));
+        assertTrue(StringUtil.endsWith("abcXabc", "ABC", 7, false));
+        assertFalse(StringUtil.endsWith("abcXabc", "abc", 20, true));
+        assertFalse(StringUtil.endsWith("abc", "abcd", 3, true));
     }
 
     @Test
@@ -303,6 +308,9 @@ public class StringUtilTest {
      * first方法。
      */
     public void first() {
+        assertEquals("ab", StringUtil.first("abcdef", 2).orElse(null));
+        assertEquals("abc", StringUtil.first("abc", 10).orElse(null));
+        assertFalse(StringUtil.first("abc", -1).isPresent());
     }
 
     @Test
@@ -317,6 +325,10 @@ public class StringUtilTest {
      * format方法。
      */
     public void format() {
+        assertEquals("hello x", StringUtil.format("hello {0}", "x"));
+        assertEquals("{1}-v", StringUtil.format("{0}-{1}", "{1}", "v"));
+        assertThrows(IllegalArgumentException.class, () -> StringUtil.format("{name}", "x"));
+        assertThrows(IllegalArgumentException.class, () -> StringUtil.format("{2}", "x"));
     }
 
     @Test
@@ -366,6 +378,14 @@ public class StringUtilTest {
      * isUpperCase方法。
      */
     public void isUpperCase() {
+        assertTrue(StringUtil.isUpperCase("ABC"));
+        assertFalse(StringUtil.isUpperCase("AbC"));
+        assertFalse(StringUtil.isUpperCase("123"));
+        assertFalse(StringUtil.isUpperCase(""));
+        assertFalse(StringUtil.isUpperCase("abc"));
+        assertTrue(StringUtil.isLowerCase("abc"));
+        assertFalse(StringUtil.isLowerCase("123"));
+        assertFalse(StringUtil.isLowerCase("aBc"));
     }
 
     @Test
@@ -471,6 +491,11 @@ public class StringUtilTest {
      * trimStart方法。
      */
     public void trimStart() {
+        assertEquals("abc", StringUtil.trimStart("xxxabc", "x").orElse(null));
+        assertEquals("a-b", StringUtil.trimStart("-a-b", "-").orElse(null));
+        assertEquals("abc", StringUtil.trimStart("[]abc", "[]").orElse(null));
+        assertEquals("xabc", StringUtil.trimStart("xabc", "y").orElse(null));
+        assertFalse(StringUtil.trimStart(null, "x").isPresent());
     }
 
     @Test
@@ -520,6 +545,9 @@ public class StringUtilTest {
      * formatNumber方法。
      */
     public void formatNumber() {
+        java.math.BigDecimal half = new java.math.BigDecimal("0.50");
+        assertEquals("0.50", StringUtil.formatNumber(half, "0.00"));
+        assertEquals("00.50", StringUtil.formatNumber(half, "00.00"));
     }
 
     @Test
@@ -585,6 +613,9 @@ public class StringUtilTest {
      * unicodeEscaped方法。
      */
     public void unicodeEscaped() {
+        assertEquals("\\u0041", StringUtil.unicodeEscaped('A'));
+        assertEquals("\\u0020", StringUtil.unicodeEscaped(' '));
+        assertEquals("\\u0001", StringUtil.unicodeEscaped('\u0001'));
     }
 
     @Test
@@ -618,6 +649,7 @@ public class StringUtilTest {
      * string2Unicode方法。
      */
     public void string2Unicode() {
+        assertEquals("\\u0001\\u4e2d", StringUtil.string2Unicode("\u0001中"));
     }
 
     @Test
@@ -625,6 +657,9 @@ public class StringUtilTest {
      * unicode2String方法。
      */
     public void unicode2String() {
+        assertEquals("\u0001中", StringUtil.unicode2String("\\u0001\\u4e2d"));
+        assertEquals("a\\uZZZZb", StringUtil.unicode2String("a\\uZZZZb"));
+        assertNull(StringUtil.unicode2String(null));
     }
 
     @Test
@@ -852,5 +887,15 @@ public class StringUtilTest {
         assertFalse(StringUtil.isContainChinese(null));
         // 中文标点不在 CJK 统一表意符号区间，不视为汉字
         assertFalse(StringUtil.isContainChinese("。，！"));
+    }
+
+    @Test
+    public void htmlEncodeAndDecodeRoundTrip() {
+        String raw = "<a href=\"x\">a&b 'c'</a>";
+        String encoded = StringUtil.htmlEncode(raw);
+        assertFalse(encoded.contains("<"));
+        assertTrue(encoded.contains("&lt;"));
+        assertTrue(encoded.contains("&amp;"));
+        assertEquals(raw, StringUtil.htmlDecode(encoded));
     }
 }

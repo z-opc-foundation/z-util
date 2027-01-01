@@ -78,14 +78,31 @@ public class DateFormatUtil {
         if (dateStr == null || dateStr.trim().isEmpty()) {
             return null;
         }
-        String normalized = dateStr.replace("-", "").replace(":", "");
-        if (normalized.chars().allMatch(Character::isDigit) && normalized.equals("0")) {
+        // 显式提供输入格式时优先按该格式严格解析（必须完整消费输入）
+        if (outPattern != null && !outPattern.trim().isEmpty()) {
+            try {
+                SimpleDateFormat explicit = new SimpleDateFormat(outPattern);
+                explicit.setLenient(false);
+                ParsePosition p = new ParsePosition(0);
+                Date d = explicit.parse(dateStr, p);
+                if (d != null && p.getIndex() == dateStr.length()) {
+                    return d;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // 非法 pattern，回退自动识别
+            }
+        }
+        String normalized = dateStr.trim().replace("-", "").replace(":", "");
+        if (normalized.equals("0")) {
+            return null;
+        }
+        if (!normalized.chars().allMatch(Character::isDigit)) {
             return null;
         }
 
         ParsePosition pos = new ParsePosition(0);
         SimpleDateFormat inFmt;
-        switch (normalized.trim().length()) {
+        switch (normalized.length()) {
             case 14:
                 inFmt = new SimpleDateFormat("yyyyMMddHHmmss");
                 break;
@@ -104,9 +121,9 @@ public class DateFormatUtil {
             default:
                 return null;
         }
-
+        inFmt.setLenient(false);
         Date dt = inFmt.parse(normalized, pos);
-        if (dt == null) {
+        if (dt == null || pos.getIndex() != normalized.length()) {
             return null;
         }
         return dt;

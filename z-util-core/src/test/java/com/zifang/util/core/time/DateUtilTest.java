@@ -581,4 +581,13 @@ public class DateUtilTest {
         assertNull(DateUtil.parseLocalTime(""));
         assertNull(DateUtil.parseLocalTime("  "));
     }
+
+    @Test
+    public void testStrictParsingRejectsInvalidDateAndTrailingText() throws Exception {
+        assertThrows(java.text.ParseException.class, () -> DateUtil.parse("2024-02-31", "yyyy-MM-dd"));
+        assertThrows(java.text.ParseException.class, () -> DateUtil.parse("2026-08-22abc", "yyyy-MM-dd"));
+        assertNull(DateUtil.parseStrict("2024-02-31", "yyyy-MM-dd"));
+        assertNull(DateUtil.parseStrict("2026-08-22abc", "yyyy-MM-dd"));
+        assertNotNull(DateUtil.parse("2024-02-29", "yyyy-MM-dd"));
+    }
 }

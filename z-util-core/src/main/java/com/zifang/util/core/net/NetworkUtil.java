@@ -275,18 +275,4 @@ public class NetworkUtil {
         }
         return chain.get(0);
     }
-
-    /**
-     * main方法。
-     * @param args String[]类型参数
-     *
-     */
-    public static void main(String[] args) throws UnknownHostException {
-        System.out.println("自定义NetUtil获取本地IP：" + NetworkUtil.getLocalIp());
-        System.out.println("所有本地有效IPv4：");
-        for (String ip : NetworkUtil.getAllLocalIps()) {
-            System.out.println("- " + ip);
-        }
-    }
-
 }

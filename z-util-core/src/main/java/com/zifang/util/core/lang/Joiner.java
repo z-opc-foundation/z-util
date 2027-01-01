@@ -116,15 +116,12 @@ public final class Joiner {
     }
 
     public String join(Object first, Object second, Object... rest) {
-        Preconditions.checkNotNull(first, "first");
-        Preconditions.checkNotNull(second, "second");
         Preconditions.checkNotNull(rest, "rest");
-        StringBuilder sb = new StringBuilder();
-        sb.append(first).append(separator).append(second);
-        for (Object o : rest) {
-            sb.append(separator).append(o);
-        }
-        return sb.toString();
+        Object[] all = new Object[rest.length + 2];
+        all[0] = first;
+        all[1] = second;
+        System.arraycopy(rest, 0, all, 2, rest.length);
+        return join(all);
     }
 
     @Override

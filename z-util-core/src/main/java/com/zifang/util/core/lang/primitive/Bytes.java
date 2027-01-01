@@ -189,8 +189,22 @@ public class Bytes {
         if (array == null || array.length == 0) {
             return new byte[0][];
         }
-        return Arrays.stream(new String(array, 0, array.length).split(String.valueOf((char) delimiter)))
-                .map(s -> s.getBytes())
-                .toArray(byte[][]::new);
+        // 按字节切分，保留原始字节内容，不经过平台默认字符集的有损转换
+        int parts = 1;
+        for (byte b : array) {
+            if (b == delimiter) {
+                parts++;
+            }
+        }
+        java.util.List<byte[]> result = new java.util.ArrayList<>(parts);
+        int start = 0;
+        for (int i = 0; i < array.length; i++) {
+            if (array[i] == delimiter) {
+                result.add(Arrays.copyOfRange(array, start, i));
+                start = i + 1;
+            }
+        }
+        result.add(Arrays.copyOfRange(array, start, array.length));
+        return result.toArray(new byte[0][]);
     }
 }

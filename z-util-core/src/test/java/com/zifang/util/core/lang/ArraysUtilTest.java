@@ -141,19 +141,15 @@ public class ArraysUtilTest {
         assertEquals(Integer.valueOf(3), result[2]);
     }
 
-    // Note: append(T[] buffer, T[] newElement) has a bug - it uses Arrays.asList()
-    // which returns a fixed-size list and then calls addAll(), causing UnsupportedOperationException
-    // This test documents the buggy behavior
     @Test
     /**
      * testAppendArray方法。
      */
     public void testAppendArray() {
-        UnsupportedOperationException ex = assertThrows(UnsupportedOperationException.class, () -> {
         Integer[] original = {1, 2};
         Integer[] toAppend = {3, 4};
-        ArraysUtil.append(original, toAppend);
-        });
+        Integer[] result = ArraysUtil.append(original, toAppend);
+        assertArrayEquals(new Integer[]{1, 2, 3, 4}, result);
     }
 
     // Bug in append(T[] buffer, T[] newElement): uses Arrays.asList() which returns
@@ -322,8 +318,6 @@ public class ArraysUtilTest {
         assertEquals(Integer.valueOf(3), result[2]);
     }
 
-    // Note: insertAt has a bug - it creates array of size dest.length + src.length - 1
-    // instead of dest.length + src.length, so it effectively replaces instead of inserts
     @Test
     /**
      * testInsertAtArray方法。
@@ -332,11 +326,7 @@ public class ArraysUtilTest {
         Integer[] dest = {1, 5};
         Integer[] src = {2, 3, 4};
         Integer[] result = ArraysUtil.insertAt(dest, src, 1);
-        assertEquals(4, result.length);
-        assertEquals(Integer.valueOf(1), result[0]);
-        assertEquals(Integer.valueOf(2), result[1]);
-        assertEquals(Integer.valueOf(3), result[2]);
-        assertEquals(Integer.valueOf(4), result[3]);
+        assertArrayEquals(new Integer[]{1, 2, 3, 4, 5}, result);
     }
 
     // ==================== values (Object[] to primitive[]) ====================

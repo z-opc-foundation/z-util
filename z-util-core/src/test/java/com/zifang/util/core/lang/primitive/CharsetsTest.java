@@ -142,4 +142,10 @@ public class CharsetsTest {
     public void toUnicodeWithGBK_withNull() throws Exception {
         assertEquals("", Charsets.toUnicodeWithGBK(null));
     }
+
+    @Test
+    public void changeCharset_keepsNonAsciiWithUtf8() throws Exception {
+        assertEquals("中文", Charsets.changeCharset("中文", "UTF-8"));
+        assertEquals("中文", Charsets.toUTF_8("中文"));
+    }
 }

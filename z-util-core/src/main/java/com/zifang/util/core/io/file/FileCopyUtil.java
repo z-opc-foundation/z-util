@@ -228,6 +228,16 @@ public final class FileCopyUtil {
      * @throws IOException if copying fails
      */
     private static void copyDir(File srcDir, File destDir) throws IOException {
+        // 防止把目录复制到自身的子目录中导致无限递归
+        String srcCanonical = srcDir.getCanonicalPath();
+        String destCanonical = destDir.getCanonicalPath();
+        if (srcCanonical.equals(destCanonical)) {
+            return;
+        }
+        String prefix = srcCanonical.endsWith(File.separator) ? srcCanonical : srcCanonical + File.separator;
+        if (destCanonical.startsWith(prefix)) {
+            throw new IOException("Cannot copy directory into its own subdirectory: " + destDir.getAbsolutePath());
+        }
         if (!destDir.exists()) {
             if (!destDir.mkdirs()) {
                 throw new IOException("Failed to create destination directory: " + destDir.getAbsolutePath());
@@ -412,7 +422,7 @@ public final class FileCopyUtil {
      * Copies all bytes from an input stream to an output stream.
      * <p>
      * This method uses a buffered approach with an 8KB buffer for efficient I/O.
-     * Both streams are closed after the copy operation completes.
+     * The caller owns both streams and is responsible for closing them.
      * </p>
      *
      * @param in  the input stream to read from, must not be {@code null}

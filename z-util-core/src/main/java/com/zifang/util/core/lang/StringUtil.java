@@ -403,11 +403,15 @@ public class StringUtil {
      */
     public static boolean endsWith(String value, String search, int position, boolean caseSensitive) {
         Validator.validate(value, NULL_STRING_PREDICATE, NULL_STRING_MSG_SUPPLIER);
-        int remainingLength = position - search.length();
-        if (caseSensitive) {
-            return value.indexOf(search, remainingLength) > -1;
+        Validator.validate(search, NULL_STRING_PREDICATE, NULL_STRING_MSG_SUPPLIER);
+        if (position < 0 || position > value.length() || search.length() > position) {
+            return false;
         }
-        return value.toLowerCase().indexOf(search.toLowerCase(), remainingLength) > -1;
+        int start = position - search.length();
+        if (caseSensitive) {
+            return value.regionMatches(start, search, 0, search.length());
+        }
+        return value.regionMatches(true, start, search, 0, search.length());
     }
 
     /**
@@ -597,7 +601,10 @@ public class StringUtil {
      * @return The first n chars
      */
     public static Optional<String> first(String value, int n) {
-        return Optional.ofNullable(value).filter(v -> !v.isEmpty()).map(v -> v.substring(0, n));
+        if (n < 0) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(value).filter(v -> !v.isEmpty()).map(v -> v.substring(0, Math.min(n, v.length())));
     }
 
     /**
@@ -621,15 +628,22 @@ public class StringUtil {
         Validator.validate(value, NULL_STRING_PREDICATE, NULL_STRING_MSG_SUPPLIER);
         Pattern p = Pattern.compile("\\{(\\w+)}");
         Matcher m = p.matcher(value);
-        String result = value;
+        StringBuffer sb = new StringBuffer();
         while (m.find()) {
-            int paramNumber = Integer.parseInt(m.group(1));
-            if (params == null || paramNumber >= params.length) {
+            String token = m.group(1);
+            int paramNumber;
+            try {
+                paramNumber = Integer.parseInt(token);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Unsupported placeholder: " + m.group(), e);
+            }
+            if (params == null || paramNumber < 0 || paramNumber >= params.length) {
                 throw new IllegalArgumentException("params does not have value for " + m.group());
             }
-            result = result.replace(m.group(), params[paramNumber]);
+            m.appendReplacement(sb, Matcher.quoteReplacement(String.valueOf(params[paramNumber])));
         }
-        return result;
+        m.appendTail(sb);
+        return sb.toString();
     }
 
     /**
@@ -798,8 +812,12 @@ public class StringUtil {
      */
     public static boolean isUpperCase(String value) {
         Validator.validate(value, NULL_STRING_PREDICATE, NULL_STRING_MSG_SUPPLIER);
+        if (value.isEmpty()) {
+            return false;
+        }
         for (int i = 0; i < value.length(); i++) {
-            if (Character.isLowerCase(value.charAt(i))) {
+            char c = value.charAt(i);
+            if (!Character.isUpperCase(c) && !Character.isTitleCase(c)) {
                 return false;
             }
         }
@@ -814,8 +832,11 @@ public class StringUtil {
      */
     public static boolean isLowerCase(String value) {
         Validator.validate(value, NULL_STRING_PREDICATE, NULL_STRING_MSG_SUPPLIER);
+        if (value.isEmpty()) {
+            return false;
+        }
         for (int i = 0; i < value.length(); i++) {
-            if (Character.isUpperCase(value.charAt(i))) {
+            if (!Character.isLowerCase(value.charAt(i))) {
                 return false;
             }
         }
@@ -1190,11 +1211,11 @@ public class StringUtil {
      */
     public static String htmlDecode(String encodedHtml) {
         Validator.validate(encodedHtml, NULL_STRING_PREDICATE, NULL_STRING_MSG_SUPPLIER);
-        try {
-            return URLDecoder.decode(encodedHtml, "UTF-8");
-        } catch (UnsupportedEncodingException e) {
-            throw new RuntimeException(e);
-        }
+        return encodedHtml.replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&amp;", "&");
     }
 
     /**
@@ -1205,11 +1226,11 @@ public class StringUtil {
      */
     public static String htmlEncode(String html) {
         Validator.validate(html, NULL_STRING_PREDICATE, NULL_STRING_MSG_SUPPLIER);
-        try {
-            return URLEncoder.encode(html, "UTF-8");
-        } catch (UnsupportedEncodingException e) {
-            throw new RuntimeException(e);
-        }
+        return html.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 
     /**
@@ -1388,8 +1409,26 @@ public class StringUtil {
      */
     public static Optional<String> trimStart(String input, String... chars) {
         return Optional.ofNullable(input).filter(v -> !v.isEmpty()).map(v -> {
-            String pattern = String.format("^[%s]+", String.join("\\", Arrays.asList(chars)));
-            return v.replaceAll(pattern, "");
+            if (chars == null || chars.length == 0) {
+                return v;
+            }
+            StringBuilder set = new StringBuilder();
+            for (String c : chars) {
+                if (c == null) {
+                    continue;
+                }
+                for (int i = 0; i < c.length(); i++) {
+                    char ch = c.charAt(i);
+                    if ("\\^-[]".indexOf(ch) >= 0) {
+                        set.append('\\');
+                    }
+                    set.append(ch);
+                }
+            }
+            if (set.length() == 0) {
+                return v;
+            }
+            return v.replaceFirst("^[" + set + "]+", "");
         });
     }
 
@@ -1615,14 +1654,7 @@ public class StringUtil {
      * @return
      */
     public static String unicodeEscaped(char ch) {
-        if (ch < 0x10) {
-            return "\\u005Cu000" + Integer.toHexString(ch);
-        } else if (ch < 0x100) {
-            return "\\u005Cu00" + Integer.toHexString(ch);
-        } else if (ch < 0x1000) {
-            return "\\u005Cu0" + Integer.toHexString(ch);
-        }
-        return "\\u" + Integer.toHexString(ch);
+        return String.format("\\u%04x", (int) ch);
     }
 
     /**
@@ -1664,8 +1696,7 @@ public class StringUtil {
     public static String string2Unicode(String string) {
         StringBuilder uni = new StringBuilder();
         for (int i = 0; i < string.length(); i++) {
-            String temp = "\\u" + Integer.toHexString(string.charAt(i));
-            uni.append(temp);
+            uni.append(String.format("\\u%04x", (int) string.charAt(i)));
         }
         return uni.toString();
     }
@@ -1676,11 +1707,24 @@ public class StringUtil {
      * @param unicode 需要处理的字符串
      */
     public static String unicode2String(String unicode) {
+        if (unicode == null) {
+            return null;
+        }
         StringBuilder str = new StringBuilder();
-        String[] hex = unicode.split("\\\\u005Cu");
-        for (int i = 1; i < hex.length; i++) {
-            int data = Integer.parseInt(hex[i], 16);
-            str.append((char) data);
+        int i = 0;
+        int len = unicode.length();
+        while (i < len) {
+            if (i + 5 < len && unicode.charAt(i) == '\\' && unicode.charAt(i + 1) == 'u') {
+                String hex = unicode.substring(i + 2, i + 6);
+                try {
+                    str.append((char) Integer.parseInt(hex, 16));
+                    i += 6;
+                    continue;
+                } catch (NumberFormatException ignored) {
+                    // fall through to literal char
+                }
+            }
+            str.append(unicode.charAt(i++));
         }
         return str.toString();
     }
@@ -1720,12 +1764,11 @@ public class StringUtil {
      * 数字格式化
      */
     public static String formatNumber(BigDecimal obj, String format) {
-        DecimalFormat df = new DecimalFormat(format);
-        if (obj.compareTo(BigDecimal.ZERO) > 0 && obj.compareTo(new BigDecimal(1)) < 0) {
-            return "0" + df.format(obj);
-        } else {
-            return df.format(obj);
+        if (obj == null) {
+            return null;
         }
+        DecimalFormat df = new DecimalFormat(format);
+        return df.format(obj);
     }
 
     /**
@@ -2248,8 +2291,11 @@ public class StringUtil {
         if (null == inputStream) {
             throw new IllegalArgumentException("inputStream is null");
         }
-        return new BufferedReader(new InputStreamReader(inputStream))
-                .lines().parallel().collect(Collectors.joining(System.lineSeparator()));
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
+            return reader.lines().collect(Collectors.joining(System.lineSeparator()));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**
@@ -2273,7 +2319,7 @@ public class StringUtil {
      * @return static InputStream类型返回值
      */
     public static InputStream parseStringToStream(String content) {
-        return parseStringToStream(content, Charset.defaultCharset());
+        return parseStringToStream(content, StandardCharsets.UTF_8);
     }
 
     /**

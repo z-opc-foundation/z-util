@@ -18,7 +18,7 @@ public class TokenBucketRateLimiter implements RateLimiter {
     private final long capacity;
     private final long permitsPerSecond;
     private final long intervalNanos;     // 1 个令牌的间隔
-    private final AtomicLong storedPermits = new AtomicLong(0);
+    private final AtomicLong storedPermits;
     private final AtomicLong nextFreeNanos = new AtomicLong(0);
     /**
      * 全局时钟（无锁），用于跨线程同步。
@@ -41,7 +41,11 @@ public class TokenBucketRateLimiter implements RateLimiter {
         this.capacity = burstCapacity;
         this.intervalNanos = 1_000_000_000L / permitsPerSecond;
         this.nanoClock = nanoClock;
-        this.nowNanos = new AtomicLong(nanoClock.getAsLong());
+        long now = nanoClock.getAsLong();
+        this.nowNanos = new AtomicLong(now);
+        // 初始即允许一次突发：桶初始装满（或者视为从构造时刻开始以满桶启动）
+        this.storedPermits = new AtomicLong(burstCapacity);
+        this.nextFreeNanos.set(now);
     }
 
     @Override
@@ -54,10 +58,11 @@ public class TokenBucketRateLimiter implements RateLimiter {
         if (permits <= 0) throw new IllegalArgumentException("permits must be > 0");
         synchronized (this) {
             long now = updateNow();
-            // 1) 计算可发放的令牌（从 nextFree 到 now 之间累积的）
-            long newPermits = (now - nextFreeNanos.get()) / intervalNanos;
+            long prevNext = nextFreeNanos.get();
+            // 1) 计算可发放的令牌（从上次结算时刻到 now 之间累积的）
+            long newPermits = Math.max(0L, (now - prevNext) / intervalNanos);
             long stored = Math.min(capacity, storedPermits.get() + newPermits);
-            long newNext = newPermits > 0 ? nextFreeNanos.get() + newPermits * intervalNanos : now;
+            long newNext = newPermits > 0 ? prevNext + newPermits * intervalNanos : Math.min(prevNext, now);
             // 2) 尝试取
             if (stored >= permits) {
                 stored -= permits;
@@ -65,10 +70,11 @@ public class TokenBucketRateLimiter implements RateLimiter {
                 nextFreeNanos.set(newNext);
                 return RateLimitDecision.allow(stored);
             } else {
-                // 不够：还要等 (permits - stored) 个 token
+                // 不够：保留已积累（但被拒绝这次消费）的令牌，避免令牌被吞掉
+                storedPermits.set(stored);
+                nextFreeNanos.set(newNext);
                 long need = permits - stored;
                 long waitNanos = need * intervalNanos;
-                nextFreeNanos.set(newNext);
                 return RateLimitDecision.deny(waitNanos);
             }
         }

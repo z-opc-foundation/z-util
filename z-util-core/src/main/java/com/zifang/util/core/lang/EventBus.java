@@ -1,7 +1,15 @@
 package com.zifang.util.core.lang;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -22,6 +30,8 @@ import java.util.function.Consumer;
  */
 public class EventBus {
 
+    private static final Logger log = LoggerFactory.getLogger(EventBus.class);
+
     private final Map<Class<?>, CopyOnWriteArrayList<Subscriber>> subscribers = new ConcurrentHashMap<>();
 
     private static Method invokeConsumer(Class<?> eventType) {
@@ -33,18 +43,31 @@ public class EventBus {
     }
 
     /**
-     * 注册一个监听者（其 public 方法中带 {@link Subscribe} 的会被订阅）。
+     * 注册一个监听者（其带 {@link Subscribe} 的单参数方法会被订阅，包含非 public 方法）。
      */
     public void register(Object listener) {
         if (listener == null) {
             throw new IllegalArgumentException("listener must not be null");
         }
-        for (Method m : listener.getClass().getMethods()) {
-            if (m.isAnnotationPresent(Subscribe.class) && m.getParameterCount() == 1) {
-                Class<?> eventType = m.getParameterTypes()[0];
-                subscribers.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>())
-                        .add(new Subscriber(listener, m));
+        Map<String, Method> methods = new LinkedHashMap<>();
+        for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (m.isBridge() || m.isSynthetic()) {
+                    continue;
+                }
+                if (m.isAnnotationPresent(Subscribe.class) && m.getParameterCount() == 1) {
+                    String key = m.getName() + "#" + m.getParameterTypes()[0].getName();
+                    methods.putIfAbsent(key, m);
+                }
             }
+        }
+        for (Method m : methods.values()) {
+            Class<?> eventType = m.getParameterTypes()[0];
+            if (!m.canAccess(listener) && !m.trySetAccessible()) {
+                throw new IllegalArgumentException("Cannot access @Subscribe method: " + m);
+            }
+            subscribers.computeIfAbsent(eventType, k -> new CopyOnWriteArrayList<>())
+                    .add(new Subscriber(listener, m));
         }
     }
 
@@ -59,18 +82,27 @@ public class EventBus {
     }
 
     /**
-     * 发布事件。
+     * 发布事件。事件会分发给参数类型为事件本身或其父类/接口的订阅者；
+     * 单个监听器抛出的异常会被记录日志并隔离，不影响其余监听器。
      */
     public void post(Object event) {
         if (event == null) return;
-        CopyOnWriteArrayList<Subscriber> list = subscribers.get(event.getClass());
-        if (list == null) return;
-        for (Subscriber s : list) {
+        Class<?> eventClass = event.getClass();
+        // 收集所有匹配的订阅者（保持注册顺序）
+        Set<Subscriber> matched = new LinkedHashSet<>();
+        Map<Class<?>, CopyOnWriteArrayList<Subscriber>> snapshot = new HashMap<>(subscribers);
+        for (Map.Entry<Class<?>, CopyOnWriteArrayList<Subscriber>> entry : snapshot.entrySet()) {
+            if (entry.getKey().isAssignableFrom(eventClass)) {
+                matched.addAll(entry.getValue());
+            }
+        }
+        for (Subscriber s : matched) {
             try {
                 s.method.invoke(s.target, event);
-            } catch (ReflectiveOperationException e) {
-                throw new RuntimeException(
-                        "EventBus invocation failed for " + s.method, e);
+            } catch (InvocationTargetException e) {
+                log.error("EventBus listener failed for {} on event {}", s.method, eventClass.getName(), e.getCause());
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                log.error("EventBus invocation failed for {} on event {}", s.method, eventClass.getName(), e);
             }
         }
     }

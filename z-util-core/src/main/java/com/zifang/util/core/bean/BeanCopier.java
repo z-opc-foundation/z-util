@@ -53,10 +53,13 @@ public final class BeanCopier {
             try {
                 e.getValue().setAccessible(true);
                 Object v = e.getValue().get(src);
+                if (v == null && tgt.getType().isPrimitive()) continue;
+                Object converted = convert(v, tgt.getType());
+                if (v != null && converted == null) continue;
                 tgt.setAccessible(true);
-                tgt.set(target, v);
-            } catch (IllegalAccessException ex) {
-                // 跳过
+                tgt.set(target, converted);
+            } catch (ReflectiveOperationException | IllegalArgumentException ex) {
+                throw new BeanCopyException("copyInto failed: " + target.getClass() + "." + e.getKey(), ex);
             }
         }
     }
@@ -72,9 +75,16 @@ public final class BeanCopier {
             for (Map.Entry<String, ?> e : map.entrySet()) {
                 Field f = tgtFields.get(e.getKey());
                 if (f == null) continue;
-                if (!isAssignable(e.getValue() == null ? null : e.getValue().getClass(), f.getType())) continue;
-                f.setAccessible(true);
-                f.set(target, e.getValue());
+                Object value = e.getValue();
+                if (value == null && f.getType().isPrimitive()) continue;
+                Object converted = convert(value, f.getType());
+                if (value != null && converted == null) continue;
+                try {
+                    f.setAccessible(true);
+                    f.set(target, converted);
+                } catch (ReflectiveOperationException | IllegalArgumentException ex) {
+                    throw new BeanCopyException("fromMap failed: " + targetClass + "." + e.getKey(), ex);
+                }
             }
             return target;
         } catch (ReflectiveOperationException ex) {
@@ -93,7 +103,9 @@ public final class BeanCopier {
             try {
                 e.getValue().setAccessible(true);
                 result.put(e.getKey(), e.getValue().get(src));
-            } catch (IllegalAccessException ex) { /* skip */ }
+            } catch (ReflectiveOperationException | IllegalArgumentException ex) {
+                throw new BeanCopyException("toMap failed: " + src.getClass() + "." + e.getKey(), ex);
+            }
         }
         return result;
     }
@@ -118,6 +130,37 @@ public final class BeanCopier {
         Class<?> tWrap = to.isPrimitive() ? wrap(to) : to;
         Class<?> fWrap = from.isPrimitive() ? wrap(from) : from;
         return tWrap == fWrap;
+    }
+
+    /**
+     * 将值转换/适配到目标字段类型；无法安全转换时返回 null（表示跳过）。
+     */
+    private static Object convert(Object value, Class<?> targetType) {
+        if (value == null) {
+            return null;
+        }
+        if (isAssignable(value.getClass(), targetType)) {
+            return value;
+        }
+        if (value instanceof Number) {
+            Number n = (Number) value;
+            Class<?> boxedTarget = targetType.isPrimitive() ? wrap(targetType) : targetType;
+            if (boxedTarget == Long.class) return n.longValue();
+            if (boxedTarget == Integer.class) {
+                return n.intValue();
+            }
+            if (boxedTarget == Double.class) return n.doubleValue();
+            if (boxedTarget == Float.class) return n.floatValue();
+            if (boxedTarget == Short.class) return n.shortValue();
+            if (boxedTarget == Byte.class) return n.byteValue();
+        }
+        if (value instanceof Character && (targetType == int.class || targetType == Integer.class)) {
+            return (int) (Character) value;
+        }
+        if (value instanceof Number && (targetType == char.class || targetType == Character.class)) {
+            return (char) ((Number) value).intValue();
+        }
+        return null;
     }
 
     private static Class<?> wrap(Class<?> p) {

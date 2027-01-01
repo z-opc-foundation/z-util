@@ -114,9 +114,12 @@ public class ConsistentHash<T> {
         return hasher.applyAsLong(key);
     }
 
-    public void add(T node) {
+    public synchronized void add(T node) {
         if (node == null) {
             throw new IllegalArgumentException("node must not be null");
+        }
+        if (nodes.contains(node)) {
+            return;
         }
         nodes.add(node);
         for (int i = 0; i < virtualNodesPerNode; i++) {
@@ -125,9 +128,9 @@ public class ConsistentHash<T> {
         }
     }
 
-    public void remove(T node) {
+    public synchronized void remove(T node) {
         if (node == null) return;
-        nodes.remove(node);
+        nodes.removeIf(n -> java.util.Objects.equals(n, node));
         for (int i = 0; i < virtualNodesPerNode; i++) {
             long h = hash(node.toString() + "#" + i);
             circle.remove(h);
@@ -137,7 +140,7 @@ public class ConsistentHash<T> {
     /**
      * 根据 key 找到顺时针最近的节点。
      */
-    public T get(Object key) {
+    public synchronized T get(Object key) {
         if (circle.isEmpty()) {
             return null;
         }
@@ -159,7 +162,7 @@ public class ConsistentHash<T> {
      * @param count 需要的节点个数，小于等于 0 时返回空列表
      * @return 顺时针顺序的节点列表，环为空时返回空列表
      */
-    public List<T> affinityNodes(Object key, int count) {
+    public synchronized List<T> affinityNodes(Object key, int count) {
         List<T> result = new ArrayList<>();
         if (circle.isEmpty() || count <= 0) {
             return result;
@@ -172,7 +175,10 @@ public class ConsistentHash<T> {
         NavigableSet<Long> keys = circle.navigableKeySet();
         Set<T> distinct = new LinkedHashSet<>();
         Long cursor = start.getKey();
-        while (distinct.size() < nodes.size() && cursor != null) {
+        int visited = 0;
+        int maxSteps = circle.size();
+        while (distinct.size() < count && cursor != null && visited < maxSteps) {
+            visited++;
             T node = circle.get(cursor);
             if (node != null) {
                 distinct.add(node);
@@ -181,15 +187,12 @@ public class ConsistentHash<T> {
             if (next == null) {
                 next = keys.first();
             }
-            cursor = next.equals(cursor) ? null : next;
-        }
-        int taken = 0;
-        for (T node : distinct) {
-            if (taken++ >= count) {
+            if (next == null || next.equals(cursor)) {
                 break;
             }
-            result.add(node);
+            cursor = next;
         }
+        result.addAll(distinct);
         return result;
     }
 
@@ -198,15 +201,15 @@ public class ConsistentHash<T> {
      *
      * @return 按加入顺序排列的节点列表
      */
-    public List<T> nodes() {
+    public synchronized List<T> nodes() {
         return new ArrayList<>(nodes);
     }
 
-    public int nodeCount() {
+    public synchronized int nodeCount() {
         return nodes.size();
     }
 
-    public int circleSize() {
+    public synchronized int circleSize() {
         return circle.size();
     }
 }

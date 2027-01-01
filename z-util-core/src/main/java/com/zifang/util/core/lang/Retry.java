@@ -47,12 +47,22 @@ public class Retry {
             try {
                 return action.get();
             } catch (Throwable t) {
+                if (t instanceof VirtualMachineError) {
+                    throw (VirtualMachineError) t;
+                }
                 lastError = t;
                 if (attempt == maxAttempts || !retryPredicate.test(t)) {
                     break;
                 }
                 long sleep = backoff.delayMillis(attempt);
-                Thread.sleep(sleep);
+                if (sleep > 0) {
+                    try {
+                        Thread.sleep(sleep);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
             }
         }
         if (lastError instanceof Exception) {
@@ -116,10 +126,11 @@ public class Retry {
         public long delayMillis(int attempt) {
             double v = baseMillis * Math.pow(multiplier, attempt - 1);
             long delay = (long) Math.min(v, maxMillis);
-            if (jitter) {
+            if (jitter && delay > 0) {
                 // 加性 jitter：[delay/2, delay]
                 long low = delay / 2;
-                delay = low + (ThreadLocalRandom.current().nextLong(0, delay - low + 1));
+                long span = delay - low + 1;
+                delay = low + (span <= 0 ? 0 : ThreadLocalRandom.current().nextLong(span));
             }
             return delay;
         }

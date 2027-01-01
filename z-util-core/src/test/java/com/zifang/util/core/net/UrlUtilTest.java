@@ -430,7 +430,7 @@ public class UrlUtilTest {
      */
     public void testParseQuery_DuplicateParamsWithDupLink() {
         Map<String, String> result = UrlUtil.parseQuery("a=1&a=2", '&', '=', ",");
-        assertEquals("2,1", result.get("a"));
+        assertEquals("1,2", result.get("a"));
     }
 
     @Test
@@ -625,5 +625,34 @@ public class UrlUtilTest {
     public void testBuilder_ToString() {
         UrlUtil.Builder builder = new UrlUtil.Builder("/api/user");
         assertEquals(builder.toString(), builder.build());
+    }
+
+    // ========== query boundary / fragment ==========
+
+    @Test
+    public void testSetParam_doesNotMatchSubstringParam() {
+        assertEquals("http://a?xfoo=1&foo=2", UrlUtil.setParam("http://a?xfoo=1", "foo", "2"));
+    }
+
+    @Test
+    public void testGetParamValue_nullWhenOnlySubstringParamExists() {
+        assertNull(UrlUtil.getParamValue("http://a?xfoo=1", "foo"));
+    }
+
+    @Test
+    public void testSetParam_preservesFragment() {
+        assertEquals("http://a?foo=2#sec", UrlUtil.setParam("http://a#sec", "foo", "2"));
+        assertEquals("http://a?x=1&foo=2#sec", UrlUtil.setParam("http://a?x=1#sec", "foo", "2"));
+    }
+
+    @Test
+    public void testRemoveParamSingle_preservesFragmentAndBoundary() {
+        assertEquals("http://a?xfoo=1#f", UrlUtil.removeParam("http://a?xfoo=1#f", "foo"));
+        assertEquals("http://a#f", UrlUtil.removeParam("http://a?foo=1#f", "foo"));
+    }
+
+    @Test
+    public void testParseQuery_dupLinkKeepsInsertionOrder() {
+        assertEquals("1,2,3", UrlUtil.parseQuery("a=1&a=2&a=3", '&', '=', ",").get("a"));
     }
 }

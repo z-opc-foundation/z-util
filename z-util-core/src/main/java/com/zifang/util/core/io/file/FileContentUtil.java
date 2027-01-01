@@ -321,9 +321,13 @@ public final class FileContentUtil {
 
         boolean needsSeparator = file.exists() && file.length() > 0;
         if (needsSeparator) {
-            String existingContent = readString(file);
-            if (existingContent.endsWith("\n")) {
-                needsSeparator = false;
+            // 仅检查文件最后一个字节，避免每次 append 读取整个文件（O(n^2)/OOM）
+            try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+                raf.seek(raf.length() - 1);
+                int last = raf.read();
+                if (last == '\n') {
+                    needsSeparator = false;
+                }
             }
         }
 
@@ -360,7 +364,7 @@ public final class FileContentUtil {
 
         logger.debug("Counting lines in file: {}", file.getAbsolutePath());
 
-        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
             long lineCount = 0;
             while (reader.readLine() != null) {
                 lineCount++;

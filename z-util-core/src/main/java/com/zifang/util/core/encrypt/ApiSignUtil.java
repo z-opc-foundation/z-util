@@ -2,9 +2,11 @@ package com.zifang.util.core.encrypt;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -115,7 +117,7 @@ public class ApiSignUtil {
             if (builder.length() > 0) {
                 builder.append(PAIR_SEPARATOR);
             }
-            builder.append(entry.getKey()).append(KEY_VALUE_SEPARATOR).append(valueStr);
+            builder.append(encode(entry.getKey())).append(KEY_VALUE_SEPARATOR).append(encode(valueStr));
         }
         return builder.toString();
     }
@@ -233,7 +235,23 @@ public class ApiSignUtil {
         if (expected == null || actual == null) {
             return false;
         }
-        return expected.equalsIgnoreCase(actual);
+        byte[] a = expected.toUpperCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8);
+        byte[] b = actual.toUpperCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(a, b);
+    }
+
+    /**
+     * RFC3986 风格的参数编码（UTF-8，空格编码为 %20）。
+     */
+    private static String encode(String value) {
+        try {
+            return URLEncoder.encode(value, StandardCharsets.UTF_8.name())
+                    .replace("+", "%20")
+                    .replace("*", "%2A")
+                    .replace("%7E", "~");
+        } catch (Exception e) {
+            throw new IllegalStateException("URL encoding failed", e);
+        }
     }
 
     /**

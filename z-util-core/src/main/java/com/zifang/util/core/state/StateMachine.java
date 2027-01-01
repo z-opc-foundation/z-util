@@ -357,53 +357,64 @@ public class StateMachine<S, E, C> {
 
         // 进入转移的"begin"通知（在 exit 之前，转移尚未发生）
         notifyBegin(transitionFrom, to, event, context);
+        Map<S, S> lastActiveSnapshot = new HashMap<>(lastActiveSubstate);
 
-        // 1. 退出：从 currentState 向上退出，直到 (但不包括) lca
-        //    如果 lca 为 null（顶层状态间转换），exit 链就是 from 自身
-        List<S> exitChain = lca != null
-                ? collectExitChain(from, lca)
-                : Collections.singletonList(from);
-        for (S s : exitChain) {
-            if (compositeInitialMap.containsKey(s)) {
-                lastActiveSubstate.put(s, currentState);
-            }
-            BiConsumer<S, C> exit = exitActions.get(s);
-            if (exit != null) {
-                exit.accept(s, context);
-            }
-        }
-
-        // 2. 转移动作：传入 LCA；跨顶层转移时 LCA 为 null（UML 语义）
         try {
+            // 1. 退出：从 currentState 向上退出，直到 (但不包括) lca；lca 为 null 时一直退到根
+            List<S> exitChain = collectExitChain(from, lca);
+            for (S s : exitChain) {
+                if (compositeInitialMap.containsKey(s)) {
+                    lastActiveSubstate.put(s, currentState);
+                }
+                BiConsumer<S, C> exit = exitActions.get(s);
+                if (exit != null) {
+                    exit.accept(s, context);
+                }
+            }
+
+            // 2. 转移动作：传入 LCA；跨顶层转移时 LCA 为 null（UML 语义）
             t.executeAction(lca, context);
-        } catch (RuntimeException ex) {
-            notifyError(from, event, context, ex);
-            throw new StateMachineException("Action failed during transition from '" + from
-                    + "' on event '" + event + "'", ex);
-        }
 
-        // 3. 切换 currentState 到 target
-        currentState = to;
+            // 3. 切换 currentState 到 target
+            currentState = to;
 
-        // 4. 进入：从 lca 向下到 target。lca 为 null 时直接 enter target
-        if (lca != null) {
-            List<S> enterChain = collectEnterChain(lca, to);
+            // 4. 进入：沿进入链从 lca 下一层到 target，每个状态只触发一次 entry
+            List<S> enterChain = lca != null
+                    ? collectEnterChain(lca, to)
+                    : Collections.emptyList();
+            boolean targetEntered = false;
             for (S s : enterChain) {
+                if (Objects.equals(s, to)) {
+                    targetEntered = true;
+                }
                 BiConsumer<S, C> entry = entryActions.get(s);
                 if (entry != null) {
                     entry.accept(s, context);
                 }
             }
-        }
-        BiConsumer<S, C> targetEntry = entryActions.get(to);
-        if (targetEntry != null) {
-            targetEntry.accept(to, context);
-        }
+            if (!targetEntered) {
+                BiConsumer<S, C> targetEntry = entryActions.get(to);
+                if (targetEntry != null) {
+                    targetEntry.accept(to, context);
+                }
+            }
 
-        // 5. 如果 target 是 composite，下钻到其 initial 子态
-        S resolved = descendIntoInitial(to, context);
-
-        currentState = resolved;
+            // 5. 如果 target 是 composite，下钻到其 initial 子态
+            S resolved = descendIntoInitial(to, context);
+            currentState = resolved;
+        } catch (RuntimeException ex) {
+            // 回滚到转移前状态，避免半转移
+            currentState = from;
+            lastActiveSubstate.clear();
+            lastActiveSubstate.putAll(lastActiveSnapshot);
+            notifyError(from, event, context, ex);
+            if (ex instanceof StateMachineException) {
+                throw ex;
+            }
+            throw new StateMachineException("Transition failed from '" + from
+                    + "' on event '" + event + "'", ex);
+        }
+        S resolved = currentState;
         // 6. 记录每个祖先 composite 的 last active substate（H 恢复用）
         S ancestor = resolved;
         while (true) {
@@ -473,7 +484,7 @@ public class StateMachine<S, E, C> {
      * <p>
      * 包含 {@code currentState} 与每个 composite 的 {@code lastActiveSubstate}（H 恢复用）。
      */
-    public StateMachineSnapshot<S> getSnapshot() {
+    public synchronized StateMachineSnapshot<S> getSnapshot() {
         return new StateMachineSnapshot<>(currentState, new HashMap<>(lastActiveSubstate));
     }
 
@@ -1157,6 +1168,7 @@ public class StateMachine<S, E, C> {
                                                       java.util.function.Consumer<SubMachineBuilder<S, E, C>> subConfig) {
             SubMachineBuilder<S, E, C> sub = new SubMachineBuilder<>(parent, state, initialChild);
             subConfig.accept(sub);
+            sub.end();
             return parent;
         }
     }

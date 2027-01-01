@@ -157,4 +157,44 @@ public class ResilienceTest {
         tl = new TimeLimiter(2, 1000);
         assertEquals("fast", tl.call(() -> "fast", 100));
     }
+
+    @Test
+    public void testCircuitBreakerHalfOpenAllowsSingleProbe() throws Exception {
+        CircuitBreaker cb = new CircuitBreaker(1, 1, 20);
+        try {
+            cb.call(() -> { throw new RuntimeException("fail"); });
+        } catch (Exception ignored) {
+        }
+        Thread.sleep(40);
+        // 第一个试探请求占用 half-open 探针，但此时其他并发请求必须被拒绝
+        Thread probe = new Thread(() -> {
+            try {
+                cb.call(() -> {
+                    Thread.sleep(150);
+                    return "slow";
+                });
+            } catch (Exception ignored) {
+            }
+        });
+        probe.start();
+        Thread.sleep(30);
+        try {
+            cb.call(() -> "other");
+            fail("half-open should allow only one probe");
+        } catch (CircuitOpenException expected) {
+        }
+        probe.join(1000);
+    }
+
+    @Test
+    public void testTokenBucket_deniedRequestDoesNotConsumePermits() {
+        java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong(0L);
+        com.zifang.util.core.ratelimit.TokenBucketRateLimiter rl =
+                new com.zifang.util.core.ratelimit.TokenBucketRateLimiter(1, 1, clock::get);
+        assertTrue(rl.tryAcquire().isAllowed());
+        assertFalse(rl.tryAcquire().isAllowed());
+        clock.addAndGet(java.util.concurrent.TimeUnit.SECONDS.toNanos(1));
+        // 被拒不吞令牌：恰好经过一个周期后应能获取
+        assertTrue(rl.tryAcquire().isAllowed());
+    }
 }

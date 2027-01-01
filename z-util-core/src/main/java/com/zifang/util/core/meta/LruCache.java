@@ -1,8 +1,13 @@
 package com.zifang.util.core.meta;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 
 /**
  * @author: zifang
@@ -148,7 +153,162 @@ public class LruCache<K, V> extends LinkedHashMap<K, V> {
      * * @param maxCapacity int类型参数
      */
     public void setMaxCapacity(int maxCapacity) {
-        this.maxCapacity = maxCapacity;
+        if (maxCapacity < 0) {
+            throw new IllegalArgumentException("maxCapacity must be >= 0");
+        }
+        lock.lock();
+        try {
+            this.maxCapacity = maxCapacity;
+            // 缩容后立即裁剪最老条目
+            while (super.size() > maxCapacity) {
+                java.util.Iterator<java.util.Map.Entry<K, V>> it = super.entrySet().iterator();
+                if (!it.hasNext()) break;
+                it.next();
+                it.remove();
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public V getOrDefault(Object key, V defaultValue) {
+        lock.lock();
+        try {
+            return super.getOrDefault(key, defaultValue);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public V putIfAbsent(K key, V value) {
+        lock.lock();
+        try {
+            return super.putIfAbsent(key, value);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public boolean remove(Object key, Object value) {
+        lock.lock();
+        try {
+            return super.remove(key, value);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public boolean replace(K key, V oldValue, V newValue) {
+        lock.lock();
+        try {
+            return super.replace(key, oldValue, newValue);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public V replace(K key, V value) {
+        lock.lock();
+        try {
+            return super.replace(key, value);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public V computeIfAbsent(K key, Function<? super K, ? extends V> mappingFunction) {
+        lock.lock();
+        try {
+            return super.computeIfAbsent(key, mappingFunction);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+        lock.lock();
+        try {
+            return super.computeIfPresent(key, remappingFunction);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public V compute(K key, BiFunction<? super K, ? super V, ? extends V> remappingFunction) {
+        lock.lock();
+        try {
+            return super.compute(key, remappingFunction);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public V merge(K key, V value, BiFunction<? super V, ? super V, ? extends V> remappingFunction) {
+        lock.lock();
+        try {
+            return super.merge(key, value, remappingFunction);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public void putAll(Map<? extends K, ? extends V> m) {
+        lock.lock();
+        try {
+            super.putAll(m);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public Set<K> keySet() {
+        lock.lock();
+        try {
+            return new java.util.LinkedHashSet<>(super.keySet());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public Collection<V> values() {
+        lock.lock();
+        try {
+            return new java.util.ArrayList<>(super.values());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public Set<Map.Entry<K, V>> entrySet() {
+        lock.lock();
+        try {
+            return new java.util.LinkedHashSet<>(super.entrySet());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public boolean isEmpty() {
+        lock.lock();
+        try {
+            return super.isEmpty();
+        } finally {
+            lock.unlock();
+        }
     }
 
 }

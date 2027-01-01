@@ -30,24 +30,20 @@ public class ObjectUtil {
      * @return static <T extends Serializable> T类型返回值
      */
     public static <T extends Serializable> T deepCloneObject(T obj) {
-        T cloneObj = null;
-        try {
-            // 写入字节流
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ObjectOutputStream obs = new ObjectOutputStream(out);
-            obs.writeObject(obj);
-            obs.close();
-
-            // 分配内存，写入原始对象，生成新对象
-            ByteArrayInputStream ios = new ByteArrayInputStream(out.toByteArray());
-            ObjectInputStream ois = new ObjectInputStream(ios);
-            // 返回生成的新对象
-            cloneObj = (T) ois.readObject();
-            ois.close();
-        } catch (Exception e) {
-            log.warn("对象深克隆失败，返回 null", e);
+        if (obj == null) {
+            return null;
         }
-        return cloneObj;
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (ObjectOutputStream obs = new ObjectOutputStream(out)) {
+                obs.writeObject(obj);
+            }
+            try (ObjectInputStream ois = new ObjectInputStream(new ByteArrayInputStream(out.toByteArray()))) {
+                return (T) ois.readObject();
+            }
+        } catch (IOException | ClassNotFoundException e) {
+            throw new IllegalStateException("对象深克隆失败", e);
+        }
     }
 
     /**
@@ -66,16 +62,12 @@ public class ObjectUtil {
      */
     public static <T> Collection<T> deepCloneCollection(Collection<T> collection) throws ClassNotFoundException, IOException {
         ByteArrayOutputStream byteOut = new ByteArrayOutputStream();
-        ObjectOutputStream out = new ObjectOutputStream(byteOut);
-        out.writeObject(collection);
-        out.close();
-
-        ByteArrayInputStream byteIn = new ByteArrayInputStream(byteOut.toByteArray());
-        ObjectInputStream in = new ObjectInputStream(byteIn);
-        Collection<T> dest = (Collection<T>) in.readObject();
-        in.close();
-
-        return dest;
+        try (ObjectOutputStream out = new ObjectOutputStream(byteOut)) {
+            out.writeObject(collection);
+        }
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(byteOut.toByteArray()))) {
+            return (Collection<T>) in.readObject();
+        }
     }
 
     /**

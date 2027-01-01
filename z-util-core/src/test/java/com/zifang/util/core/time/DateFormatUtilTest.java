@@ -133,4 +133,12 @@ public class DateFormatUtilTest {
         assertEquals("", DateFormatUtil.format(null, "yyyy-MM-dd"));
         assertEquals("", DateFormatUtil.format(null, null));
     }
+
+    @Test
+    public void testParseStrictFullConsumptionAndCalendarValidation() {
+        assertNotNull(DateFormatUtil.parse("2024-02-29", "yyyy-MM-dd"));
+        assertNull(DateFormatUtil.parse("2024-02-31", "yyyy-MM-dd"));
+        assertNull(DateFormatUtil.parse("2024-02-29abc", "yyyy-MM-dd"));
+        assertNull(DateFormatUtil.parse("2024-02-29 10:00:00", "yyyy-MM-dd"));
+    }
 }

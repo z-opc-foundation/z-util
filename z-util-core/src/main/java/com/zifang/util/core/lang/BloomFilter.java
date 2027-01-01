@@ -31,8 +31,15 @@ public class BloomFilter {
         if (falsePositiveRate <= 0.0 || falsePositiveRate >= 1.0) {
             throw new IllegalArgumentException("falsePositiveRate must be in (0,1)");
         }
-        // m = -n ln p / (ln 2)^2
-        this.bitSize = (int) Math.ceil(-expectedInsertions * Math.log(falsePositiveRate) / (Math.log(2) * Math.log(2)));
+        // m = -n ln p / (ln 2)^2，使用 long 计算防止 int 溢出
+        double mDouble = Math.ceil(-expectedInsertions * Math.log(falsePositiveRate) / (Math.log(2) * Math.log(2)));
+        if (!Double.isFinite(mDouble) || mDouble <= 0) {
+            throw new IllegalArgumentException("invalid BloomFilter parameters");
+        }
+        if (mDouble > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("bit size too large: " + mDouble);
+        }
+        this.bitSize = (int) mDouble;
         // k = (m/n) ln 2
         this.hashCount = Math.max(1, (int) Math.round((bitSize / (double) expectedInsertions) * Math.log(2)));
         this.bits = new BitSet(bitSize);
@@ -58,7 +65,7 @@ public class BloomFilter {
     /**
      * 添加元素。
      */
-    public void add(Object o) {
+    public synchronized void add(Object o) {
         if (o == null) {
             throw new IllegalArgumentException("BloomFilter does not support null");
         }
@@ -71,7 +78,7 @@ public class BloomFilter {
     /**
      * 元素是否"可能存在"。
      */
-    public boolean mightContain(Object o) {
+    public synchronized boolean mightContain(Object o) {
         if (o == null) {
             return false;
         }

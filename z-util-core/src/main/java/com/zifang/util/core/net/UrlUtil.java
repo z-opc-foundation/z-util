@@ -117,6 +117,69 @@ public class UrlUtil {
     }
 
     /**
+     * 将 URL 按 fragment（#）和 query（?）拆分为基础部分、查询串、片段。
+     */
+    private static String[] splitUrl(String url) {
+        String fragment = "";
+        int hash = url.indexOf('#');
+        if (hash >= 0) {
+            fragment = url.substring(hash);
+            url = url.substring(0, hash);
+        }
+        int q = url.indexOf('?');
+        if (q < 0) {
+            return new String[]{url, null, fragment};
+        }
+        return new String[]{url.substring(0, q), url.substring(q + 1), fragment};
+    }
+
+    /**
+     * 查找查询串中指定参数名对应的区间 {start, end}，参数名必须完整匹配（避免 a 匹配 ab）。
+     */
+    private static String removeParamSingle(String url, String paramName) {
+        if (url == null || paramName == null) {
+            return url;
+        }
+        String[] parts = splitUrl(url);
+        String base = parts[0];
+        String query = parts[1];
+        String fragment = parts[2];
+        if (query == null) {
+            return url;
+        }
+        int start = 0;
+        StringBuilder kept = new StringBuilder();
+        boolean found = false;
+        while (start <= query.length()) {
+            int amp = query.indexOf('&', start);
+            int end = amp < 0 ? query.length() : amp;
+            String pair = query.substring(start, end);
+            int eq = pair.indexOf('=');
+            String name = eq >= 0 ? pair.substring(0, eq) : pair;
+            if (name.equals(paramName)) {
+                found = true;
+            } else {
+                if (kept.length() > 0) {
+                    kept.append('&');
+                }
+                kept.append(pair);
+            }
+            if (amp < 0) {
+                break;
+            }
+            start = amp + 1;
+        }
+        if (!found) {
+            return url;
+        }
+        String result = base;
+        if (kept.length() > 0) {
+            result += "?" + kept;
+        }
+        return result + fragment;
+    }
+
+    /**
      * 向 URL 中添加或修改参数
      *
      * @param url        原始 URL
@@ -125,32 +188,53 @@ public class UrlUtil {
      * @return 添加/修改参数后的 URL
      */
     public static String setParam(String url, String paramName, String paramValue) {
-        if (paramName == null) {
+        if (paramName == null || url == null) {
             return null;
         }
-        if (url == null) {
-            return null;
-        }
+        String encodedName = encode(paramName);
         String encodedValue = encode(paramValue);
-        int tempIndex = url.indexOf("?");
-        if (tempIndex != -1) {
-            int paramIndex = url.indexOf(paramName + "=", tempIndex + 1);
-            if (paramIndex != -1) {
-                int nextAmp = url.indexOf("&", paramIndex + paramName.length() + 1);
-                if (nextAmp != -1) {
-                    return url.substring(0, paramIndex) + paramName + "=" + encodedValue + url.substring(nextAmp);
+        String[] parts = splitUrl(url);
+        String base = parts[0];
+        String query = parts[1];
+        String fragment = parts[2];
+        StringBuilder newQuery = new StringBuilder();
+        boolean replaced = false;
+        if (query != null && !query.isEmpty()) {
+            int from = 0;
+            while (from <= query.length()) {
+                int amp = query.indexOf('&', from);
+                int end = amp < 0 ? query.length() : amp;
+                String pair = query.substring(from, end);
+                int eq = pair.indexOf('=');
+                String rawName = eq >= 0 ? pair.substring(0, eq) : pair;
+                boolean matches = rawName.equals(paramName) || decode(rawName).equals(paramName);
+                if (matches) {
+                    if (!replaced) {
+                        if (newQuery.length() > 0) {
+                            newQuery.append('&');
+                        }
+                        newQuery.append(encodedName).append('=').append(encodedValue);
+                        replaced = true;
+                    }
+                } else if (!pair.isEmpty()) {
+                    if (newQuery.length() > 0) {
+                        newQuery.append('&');
+                    }
+                    newQuery.append(pair);
                 }
-                return url.substring(0, paramIndex) + paramName + "=" + encodedValue;
-            } else {
-                char lastChar = url.charAt(url.length() - 1);
-                if (lastChar == '&') {
-                    return url + paramName + "=" + encodedValue;
+                if (amp < 0) {
+                    break;
                 }
-                return url + "&" + paramName + "=" + encodedValue;
+                from = amp + 1;
             }
-        } else {
-            return url + "?" + paramName + "=" + encodedValue;
         }
+        if (!replaced) {
+            if (newQuery.length() > 0) {
+                newQuery.append('&');
+            }
+            newQuery.append(encodedName).append('=').append(encodedValue);
+        }
+        return base + "?" + newQuery + fragment;
     }
 
     /**
@@ -164,16 +248,25 @@ public class UrlUtil {
         if (url == null || paramName == null) {
             return null;
         }
-        int tempIndex = url.indexOf("?");
-        if (tempIndex != -1) {
-            int paramIndex = url.indexOf(paramName + "=", tempIndex + 1);
-            if (paramIndex != -1) {
-                int nextAmp = url.indexOf("&", paramIndex + paramName.length() + 1);
-                if (nextAmp != -1) {
-                    return decode(url.substring(paramIndex + paramName.length() + 1, nextAmp));
-                }
-                return decode(url.substring(paramIndex + paramName.length() + 1));
+        String[] parts = splitUrl(url);
+        String query = parts[1];
+        if (query == null) {
+            return null;
+        }
+        int from = 0;
+        while (from <= query.length()) {
+            int amp = query.indexOf('&', from);
+            int end = amp < 0 ? query.length() : amp;
+            String pair = query.substring(from, end);
+            int eq = pair.indexOf('=');
+            String rawName = eq >= 0 ? pair.substring(0, eq) : pair;
+            if (rawName.equals(paramName) || decode(rawName).equals(paramName)) {
+                return eq >= 0 ? decode(pair.substring(eq + 1)) : "";
             }
+            if (amp < 0) {
+                break;
+            }
+            from = amp + 1;
         }
         return null;
     }
@@ -191,36 +284,6 @@ public class UrlUtil {
         }
         for (String paramName : paramNames) {
             url = removeParamSingle(url, paramName);
-        }
-        return url;
-    }
-
-    /**
-     * 移除 URL 中的单个参数
-     *
-     * @param url       URL 字符串
-     * @param paramName 要移除的参数名
-     * @return 移除参数后的 URL
-     */
-    private static String removeParamSingle(String url, String paramName) {
-        if (url == null || paramName == null) {
-            return url;
-        }
-        int tempIndex = url.indexOf("?");
-        if (tempIndex != -1) {
-            int paramIndex = url.indexOf(paramName + "=", tempIndex + 1);
-            if (paramIndex != -1) {
-                int nextAmp = url.indexOf("&", paramIndex + paramName.length() + 1);
-                if (nextAmp != -1) {
-                    return url.substring(0, paramIndex) + url.substring(nextAmp + 1);
-                }
-                // 参数是最后一个，移除 ? 或 &
-                if (paramIndex == tempIndex + 1) {
-                    // 参数是唯一参数，移除整个查询字符串
-                    return url.substring(0, tempIndex);
-                }
-                return url.substring(0, paramIndex - 1);
-            }
         }
         return url;
     }
@@ -332,7 +395,7 @@ public class UrlUtil {
         if (dupLink != null) {
             String existing = map.get(key);
             if (existing != null) {
-                value = value + dupLink + existing;
+                value = existing + dupLink + value;
             }
         }
         map.put(key, value);

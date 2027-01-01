@@ -55,73 +55,73 @@ public class Const {
      */
     public final static String BUSINESS_UPLOAD = "UPLOAD";
     public static final String HEX_CHAR_STR = "0123456789ABCDEF";
-    byte BYTE_FALSE = (byte) 0;
-    byte BYTE_TRUE = (byte) 1;
-    byte FALSE = 0;
-    byte TRUE = 1;
+    static final byte BYTE_FALSE = (byte) 0;
+    static final byte BYTE_TRUE = (byte) 1;
+    static final byte FALSE = 0;
+    static final byte TRUE = 1;
     /**
      * script template suffix
      * 脚本模板后缀
      */
-    String SCRIPT_TEMPLATE_SUFFIX = ".template";
+    static final String SCRIPT_TEMPLATE_SUFFIX = ".template";
     /**
      * calculate method name
      * 校验脚本方法名
      */
-    String CALCULATE_METHOD_NAME = "calculate";
-    String FUNCTION_PARAM = "$0";
-    String SIMPLE_FUNCTION_PARAM = "$";
-    String INVOCABLE_KEY_FORMAT = "%s:%s:%s";
-    String ZERO = "0";
-    String ONE = "1";
-    String EMPTY = "";
-    String[] EMPTY_ARRAY = new String[0];
-    String DEFAULT = "default";
-    String LINE_BREAK = "\n";
+    static final String CALCULATE_METHOD_NAME = "calculate";
+    static final String FUNCTION_PARAM = "$0";
+    static final String SIMPLE_FUNCTION_PARAM = "$";
+    static final String INVOCABLE_KEY_FORMAT = "%s:%s:%s";
+    static final String ZERO = "0";
+    static final String ONE = "1";
+    static final String EMPTY = "";
+    static final String[] EMPTY_ARRAY = new String[0];
+    static final String DEFAULT = "default";
+    static final String LINE_BREAK = "\n";
 
     interface EnumCollectors<T> {
         List<T> getList();
     }
 
     public static class Symbol {
-        public static String AND = "&";
-        public static String EQUALS = "=";
-        public static String SPOT = ".";
-        public static String REGEX_SPOT = "\\.";
-        public static String COMMA = ",";
-        public static String MINUS = "-";
-        public static char MINUS_CHAR = '-';
-        public static String PLUS = "+";
-        public static char PLUS_CHAR = '+';
-        public static String UNDERLINE = "_";
-        public static String LEFT_SQ_BRACKET = "[";
-        public static String RIGHT_SQ_BRACKET = "]";
-        public static String SLASH = "/";
-        public static String POUND = "#";
-        public static String QUESTION_MARK = "?";
-        public static String HYPHEN = "|";
-        public static String DOUBLE_HYPHEN = "||";
-        public static String COLON = ":";
-        public static String SEMICOLON = ";";
-        public static String ASTERISK = "*";
-        public static String SINGLE_QUOTES = "'";
-        public static String SPACE = " ";
-        public static char SPACE_CHAR = ' ';
-        public static String PER_CENT = "%";
-        public static String PER_MILL = "‰";
-        public static String RIGHT_CURLY_BRACE = "}";
-        public static String LEFT_CURLY_BRACE = "{";
-        public static String CURLY_BRACE = "{}";
-        public static String AT = "@";
-        public static String DOLLAR = "$";
+        public static final String AND = "&";
+        public static final String EQUALS = "=";
+        public static final String SPOT = ".";
+        public static final String REGEX_SPOT = "\\.";
+        public static final String COMMA = ",";
+        public static final String MINUS = "-";
+        public static final char MINUS_CHAR = '-';
+        public static final String PLUS = "+";
+        public static final char PLUS_CHAR = '+';
+        public static final String UNDERLINE = "_";
+        public static final String LEFT_SQ_BRACKET = "[";
+        public static final String RIGHT_SQ_BRACKET = "]";
+        public static final String SLASH = "/";
+        public static final String POUND = "#";
+        public static final String QUESTION_MARK = "?";
+        public static final String HYPHEN = "|";
+        public static final String DOUBLE_HYPHEN = "||";
+        public static final String COLON = ":";
+        public static final String SEMICOLON = ";";
+        public static final String ASTERISK = "*";
+        public static final String SINGLE_QUOTES = "'";
+        public static final String SPACE = " ";
+        public static final char SPACE_CHAR = ' ';
+        public static final String PER_CENT = "%";
+        public static final String PER_MILL = "‰";
+        public static final String RIGHT_CURLY_BRACE = "}";
+        public static final String LEFT_CURLY_BRACE = "{";
+        public static final String CURLY_BRACE = "{}";
+        public static final String AT = "@";
+        public static final String DOLLAR = "$";
         /**
          * "方法。
          * * @param " ";类型参数
          *
          * @return static String LEFT_BRACKET =类型返回值
          */
-        public static String LEFT_BRACKET = "(";
-        public static String RIGHT_BRACKET = ")";
+        public static final String LEFT_BRACKET = "(";
+        public static final String RIGHT_BRACKET = ")";
     }
 
     public static class OperateSystem implements EnumCollectors<OperateSystem> {

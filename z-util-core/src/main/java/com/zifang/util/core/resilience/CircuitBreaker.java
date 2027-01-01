@@ -1,5 +1,6 @@
 package com.zifang.util.core.resilience;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -35,6 +36,7 @@ public class CircuitBreaker {
     private final AtomicLong failureCount = new AtomicLong();
     private final AtomicLong successCount = new AtomicLong();
     private final AtomicLong openedAtNanos = new AtomicLong();
+    private final AtomicBoolean halfOpenProbeInFlight = new AtomicBoolean(false);
 
     public CircuitBreaker(int failureThreshold, int successThreshold, long openDurationMs) {
         this.failureThreshold = failureThreshold;
@@ -59,14 +61,24 @@ public class CircuitBreaker {
 
     private boolean allowRequest() {
         State s = state.get();
-        if (s == State.CLOSED || s == State.HALF_OPEN) return true;
+        if (s == State.CLOSED) {
+            return true;
+        }
+        if (s == State.HALF_OPEN) {
+            // HALF_OPEN 时只允许一个试探调用通过
+            return halfOpenProbeInFlight.compareAndSet(false, true);
+        }
         // OPEN：检查是否到了 half-open 时间
         if (System.nanoTime() - openedAtNanos.get() >= openDurationNanos) {
             if (state.compareAndSet(State.OPEN, State.HALF_OPEN)) {
                 successCount.set(0);
+                halfOpenProbeInFlight.set(true);
                 return true;
             }
-            return true;   // race winner
+            // 其他线程已经完成转换，按当前状态重新判断（HALF_OPEN 只放一个）
+            if (state.get() == State.HALF_OPEN) {
+                return halfOpenProbeInFlight.compareAndSet(false, true);
+            }
         }
         return false;
     }
@@ -74,6 +86,7 @@ public class CircuitBreaker {
     private void onSuccess() {
         State s = state.get();
         if (s == State.HALF_OPEN) {
+            halfOpenProbeInFlight.set(false);
             long c = successCount.incrementAndGet();
             if (c >= successThreshold) {
                 state.set(State.CLOSED);
@@ -88,6 +101,7 @@ public class CircuitBreaker {
     private void onFailure() {
         State s = state.get();
         if (s == State.HALF_OPEN) {
+            halfOpenProbeInFlight.set(false);
             state.set(State.OPEN);
             openedAtNanos.set(System.nanoTime());
             successCount.set(0);

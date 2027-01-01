@@ -3,6 +3,7 @@ package com.zifang.util.core.time;
 import com.zifang.util.core.time.converter.TimeConverter;
 
 import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
@@ -77,8 +78,6 @@ public class DateUtil {
      */
     public static final DateTimeFormatter FMT_DATETIME_MS = DateTimeFormatter.ofPattern(PATTERN_DATETIME_MS);
 
-    private static final ThreadLocal<Map<String, SimpleDateFormat>> FORMAT_CACHE = ThreadLocal.withInitial(HashMap::new);
-
     // ==================== 格式化 ====================
 
     /**
@@ -118,22 +117,42 @@ public class DateUtil {
      */
     public static Date parse(String dateStr, String pattern) throws ParseException {
         if (dateStr == null || dateStr.trim().isEmpty()) return null;
-        return getFormat(pattern).parse(dateStr);
+        return parseFull(getFormat(pattern), dateStr);
     }
 
     /**
-     * 解析日期字符串（宽松模式，尝试多种模式）
+     * 严格解析日期字符串（必须完整消费输入且日期合法），依次尝试多种模式
      */
     public static Date parseStrict(String dateStr, String... patterns) {
         if (dateStr == null || dateStr.trim().isEmpty()) return null;
+        if (patterns == null) return null;
         for (String pattern : patterns) {
+            if (pattern == null) continue;
             try {
-                return getFormat(pattern).parse(dateStr);
+                return parseFull(getFormat(pattern), dateStr);
             } catch (ParseException e) {
                 // 尝试下一个模式
             }
         }
         return null;
+    }
+
+    private static Date parseFull(SimpleDateFormat format, String text) throws ParseException {
+        ParsePosition pos = new ParsePosition(0);
+        Date date = format.parse(text, pos);
+        if (date == null || pos.getIndex() != text.length()) {
+            throw new ParseException("Unparseable date: " + text, pos.getErrorIndex() >= 0 ? pos.getErrorIndex() : pos.getIndex());
+        }
+        return date;
+    }
+
+    private static SimpleDateFormat getFormat(String pattern) {
+        if (pattern == null) {
+            pattern = PATTERN_DEFAULT;
+        }
+        SimpleDateFormat format = new SimpleDateFormat(pattern);
+        format.setLenient(false);
+        return format;
     }
 
     // ==================== 获取 ====================
@@ -542,17 +561,4 @@ public class DateUtil {
         return sb.toString();
     }
 
-    private static SimpleDateFormat getFormat(String pattern) {
-        if (pattern == null || pattern.trim().isEmpty()) {
-            pattern = PATTERN_DEFAULT;
-        }
-        Map<String, SimpleDateFormat> cache = FORMAT_CACHE.get();
-        SimpleDateFormat format = cache.get(pattern);
-        if (format == null) {
-            format = new SimpleDateFormat(pattern);
-            format.setLenient(false);
-            cache.put(pattern, format);
-        }
-        return format;
-    }
 }

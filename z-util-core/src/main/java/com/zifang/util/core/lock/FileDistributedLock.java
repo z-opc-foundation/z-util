@@ -47,25 +47,45 @@ public class FileDistributedLock implements DistributedLock {
     public String tryLock(long waitNanos) {
         long deadline = waitNanos > 0 ? System.nanoTime() + waitNanos : 0L;
         String token = UUID.randomUUID().toString();
+        IOException lastIoError = null;
         while (true) {
+            FileChannel ch = null;
             try {
-                FileChannel ch = FileChannel.open(lockFile,
+                ch = FileChannel.open(lockFile,
                         StandardOpenOption.READ, StandardOpenOption.WRITE);
                 FileLock lock = ch.tryLock(0L, Long.MAX_VALUE, false);
                 if (lock != null) {
                     writeToken(ch, token);
                     channels.put(token, ch);
                     locks.put(token, lock);
+                    ch = null; // ownership transferred
                     return token;
                 }
-                ch.close();
             } catch (OverlappingFileLockException ignored) {
                 // 当前 JVM 已持有 → 跳过
             } catch (IOException e) {
-                // 不致命，继续重试
+                lastIoError = e;
+            } finally {
+                if (ch != null) {
+                    try {
+                        ch.close();
+                    } catch (IOException ignored) {
+                        // best-effort close
+                    }
+                }
             }
-            if (deadline == 0L) return null;
-            if (System.nanoTime() >= deadline) return null;
+            if (deadline == 0L) {
+                if (lastIoError != null) {
+                    throw new LockException("tryLock failed due to IO error: " + lockFile, lastIoError);
+                }
+                return null;
+            }
+            if (System.nanoTime() >= deadline) {
+                if (lastIoError != null) {
+                    throw new LockException("tryLock failed due to IO error: " + lockFile, lastIoError);
+                }
+                return null;
+            }
             try {
                 Thread.sleep(10);
             } catch (InterruptedException e) {
@@ -93,12 +113,14 @@ public class FileDistributedLock implements DistributedLock {
     private void writeToken(FileChannel ch, String token) {
         try {
             ch.position(0);
-            byte[] bytes = token.getBytes("UTF-8");
+            byte[] bytes = token.getBytes(java.nio.charset.StandardCharsets.UTF_8);
             java.nio.ByteBuffer buf = java.nio.ByteBuffer.wrap(bytes);
-            ch.write(buf);
+            while (buf.hasRemaining()) {
+                ch.write(buf);
+            }
             ch.truncate(bytes.length);
-        } catch (IOException ignored) {
-            // token 写入失败不致命，锁的持有由文件本身保证
+        } catch (IOException e) {
+            throw new LockException("write lock token failed: " + lockFile, e);
         }
     }
 }

@@ -39,6 +39,9 @@ public class Retry {
             try {
                 return task.call();
             } catch (Throwable t) {
+                if (t instanceof VirtualMachineError) {
+                    throw (VirtualMachineError) t;
+                }
                 last = t;
                 if (attempt == maxAttempts) break;
                 if (!retryOn.test(t)) break;

@@ -96,7 +96,7 @@ public final class Jwt {
                     sb.append("\\t");
                     break;
                 default:
-                    if (c < 0x20) sb.append(String.format("\\u005Cu%04x", (int) c));
+                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
                     else sb.append(c);
             }
         }
@@ -212,7 +212,7 @@ public final class Jwt {
         }
 
         public Claims parse(String token) {
-            String[] parts = token.split("\\.");
+            String[] parts = token.split("\\.", -1);
             if (parts.length != 3) throw new JwtException("malformed JWT, expected 3 parts, got " + parts.length);
             try {
                 // 1) 验证签名
@@ -229,15 +229,19 @@ public final class Jwt {
                     if (requireHeaderAlg) {
                         throw new JwtException("alg header missing (parser=" + algorithm.name() + ")");
                     }
-                } else if (!alg.equalsIgnoreCase(algorithm.name())) {
+                } else if (!alg.equals(algorithm.name())) {
                     throw new JwtException("alg mismatch: token=" + alg + " parser=" + algorithm.name());
                 }
                 // 3) 解析 claims
                 Map<String, Object> data = fromJson(Base64Url.decode(parts[1]));
                 long now = nowSeconds.getAsLong();
                 Long exp = toLong(data.get("exp"));
-                if (exp != null && now - leewaySeconds > exp) {
-                    throw new JwtException("token expired at " + exp);
+                if (exp != null) {
+                    boolean expired = now - leewaySeconds > exp
+                            || (leewaySeconds == 0 && now >= exp);
+                    if (expired) {
+                        throw new JwtException("token expired at " + exp);
+                    }
                 }
                 Long nbf = toLong(data.get("nbf"));
                 if (nbf != null && now + leewaySeconds < nbf) {

@@ -10,7 +10,7 @@ import java.util.concurrent.*;
  * 注意：中断（interrupt）只对响应中断的代码有效；如果任务在 IO 阻塞无法中断，cancel 不能强制停。
  * 真要强制停得用 {@code sun.misc.Signal} 或 native。日常够用。
  */
-public class TimeLimiter {
+public class TimeLimiter implements AutoCloseable {
 
     private final ExecutorService executor;
     private final long defaultTimeoutMs;
@@ -25,7 +25,15 @@ public class TimeLimiter {
     }
 
     public <T> T call(Callable<T> task, long timeoutMs) {
-        Future<T> f = executor.submit(task);
+        if (task == null) {
+            throw new IllegalArgumentException("task must not be null");
+        }
+        Future<T> f;
+        try {
+            f = executor.submit(task);
+        } catch (RejectedExecutionException e) {
+            throw new ResilienceException("TimeLimiter is shut down", e);
+        }
         try {
             return f.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
@@ -49,5 +57,10 @@ public class TimeLimiter {
 
     public void shutdown() {
         executor.shutdownNow();
+    }
+
+    @Override
+    public void close() {
+        shutdown();
     }
 }

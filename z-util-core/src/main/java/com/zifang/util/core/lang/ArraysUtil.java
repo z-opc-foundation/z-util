@@ -175,9 +175,17 @@ public class ArraysUtil {
      * @return static <T> T[]类型返回值
      */
     public static <T> T[] append(T[] buffer, T[] newElement) {
-        List<T> list = java.util.Arrays.asList(buffer);
-        list.addAll(java.util.Arrays.asList(newElement));
-        return (T[]) list.toArray();
+        if (buffer == null) {
+            return newElement == null ? null : java.util.Arrays.copyOf(newElement, newElement.length);
+        }
+        if (newElement == null || newElement.length == 0) {
+            return java.util.Arrays.copyOf(buffer, buffer.length);
+        }
+        Class<T> componentType = (Class<T>) buffer.getClass().getComponentType();
+        T[] temp = (T[]) Array.newInstance(componentType, buffer.length + newElement.length);
+        System.arraycopy(buffer, 0, temp, 0, buffer.length);
+        System.arraycopy(newElement, 0, temp, buffer.length, newElement.length);
+        return temp;
     }
 
     /**
@@ -314,10 +322,13 @@ public class ArraysUtil {
      * @return static <T> T[]类型返回值
      */
     public static <T> T[] insertAt(T[] dest, T[] src, int offset, Class componentType) {
-        T[] temp = (T[]) Array.newInstance(componentType, dest.length + src.length - 1);
+        if (offset < 0 || offset > dest.length) {
+            throw new IndexOutOfBoundsException("offset " + offset + " out of bounds for length " + dest.length);
+        }
+        T[] temp = (T[]) Array.newInstance(componentType, dest.length + src.length);
         System.arraycopy(dest, 0, temp, 0, offset);
         System.arraycopy(src, 0, temp, offset, src.length);
-        System.arraycopy(dest, offset + 1, temp, src.length + offset, dest.length - offset - 1);
+        System.arraycopy(dest, offset, temp, offset + src.length, dest.length - offset);
         return temp;
     }
 
@@ -874,12 +885,7 @@ public class ArraysUtil {
      * Finds the first occurrence in an array.
      */
     public static int indexOf(Object[] array, Object value) {
-        for (int i = 0; i < array.length; i++) {
-            if (array[i].equals(value)) {
-                return i;
-            }
-        }
-        return -1;
+        return indexOf(array, value, 0);
     }
 
     /**
@@ -897,8 +903,11 @@ public class ArraysUtil {
      * Finds the first occurrence in an array from specified given position.
      */
     public static int indexOf(Object[] array, Object value, int startIndex) {
-        for (int i = startIndex; i < array.length; i++) {
-            if (array[i].equals(value)) {
+        if (array == null) {
+            return -1;
+        }
+        for (int i = Math.max(0, startIndex); i < array.length; i++) {
+            if (Objects.equals(array[i], value)) {
                 return i;
             }
         }

@@ -44,13 +44,15 @@ public class AesUtilTest {
     }
 
     /**
-     * testEncryptDeterministic方法：同一口令对同一明文的加密结果确定。
+     * AES-GCM 使用随机 IV：同一口令对同一明文每次加密结果不同，但都能正确解密。
      */
     @Test
-    public void testEncryptDeterministic() {
+    public void testEncryptUsesRandomIv() {
         String first = AesUtil.encryptToString("deterministic", PASSWORD);
         String second = AesUtil.encryptToString("deterministic", PASSWORD);
-        assertEquals(first, second);
+        assertNotEquals(first, second);
+        assertEquals("deterministic", AesUtil.decryptToString(first, PASSWORD));
+        assertEquals("deterministic", AesUtil.decryptToString(second, PASSWORD));
     }
 
     /**

@@ -72,9 +72,8 @@ public class Charsets {
      */
     public static String changeCharset(String str, String newCharset) throws UnsupportedEncodingException {
         if (str != null) {
-            // 用默认字符编码解码字符串。
-            byte[] bs = str.getBytes();
-            // 用新的字符编码生成字符串
+            // 统一以 UTF-8 取原始字节，再按目标编码解码，避免依赖平台默认字符集
+            byte[] bs = str.getBytes(StandardCharsets.UTF_8);
             return new String(bs, newCharset);
         }
         return null;

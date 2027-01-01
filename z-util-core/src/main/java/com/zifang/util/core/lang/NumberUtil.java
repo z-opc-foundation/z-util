@@ -1803,12 +1803,16 @@ public class NumberUtil {
     }
 
     private static <T> void notNull(final T object, final Object... values) {
-        Objects.requireNonNull(object, () -> String.format("array", values));
+        if (object == null) {
+            String msg = values != null && values.length > 0 ? String.valueOf(values[0]) : "argument must not be null";
+            throw new NullPointerException(msg);
+        }
     }
 
     private static void isTrue(final boolean expression, final Object... values) {
         if (!expression) {
-            throw new IllegalArgumentException(String.format("Array cannot be empty.", values));
+            String msg = values != null && values.length > 0 ? String.valueOf(values[0]) : "condition is false";
+            throw new IllegalArgumentException(msg);
         }
     }
 
@@ -1821,6 +1825,9 @@ public class NumberUtil {
      * @return 如果字符串是浮点数格式则返回 true，否则返回 false
      */
     public static boolean isFloatingPointNumber(String str) {
+        if (str == null) {
+            return false;
+        }
         return FLOATING_POINT_NUMBER_PATTERN.matcher(str).matches();
     }
 

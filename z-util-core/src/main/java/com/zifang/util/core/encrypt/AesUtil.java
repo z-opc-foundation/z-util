@@ -3,8 +3,10 @@ package com.zifang.util.core.encrypt;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
+import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -13,8 +15,10 @@ import java.util.Base64;
 /**
  * AES加解密工具类。
  * <p>
- * 以口令作为 SHA1PRNG 随机源种子派生密钥，同一口令派生出确定的密钥，
- * 密文以十六进制字符串（大写）编码，适合口令对称加解密场景。
+ * 默认 {@link #encrypt(byte[], String)} / {@link #decrypt(byte[], String)} 使用
+ * AES-GCM 认证加密（随机 96-bit IV 前置，格式 [IV 12B][ciphertext][tag 16B]），
+ * 密钥通过 PBKDF2-HMAC-SHA256 从口令派生；每次加密结果不同且可检测篡改。
+ * 密文以十六进制字符串（大写）编码。
  */
 public final class AesUtil {
 
@@ -49,9 +53,19 @@ public final class AesUtil {
     private static final int GCM_TAG_LENGTH = 128;
 
     /**
-     * 密钥派生随机源算法
+     * 口令密钥派生算法
      */
-    private static final String RANDOM_ALGORITHM = "SHA1PRNG";
+    private static final String KDF_ALGORITHM = "PBKDF2WithHmacSHA256";
+
+    /**
+     * PBKDF2 迭代次数
+     */
+    private static final int KDF_ITERATIONS = 10000;
+
+    /**
+     * 固定的应用级盐值（口令只作为 KDF 输入，随机性由每次加密的 IV 提供）
+     */
+    private static final byte[] KDF_SALT = "z-util-AesUtil-v2".getBytes(StandardCharsets.UTF_8);
 
     /**
      * 十六进制字符表（大写）
@@ -75,10 +89,11 @@ public final class AesUtil {
             throw new IllegalArgumentException("data and password must not be null");
         }
         try {
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
-            cipher.init(Cipher.ENCRYPT_MODE, deriveKey(password));
-            return cipher.doFinal(data);
+            return encryptGcm(data, deriveKey(password));
         } catch (Exception e) {
+            if (e instanceof RuntimeException) {
+                throw (RuntimeException) e;
+            }
             throw new RuntimeException("AES encrypt error", e);
         }
     }
@@ -97,10 +112,11 @@ public final class AesUtil {
             throw new IllegalArgumentException("data and password must not be null");
         }
         try {
-            Cipher cipher = Cipher.getInstance(ALGORITHM);
-            cipher.init(Cipher.DECRYPT_MODE, deriveKey(password));
-            return cipher.doFinal(data);
+            return decryptGcm(data, deriveKey(password));
         } catch (Exception e) {
+            if (e instanceof RuntimeException) {
+                throw (RuntimeException) e;
+            }
             throw new RuntimeException("AES decrypt error", e);
         }
     }
@@ -326,15 +342,16 @@ public final class AesUtil {
 
     /**
      * deriveKey方法。
-     * 以口令作为 SHA1PRNG 种子派生 AES 密钥。
+     * 使用 PBKDF2-HMAC-SHA256 从口令派生 256-bit AES 密钥。
      */
-    private static SecretKeySpec deriveKey(String password) throws Exception {
-        KeyGenerator keyGenerator = KeyGenerator.getInstance(ALGORITHM);
-        SecureRandom secureRandom = SecureRandom.getInstance(RANDOM_ALGORITHM);
-        secureRandom.setSeed(password.getBytes(StandardCharsets.UTF_8));
-        keyGenerator.init(KEY_SIZE, secureRandom);
-        SecretKey secretKey = keyGenerator.generateKey();
-        return new SecretKeySpec(secretKey.getEncoded(), ALGORITHM);
+    private static byte[] deriveKey(String password) throws Exception {
+        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), KDF_SALT, KDF_ITERATIONS, KEY_SIZE);
+        try {
+            SecretKeyFactory factory = SecretKeyFactory.getInstance(KDF_ALGORITHM);
+            return factory.generateSecret(spec).getEncoded();
+        } finally {
+            spec.clearPassword();
+        }
     }
 
     /**

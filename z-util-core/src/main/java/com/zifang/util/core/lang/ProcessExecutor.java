@@ -28,7 +28,7 @@ public class ProcessExecutor {
     private File directory;
     private Map<String, String> environment;
     private long timeoutMillis = -1L;
-    private Charset charset = Charset.defaultCharset();
+    private Charset charset = java.nio.charset.StandardCharsets.UTF_8;
     private boolean redirectErrorStream = true;
     private ProcessOutputConsumer stdoutConsumer;
     private ProcessOutputConsumer stderrConsumer;
