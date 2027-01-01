@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -234,8 +235,15 @@ public class ZSerializerBenchmarkTest {
     // ==================== Sanity ====================
 
     @Test
-    public void testBenchRuns() {
-        // 仅保证 bench 方法可执行
-        assertTrue(true);
+    public void testRoundTripViaRegisteredCustomSerializer() {
+        User u = new User(42, "alice", 30, true, 9999.99);
+        byte[] bytes = ZER_WITH_USER.write(u);
+        assertTrue(bytes.length > 0);
+        User back = (User) ZER_WITH_USER.read(bytes);
+        assertEquals(42L, back.id);
+        assertEquals("alice", back.username);
+        assertEquals(30, back.age);
+        assertTrue(back.active);
+        assertEquals(9999.99, back.balance);
     }
 }

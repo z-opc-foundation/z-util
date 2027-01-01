@@ -16,7 +16,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 与 HikariCP 6.3.3 的性能对比基准（H2 内存库）。
@@ -195,7 +195,8 @@ public class ZPoolVsHikariBenchmark {
             System.out.printf("[BENCH] borrow/close  %d-thread: Z=%10.0f ops/s  Hikari=%10.0f ops/s  ratio(Z/H)=%.2f%n",
                     concurrentThreads, mzConc, mhConc, mzConc / mhConc);
             System.out.printf("[BENCH] Z metrics: %s%n", z.getMetrics());
-            assertEquals(1, 1);
+            assertTrue(mzBorrow > 0 && mzQuery > 0 && mzConc > 0, "ZPool 基准吞吐必须为正");
+            assertTrue(mhBorrow > 0 && mhQuery > 0 && mhConc > 0, "Hikari 基准吞吐必须为正");
         } finally {
             z.close();
             h.close();
