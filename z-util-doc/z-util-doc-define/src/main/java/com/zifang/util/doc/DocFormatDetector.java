@@ -70,9 +70,62 @@ public final class DocFormatDetector {
                 zip.closeEntry();
             }
         } catch (IOException e) {
-            // 容器损坏，交给上层按不支持处理
+            // 容器头尾损坏时仍尝试通过原始字节中的条目名/类型标识兜底嗅探
+            return detectZipContainerRaw(data);
+        }
+        return detectZipContainerRaw(data);
+    }
+
+    /**
+     * 兜底扫描：zip 本地文件头/中央目录中的条目名与常见 ODF/EPUB mimetype 均为明文，
+     * 容器截断或某个条目损坏导致 ZipInputStream 提前抛 IOException 时仍能识别。
+     */
+    private static DocFormat detectZipContainerRaw(byte[] data) {
+        if (data == null || data.length == 0) {
+            return null;
+        }
+        if (contains(data, "word/document.xml")) {
+            return DocFormat.DOCX;
+        }
+        if (contains(data, "xl/workbook.xml")) {
+            return DocFormat.XLSX;
+        }
+        if (contains(data, "ppt/presentation.xml")) {
+            return DocFormat.PPTX;
+        }
+        if (contains(data, "application/vnd.oasis.opendocument.spreadsheet")) {
+            return DocFormat.ODS;
+        }
+        if (contains(data, "application/vnd.oasis.opendocument.text")) {
+            return DocFormat.ODT;
+        }
+        if (contains(data, "application/vnd.oasis.opendocument.presentation")) {
+            return DocFormat.ODP;
+        }
+        if (contains(data, "application/epub+zip")) {
+            return DocFormat.EPUB;
         }
         return null;
+    }
+
+    private static boolean contains(byte[] data, String needle) {
+        byte[] pat = needle.getBytes(StandardCharsets.ISO_8859_1);
+        if (pat.length == 0 || data.length < pat.length) {
+            return false;
+        }
+        outer:
+        for (int i = 0; i <= data.length - pat.length; i++) {
+            if (data[i] != pat[0]) {
+                continue;
+            }
+            for (int j = 1; j < pat.length; j++) {
+                if (data[i + j] != pat[j]) {
+                    continue outer;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     private static DocFormat detectOdfMime(String mime) {

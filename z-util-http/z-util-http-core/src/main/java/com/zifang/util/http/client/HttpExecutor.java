@@ -322,9 +322,9 @@ public class HttpExecutor {
         String contentType = null;
         byte[] payload = null;
         if (def.getHttpRequestBody() != null && def.getHttpRequestBody().getBody() != null && bodyMethod) {
-            String text = new String(def.getHttpRequestBody().getBody(), StandardCharsets.UTF_8);
-            contentType = detectContentType(text);
-            payload = text.getBytes(StandardCharsets.UTF_8);
+            // 保留原始字节：不再按 UTF-8 解码后重编码，避免二进制/非 UTF-8 body 被破坏
+            payload = def.getHttpRequestBody().getBody();
+            contentType = detectContentType(payload);
         } else if (bodyMethod) {
             // 与 OkHttp 时代一致：POST/PUT/PATCH/DELETE 无 body 时回退 0 字节 body
             payload = new byte[0];
@@ -335,14 +335,11 @@ public class HttpExecutor {
             rb.header("Cache-Control", "no-cache");
         }
 
-        if (def.getHttpRequestHeader() != null) {
-            for (Map.Entry<String, String> e : def.getHttpRequestHeader().entrySet()) {
-                rb.setHeader(e.getKey(), e.getValue());
-            }
-        }
-        applyTraceHeaders(rb, def.getHttpRequestHeader());
-
         if (payload != null) {
+            // 推断的 Content-Type 先设置，调用方显式传入的请求头随后覆盖（setHeader 大小写不敏感）
+            if (contentType != null) {
+                rb.setHeader("Content-Type", contentType);
+            }
             HttpRequest.BodyPublisher publisher = HttpRequest.BodyPublishers.ofByteArray(payload);
             if (payload.length > 0 && writeTimeout != null && trackerRef != null) {
                 BodyWriteTracker tracker = new BodyWriteTracker(publisher, writeTimeout);
@@ -350,12 +347,16 @@ public class HttpExecutor {
                 publisher = tracker;
             }
             rb.method(method, publisher);
-            if (contentType != null) {
-                rb.setHeader("Content-Type", contentType);
-            }
         } else {
             rb.method(method, HttpRequest.BodyPublishers.noBody());
         }
+
+        if (def.getHttpRequestHeader() != null) {
+            for (Map.Entry<String, String> e : def.getHttpRequestHeader().entrySet()) {
+                rb.setHeader(e.getKey(), e.getValue());
+            }
+        }
+        applyTraceHeaders(rb, def.getHttpRequestHeader());
         Duration timeout = effectiveTimeout(payload != null && payload.length > 0);
         if (timeout != null) {
             rb.timeout(timeout);
@@ -551,6 +552,16 @@ public class HttpExecutor {
         String trimmed = body.trim();
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) return "application/json; charset=utf-8";
         if (trimmed.startsWith("<")) return "application/xml; charset=utf-8";
+        return "text/plain; charset=utf-8";
+    }
+
+    /** 按 body 前缀判断类型；只解码前 64 字节做嗅探，不改写原始字节。 */
+    private String detectContentType(byte[] body) {
+        if (body == null || body.length == 0) return "text/plain; charset=utf-8";
+        int n = Math.min(body.length, 64);
+        String head = new String(body, 0, n, StandardCharsets.UTF_8).trim();
+        if (head.startsWith("{") || head.startsWith("[")) return "application/json; charset=utf-8";
+        if (head.startsWith("<")) return "application/xml; charset=utf-8";
         return "text/plain; charset=utf-8";
     }
 

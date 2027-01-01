@@ -11,6 +11,9 @@ import java.util.zip.Inflater;
 /** PDF 流过滤器：Flate / LZW / ASCIIHex / ASCII85 / RunLength / CCITTFax（G3 1D/2D、G4）+ PNG 预测器还原。 */
 public final class PdfFilters {
 
+    /** 单流解压上限：64 MiB，防止恶意压缩炸弹耗尽内存。 */
+    static final long MAX_DECOMPRESSED_BYTES = 64L * 1024 * 1024;
+
     private PdfFilters() {
     }
 
@@ -74,6 +77,10 @@ public final class PdfFilters {
     }
 
     private static byte[] flate(byte[] data) {
+        return flate(data, MAX_DECOMPRESSED_BYTES);
+    }
+
+    static byte[] flate(byte[] data, long maxBytes) {
         for (boolean raw : new boolean[]{false, true}) {
             Inflater inflater = new Inflater(raw);
             try {
@@ -87,6 +94,7 @@ public final class PdfFilters {
                             break;
                         }
                     } else {
+                        ensureLimit(out, n, maxBytes, "FlateDecode");
                         out.write(buf, 0, n);
                     }
                 }
@@ -100,8 +108,15 @@ public final class PdfFilters {
         throw new DocParseException("FlateDecode failed");
     }
 
+    private static void ensureLimit(ByteArrayOutputStream out, long adding, long maxBytes, String filter) {
+        if ((long) out.size() + adding > maxBytes) {
+            throw new DocParseException(filter + " 解压输出超过上限 " + maxBytes + " 字节");
+        }
+    }
+
     private static byte[] lzw(byte[] data) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
+        long maxBytes = MAX_DECOMPRESSED_BYTES;
         byte[][] table = new byte[4096][];
         for (int i = 0; i < 256; i++) {
             table[i] = new byte[]{(byte) i};
@@ -142,6 +157,7 @@ public final class PdfFilters {
             } else {
                 break;
             }
+            ensureLimit(out, entry.length, maxBytes, "LZWDecode");
             out.write(entry, 0, entry.length);
             if (prev >= 0 && next < 4096) {
                 byte[] p = table[prev];
@@ -241,6 +257,7 @@ public final class PdfFilters {
 
     private static byte[] runLength(byte[] data) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
+        long maxBytes = MAX_DECOMPRESSED_BYTES;
         int i = 0;
         while (i < data.length) {
             int len = data[i++] & 0xFF;
@@ -249,11 +266,15 @@ public final class PdfFilters {
             }
             if (len < 128) {
                 int n = len + 1;
-                out.write(data, i, Math.min(n, data.length - i));
+                int actual = Math.min(n, data.length - i);
+                ensureLimit(out, actual, maxBytes, "RunLengthDecode");
+                out.write(data, i, actual);
                 i += n;
             } else {
                 byte b = i < data.length ? data[i++] : 0;
-                for (int k = 0; k < 257 - len; k++) {
+                int run = 257 - len;
+                ensureLimit(out, run, maxBytes, "RunLengthDecode");
+                for (int k = 0; k < run; k++) {
                     out.write(b);
                 }
             }

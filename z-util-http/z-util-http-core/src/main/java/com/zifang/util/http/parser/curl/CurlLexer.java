@@ -31,10 +31,10 @@ public class CurlLexer {
         while (i < length) {
             char ch = command.charAt(i);
 
-            // 跳过空白字符（包括行继续符 \\n）
+            // 跳过空白字符（包括行继续符 \n）
             if (Character.isWhitespace(ch) || (ch == '\\' && i + 1 < length && command.charAt(i + 1) == '\n')) {
                 if (ch == '\\' && i + 1 < length && command.charAt(i + 1) == '\n') {
-                    i += 2; // 跳过 \\n
+                    i += 2; // 跳过 \n
                 } else {
                     i++;
                 }
@@ -46,23 +46,48 @@ public class CurlLexer {
                 Token token = parseQuotedString(command, i);
                 if (token != null) {
                     tokens.add(token);
-                    i = token.position + token.value.length() + 2; // +2 为引号
+                    i = token.end;
                     continue;
                 }
             }
 
             // 处理选项
             if (ch == '-') {
+                Token token;
                 if (i + 1 < length && command.charAt(i + 1) == '-') {
                     // 长选项 --xxx
-                    Token token = parseLongOption(command, i);
-                    tokens.add(token);
-                    i = token.position + token.value.length();
+                    token = parseLongOption(command, i);
                 } else {
                     // 短选项 -x
-                    Token token = parseShortOption(command, i);
-                    tokens.add(token);
-                    i = token.position + token.value.length();
+                    token = parseShortOption(command, i);
+                }
+                tokens.add(token);
+                i = token.end;
+                // 支持 --data="..." / --data='...' / --data=value 以及 -d"..." 形式
+                boolean hasEquals = false;
+                if (i < length && command.charAt(i) == '=') {
+                    hasEquals = true;
+                    i++;
+                }
+                if (hasEquals || (i < length && (command.charAt(i) == '"' || command.charAt(i) == '\''))) {
+                    if (hasEquals) {
+                        while (i < length && Character.isWhitespace(command.charAt(i))) {
+                            i++;
+                        }
+                    }
+                    if (i < length) {
+                        Token valueToken;
+                        char vc = command.charAt(i);
+                        if (vc == '"' || vc == '\'') {
+                            valueToken = parseQuotedString(command, i);
+                        } else {
+                            valueToken = parseValue(command, i);
+                        }
+                        if (valueToken != null) {
+                            tokens.add(valueToken);
+                            i = valueToken.end;
+                        }
+                    }
                 }
                 continue;
             }
@@ -71,7 +96,7 @@ public class CurlLexer {
             Token token = parseValue(command, i);
             if (token != null) {
                 tokens.add(token);
-                i = token.position + token.value.length();
+                i = token.end;
             } else {
                 i++;
             }
@@ -91,7 +116,8 @@ public class CurlLexer {
 
         while (i < length) {
             char ch = command.charAt(i);
-            if (ch == '\\' && i + 1 < length) {
+            // 单引号内反斜杠是普通字符（POSIX shell 语义），不做转义处理
+            if (quote == '"' && ch == '\\' && i + 1 < length) {
                 char next = command.charAt(i + 1);
                 if (next == quote || next == '\\' || next == 'n' || next == 't' || next == 'r') {
                     if (next == 'n') sb.append('\n');
@@ -103,7 +129,7 @@ public class CurlLexer {
                 }
             }
             if (ch == quote) {
-                return new Token(TokenType.VALUE, sb.toString(), start);
+                return new Token(TokenType.VALUE, sb.toString(), start, i + 1);
             }
             sb.append(ch);
             i++;
@@ -193,7 +219,7 @@ public class CurlLexer {
 
                 // 检查是否是命令（第一个 token）
                 if (i == 0 && token.value.equals("curl")) {
-                    classified.add(new Token(TokenType.COMMAND, token.value, token.position));
+                    classified.add(new Token(TokenType.COMMAND, token.value, token.position, token.end));
                     continue;
                 }
             }
@@ -222,6 +248,8 @@ public class CurlLexer {
         public final TokenType type;
         public final String value;
         public final int position;
+        /** 该 token 在原命令中的结束位置（exclusive），用于正确跳过引号/转义。 */
+        public final int end;
 
         /**
          * Token方法。
@@ -231,9 +259,14 @@ public class CurlLexer {
          * @param position int类型参数
          */
         public Token(TokenType type, String value, int position) {
+            this(type, value, position, position + value.length());
+        }
+
+        public Token(TokenType type, String value, int position, int end) {
             this.type = type;
             this.value = value;
             this.position = position;
+            this.end = end;
         }
 
         @Override

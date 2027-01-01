@@ -170,31 +170,35 @@ public class HtmlExporter {
         StringBuilder sb = new StringBuilder();
         for (DocSpan span : spans) {
             String text = escape(span.text());
+            StringBuilder inner = new StringBuilder();
             if (span.mono()) {
-                sb.append("<code>").append(text).append("</code>");
+                inner.append("<code>").append(text).append("</code>");
             } else {
                 if (span.bold()) {
-                    sb.append("<strong>");
+                    inner.append("<strong>");
                 }
                 if (span.italic()) {
-                    sb.append("<em>");
+                    inner.append("<em>");
                 }
                 if (span.strike()) {
-                    sb.append("<del>");
+                    inner.append("<del>");
                 }
-                sb.append(text);
+                inner.append(text);
                 if (span.strike()) {
-                    sb.append("</del>");
+                    inner.append("</del>");
                 }
                 if (span.italic()) {
-                    sb.append("</em>");
+                    inner.append("</em>");
                 }
                 if (span.bold()) {
-                    sb.append("</strong>");
+                    inner.append("</strong>");
                 }
             }
             if (span.link() != null) {
-                sb.insert(0, "<a href=\"" + escape(span.link()) + "\">").append("</a>");
+                sb.append("<a href=\"").append(escape(span.link())).append("\">")
+                        .append(inner).append("</a>");
+            } else {
+                sb.append(inner);
             }
         }
         return sb.toString();

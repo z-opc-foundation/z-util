@@ -244,13 +244,21 @@ public class HttpServerBuilder {
      * @return 正则表达式模式
      */
     private Pattern compilePathPattern(String path) {
-        // 将路径参数 {id} 转换为正则表达式组（使用数字组，而非命名组，兼容性更好）
-        String regex = path.replaceAll("\\{([^}]+)\\}", "([^/]+)");
-        // 处理查询参数（移除它们，只匹配路径部分）
-        if (regex.contains("?")) {
-            regex = regex.substring(0, regex.indexOf("?"));
+        String pathOnly = path;
+        if (pathOnly.contains("?")) {
+            pathOnly = pathOnly.substring(0, pathOnly.indexOf("?"));
         }
-        return Pattern.compile("^" + regex + "$");
+        // 将路径参数 {id} 转换为正则表达式组，字面量部分 quote 防止正则元字符误匹配
+        java.util.regex.Matcher nameMatcher = java.util.regex.Pattern.compile("\\{([^}]+)\\}").matcher(pathOnly);
+        StringBuilder regex = new StringBuilder("^");
+        int last = 0;
+        while (nameMatcher.find()) {
+            regex.append(Pattern.quote(pathOnly.substring(last, nameMatcher.start())));
+            regex.append("([^/]+)");
+            last = nameMatcher.end();
+        }
+        regex.append(Pattern.quote(pathOnly.substring(last))).append('$');
+        return Pattern.compile(regex.toString());
     }
 
     /**
@@ -360,7 +368,7 @@ public class HttpServerBuilder {
                 try {
                     String value = matcher.group(groupIndex);
                     if (value != null) {
-                        params.put(paramName, value);
+                        params.put(paramName, decodePathSegment(value));
                     }
                 } catch (IndexOutOfBoundsException e) {
                     // 忽略
@@ -385,14 +393,34 @@ public class HttpServerBuilder {
 
         String[] pairs = queryString.split("&");
         for (String pair : pairs) {
-            int idx = pair.indexOf("=");
-            if (idx > 0) {
-                String key = pair.substring(0, idx);
-                String value = pair.substring(idx + 1);
-                params.put(key, value);
+            if (pair.isEmpty()) {
+                continue;
             }
+            int idx = pair.indexOf("=");
+            String key = idx >= 0 ? pair.substring(0, idx) : pair;
+            String value = idx >= 0 ? pair.substring(idx + 1) : "";
+            params.merge(urlDecode(key), urlDecode(value), (a, b) -> a + "," + b);
         }
         return params;
+    }
+
+    private static String decodePathSegment(String s) {
+        if (s == null || s.indexOf('%') < 0) {
+            return s;
+        }
+        try {
+            return java.net.URLDecoder.decode(s.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8.name());
+        } catch (Exception e) {
+            return s;
+        }
+    }
+
+    private static String urlDecode(String s) {
+        try {
+            return java.net.URLDecoder.decode(s, java.nio.charset.StandardCharsets.UTF_8.name());
+        } catch (Exception e) {
+            return s;
+        }
     }
 
     /**

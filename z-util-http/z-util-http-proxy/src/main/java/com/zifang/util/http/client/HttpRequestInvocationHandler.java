@@ -8,9 +8,6 @@ import com.zifang.util.http.base.pojo.HttpRequestDefinition;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -83,6 +80,11 @@ public class HttpRequestInvocationHandler implements InvocationHandler {
      */
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
 
+        // 0 拦截 Object 方法，避免 toString/hashCode/equals 被当成 HTTP 请求发出
+        if (method.getDeclaringClass() == Object.class) {
+            return handleObjectMethod(proxy, method, args);
+        }
+
         // 1 检查相关
         check(proxy, method, args);
 
@@ -97,6 +99,18 @@ public class HttpRequestInvocationHandler implements InvocationHandler {
         // 4 产生请求
         HttpExecutor httpExecutor = HttpExecutor.getDefault();
         HttpExecutionResult response = httpExecutor.execute(httpRequestDefinition);
+
+        // 执行失败 / 非 2xx 状态不静默吞掉：抛出带状态与错误信息的异常
+        if (!response.isSuccess()) {
+            Throwable cause = response.getException();
+            throw new RuntimeException("HTTP request failed: "
+                    + (response.getError() != null ? response.getError() : "unknown error"), cause);
+        }
+        if (!response.isHttpStatusOk()) {
+            throw new RuntimeException("HTTP request failed: status=" + response.getStatus()
+                    + (response.getBody() == null || response.getBody().isEmpty()
+                    ? "" : ", body=" + response.getBody()));
+        }
         String jsonStr = response.getBody() == null ? "" : response.getBody();
 
         // 如果返回类型是 String，处理 JSON 字符串值（可能带外层引号）
@@ -109,26 +123,45 @@ public class HttpRequestInvocationHandler implements InvocationHandler {
         }
 
         // 非 String 类型才做 JSON 反序列化
+        if (method.getReturnType() == Void.TYPE) {
+            return null;
+        }
         return toReturnValue(jsonStr, method.getGenericReturnType());
 
+    }
+
+    private Object handleObjectMethod(Object proxy, Method method, Object[] args) {
+        switch (method.getName()) {
+            case "toString":
+                return "HttpProxy(" + target.getName() + ")@" + Integer.toHexString(System.identityHashCode(proxy));
+            case "hashCode":
+                return System.identityHashCode(proxy);
+            case "equals":
+                return args != null && args.length == 1 && proxy == args[0];
+            default:
+                return null;
+        }
     }
 
     /**
      * 按方法返回类型反序列化响应体。
      * <p>
-     * 泛型返回类型（如 {@code List<Foo>}、{@code Map<String,Foo>}）不在 Class 分支内，
-     * 目前只能解成 JsonObject 原样交回，由调用方强转——这是既有行为，本次搬家未改。
+     * 泛型返回类型（如 {@code List<Foo>}、{@code Map<String,Object>}）返回 plain 容器，
+     * 避免动态代理返回时强转 JsonObject/JsonArray 抛 ClassCastException。
      */
     private Object toReturnValue(String jsonStr, Type returnType) {
         if (!(returnType instanceof Class)) {
-            return JsonUtil.parseObject(jsonStr);
+            return JsonUtil.toPlainValue(JsonUtil.parse(jsonStr));
         }
         Class<?> clazz = (Class<?>) returnType;
-        if (clazz == Map.class || clazz == HashMap.class) {
-            return JsonUtil.parseObject(jsonStr);
+        if (clazz == Object.class) {
+            return JsonUtil.toPlainValue(JsonUtil.parse(jsonStr));
         }
-        if (clazz == List.class || clazz == ArrayList.class) {
-            return JsonUtil.parseArray(jsonStr);
+        if (Map.class.isAssignableFrom(clazz)) {
+            return JsonUtil.toPlainValue(JsonUtil.parseObject(jsonStr));
+        }
+        if (java.util.Collection.class.isAssignableFrom(clazz)) {
+            return JsonUtil.toPlainValue(JsonUtil.parseArray(jsonStr));
         }
         return JsonUtil.fromJson(jsonStr, clazz);
     }

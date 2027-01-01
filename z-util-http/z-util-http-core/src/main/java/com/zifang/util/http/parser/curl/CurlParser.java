@@ -6,8 +6,6 @@ import com.zifang.util.http.base.pojo.HttpRequestDefinition;
 import com.zifang.util.http.base.pojo.HttpRequestHeader;
 import com.zifang.util.http.base.pojo.HttpRequestLine;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -24,9 +22,13 @@ public class CurlParser {
 
     // 正则表达式匹配各种 cURL 参数
     private static final Pattern HEADER_PATTERN = Pattern.compile("-H\\s+['\"]([^'\"]+)['\"]");
-    private static final Pattern DATA_PATTERN = Pattern.compile("(--data|-d)\\s+(['\"])(.+?)\\2");
-    private static final Pattern DATA_RAW_PATTERN = Pattern.compile("--data-raw\\s+(['\"])(.+?)\\1");
-    private static final Pattern DATA_BINARY_PATTERN = Pattern.compile("--data-binary\\s+(['\"])(.+?)\\1");
+    // 支持 -d '...' / --data '...' / --data="..." / --data='...'；双引号内允许 \" 转义
+    private static final Pattern DATA_PATTERN = Pattern.compile(
+            "(?:--data|-d)(?:\\s+|=)(?:'([^']*)'|\"((?:\\\\.|[^\"\\\\])*)\")");
+    private static final Pattern DATA_RAW_PATTERN = Pattern.compile(
+            "--data-raw(?:\\s+|=)(?:'([^']*)'|\"((?:\\\\.|[^\"\\\\])*)\")");
+    private static final Pattern DATA_BINARY_PATTERN = Pattern.compile(
+            "--data-binary(?:\\s+|=)(?:'([^']*)'|\"((?:\\\\.|[^\"\\\\])*)\")");
     private static final Pattern USER_PATTERN = Pattern.compile("(-u|--user)\\s+(['\"]?)([^:\\s]+):([^\\s'\"]+)\\2");
     private static final Pattern METHOD_PATTERN = Pattern.compile("-X\\s+(['\"]?)([A-Z]+)\\1");
     private static final Pattern COOKIE_PATTERN = Pattern.compile("(-b|--cookie)\\s+(['\"])([^'\"]+)\\2");
@@ -185,22 +187,47 @@ public class CurlParser {
         // 匹配 --data 或 -d
         Matcher dataMatcher = DATA_PATTERN.matcher(curlCommand);
         if (dataMatcher.find()) {
-            return dataMatcher.group(3);
+            return pickQuoted(dataMatcher);
         }
 
         // 匹配 --data-raw
         Matcher rawMatcher = DATA_RAW_PATTERN.matcher(curlCommand);
         if (rawMatcher.find()) {
-            return rawMatcher.group(2);
+            return pickQuoted(rawMatcher);
         }
 
         // 匹配 --data-binary
         Matcher binaryMatcher = DATA_BINARY_PATTERN.matcher(curlCommand);
         if (binaryMatcher.find()) {
-            return binaryMatcher.group(2);
+            return pickQuoted(binaryMatcher);
         }
 
         return null;
+    }
+
+    /** group(1)=单引号内容（字面量），group(2)=双引号内容（反转义 \\" 与 \\\\）。 */
+    private static String pickQuoted(Matcher m) {
+        if (m.group(1) != null) {
+            return m.group(1);
+        }
+        String value = m.group(2);
+        if (value == null || value.indexOf('\\') < 0) {
+            return value;
+        }
+        StringBuilder sb = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\\' && i + 1 < value.length()) {
+                char next = value.charAt(i + 1);
+                if (next == '"' || next == '\\') {
+                    sb.append(next);
+                    i++;
+                    continue;
+                }
+            }
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     /**
@@ -211,13 +238,8 @@ public class CurlParser {
 
         String data = extractData(curlCommand);
         if (data != null) {
-            try {
-                // 尝试 URL 解码
-                String decodedData = URLDecoder.decode(data, StandardCharsets.UTF_8.name());
-                body.setBody(decodedData.getBytes(StandardCharsets.UTF_8));
-            } catch (UnsupportedEncodingException e) {
-                body.setBody(data.getBytes(StandardCharsets.UTF_8));
-            }
+            // 原样保留 cURL data（不做 URLDecoder，避免 JSON '+' 变空格、'100%' 抛异常）
+            body.setBody(data.getBytes(StandardCharsets.UTF_8));
         } else {
             body.setBody(null);
         }

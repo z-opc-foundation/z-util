@@ -673,6 +673,10 @@ public final class HtmlDocReader implements DocReader {
         /** 段落落块：按上下文进 引用 / 单元格 / 列表项 / 标题 / 普通段落。 */
         private void flushParagraph() {
             boolean blank = !hasText(spans);
+            // 无论在哪种容器（cell/quote/li）里 flush，标题级别都必须消费掉，
+            // 否则容器内 </hN> 后紧接的普通段落会被误判为标题。
+            int currentHeading = headingLevel;
+            headingLevel = 0;
             if (inCell) {
                 if (!blank) {
                     cellBlocks.add(new DocBlock.Paragraph(merge(spans)));
@@ -697,11 +701,10 @@ public final class HtmlDocReader implements DocReader {
                 inLi = false;
                 return;
             }
-            if (headingLevel > 0) {
+            if (currentHeading > 0) {
                 if (!blank) {
-                    doc.add(new DocBlock.Heading(headingLevel, merge(spans)));
+                    doc.add(new DocBlock.Heading(currentHeading, merge(spans)));
                 }
-                headingLevel = 0;
                 spans.clear();
                 return;
             }

@@ -179,27 +179,30 @@ public class MarkdownExporter {
         StringBuilder sb = new StringBuilder();
         for (DocSpan span : spans) {
             String text = escape(span.text());
+            StringBuilder inner = new StringBuilder();
             if (span.mono()) {
-                sb.append('`').append(text).append('`');
-                continue;
-            }
-            if (span.bold()) {
-                sb.append("**");
-            } else if (span.italic()) {
-                sb.append('*');
-            } else if (span.strike()) {
-                sb.append("~~");
-            }
-            sb.append(text);
-            if (span.bold()) {
-                sb.append("**");
-            } else if (span.italic()) {
-                sb.append('*');
-            } else if (span.strike()) {
-                sb.append("~~");
+                inner.append('`').append(text).append('`');
+            } else {
+                if (span.bold()) {
+                    inner.append("**");
+                } else if (span.italic()) {
+                    inner.append('*');
+                } else if (span.strike()) {
+                    inner.append("~~");
+                }
+                inner.append(text);
+                if (span.bold()) {
+                    inner.append("**");
+                } else if (span.italic()) {
+                    inner.append('*');
+                } else if (span.strike()) {
+                    inner.append("~~");
+                }
             }
             if (span.link() != null) {
-                sb.insert(0, "[").append("](").append(span.link()).append(')');
+                sb.append('[').append(inner).append("](").append(span.link()).append(')');
+            } else {
+                sb.append(inner);
             }
         }
         return sb.toString();

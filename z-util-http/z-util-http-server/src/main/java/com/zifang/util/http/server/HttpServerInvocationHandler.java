@@ -5,9 +5,11 @@ import com.zifang.util.http.base.helper.HttpDefinitionSolver;
 import com.zifang.util.http.base.pojo.HttpRequestDefinition;
 import com.zifang.util.http.client.HttpExecutionResult;
 import com.zifang.util.http.client.HttpExecutor;
+import com.zifang.util.json.JsonUtil;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Type;
 import java.util.Map;
 
 /**
@@ -57,6 +59,21 @@ public class HttpServerInvocationHandler implements InvocationHandler {
      */
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
 
+        // 0 拦截 Object 方法，避免 toString/hashCode/equals 触发 HTTP 调用
+        if (method.getDeclaringClass() == Object.class) {
+            switch (method.getName()) {
+                case "toString":
+                    return "HttpServerProxy(" + target.getName() + ")@"
+                            + Integer.toHexString(System.identityHashCode(proxy));
+                case "hashCode":
+                    return System.identityHashCode(proxy);
+                case "equals":
+                    return args != null && args.length == 1 && proxy == args[0];
+                default:
+                    return null;
+            }
+        }
+
         // 1 检查相关
         check(proxy, method, args);
 
@@ -70,8 +87,49 @@ public class HttpServerInvocationHandler implements InvocationHandler {
 
         // 4 产生请求（统一走 HttpExecutor，JDK HttpClient 实现）
         HttpExecutionResult result = HttpExecutor.getDefault().execute(httpRequestDefinition);
-        return result.isSuccess() ? result.getBody() : null;
+        if (!result.isSuccess()) {
+            throw new RuntimeException("HTTP request failed: "
+                    + (result.getError() != null ? result.getError() : "unknown error"), result.getException());
+        }
+        if (!result.isHttpStatusOk()) {
+            throw new RuntimeException("HTTP request failed: status=" + result.getStatus()
+                    + (result.getBody() == null || result.getBody().isEmpty()
+                    ? "" : ", body=" + result.getBody()));
+        }
 
+        String body = result.getBody() == null ? "" : result.getBody();
+        Type returnType = method.getGenericReturnType();
+        if (returnType == String.class) {
+            if (body.startsWith("\"") && body.endsWith("\"") && body.length() >= 2) {
+                return JsonUtil.fromJson(body, String.class);
+            }
+            return body;
+        }
+        if (method.getReturnType() == Void.TYPE) {
+            return null;
+        }
+        return toReturnValue(body, returnType);
+    }
+
+    private Object toReturnValue(String body, Type returnType) {
+        if (!(returnType instanceof Class)) {
+            // 泛型（如 Map<String,Object>/List<T>）返回 plain 容器，避免调用方强转 JsonObject/JsonArray 失败
+            return JsonUtil.toPlainValue(JsonUtil.parse(body));
+        }
+        Class<?> clazz = (Class<?>) returnType;
+        if (clazz == String.class) {
+            return body;
+        }
+        if (clazz == Object.class) {
+            return JsonUtil.toPlainValue(JsonUtil.parse(body));
+        }
+        if (Map.class.isAssignableFrom(clazz)) {
+            return JsonUtil.toPlainValue(JsonUtil.parseObject(body));
+        }
+        if (java.util.Collection.class.isAssignableFrom(clazz)) {
+            return JsonUtil.toPlainValue(JsonUtil.parseArray(body));
+        }
+        return JsonUtil.fromJson(body, clazz);
     }
 
     private void check(Object proxy, Method method, Object[] args) {

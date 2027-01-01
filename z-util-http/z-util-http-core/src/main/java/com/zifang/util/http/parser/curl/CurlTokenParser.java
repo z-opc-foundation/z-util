@@ -6,8 +6,6 @@ import com.zifang.util.http.base.pojo.HttpRequestDefinition;
 import com.zifang.util.http.base.pojo.HttpRequestHeader;
 import com.zifang.util.http.base.pojo.HttpRequestLine;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
@@ -218,7 +216,8 @@ public class CurlTokenParser {
                     token.type == CurlLexer.TokenType.OPTION_LONG) {
 
                 if (token.value.equals("-d") || token.value.equals("--data") ||
-                        token.value.equals("--data-raw") || token.value.equals("--data-binary")) {
+                        token.value.equals("--data-raw") || token.value.equals("--data-binary") ||
+                        token.value.equals("--data-urlencode")) {
                     if (i + 1 < tokens.size() && tokens.get(i + 1).type == CurlLexer.TokenType.VALUE) {
                         return tokens.get(i + 1).value;
                     }
@@ -236,13 +235,9 @@ public class CurlTokenParser {
 
         String data = findDataValue(tokens);
         if (data != null) {
-            try {
-                // 尝试 URL 解码
-                String decodedData = URLDecoder.decode(data, StandardCharsets.UTF_8.name());
-                body.setBody(decodedData.getBytes(StandardCharsets.UTF_8));
-            } catch (UnsupportedEncodingException e) {
-                body.setBody(data.getBytes(StandardCharsets.UTF_8));
-            }
+            // cURL 的 -d/--data-raw/--data-binary 都是原样发送，不能做 URLDecoder 解码
+            // （否则 JSON/+ 会被改坏，'100%' 还会抛 IllegalArgumentException）
+            body.setBody(data.getBytes(StandardCharsets.UTF_8));
         } else {
             body.setBody(null);
         }

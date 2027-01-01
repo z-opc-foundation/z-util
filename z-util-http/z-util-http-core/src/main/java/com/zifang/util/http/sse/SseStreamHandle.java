@@ -22,6 +22,7 @@ public class SseStreamHandle {
 
     private final CompletableFuture<HttpResponse<InputStream>> future;
     private Thread readerThread;
+    private volatile InputStream activeStream;
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
     private SseStreamHandle(CompletableFuture<HttpResponse<InputStream>> future, Thread readerThread) {
@@ -50,10 +51,17 @@ public class SseStreamHandle {
         try {
             response = future.join();
         } catch (Exception e) {
+            if (cancelled.get()) {
+                return;
+            }
             HttpExecutionResult err = HttpExecutionResult.fail("SSE failure: " + e.getMessage(), e);
             err.setStatus(0);
             err.setSource("SSE");
             safeAccept(onEvent, err);
+            return;
+        }
+        if (cancelled.get()) {
+            closeQuietly(response.body());
             return;
         }
         int status = response.statusCode();
@@ -66,7 +74,12 @@ public class SseStreamHandle {
             return;
         }
         SseParser parser = new SseParser();
-        try (InputStream in = response.body()) {
+        InputStream stream = response.body();
+        activeStream = stream;
+        try (InputStream in = stream) {
+            if (cancelled.get()) {
+                return;
+            }
             byte[] buf = new byte[4096];
             while (!cancelled.get()) {
                 int n = in.read(buf);
@@ -97,6 +110,8 @@ public class SseStreamHandle {
                 err.setSource("SSE");
                 safeAccept(onEvent, err);
             }
+        } finally {
+            activeStream = null;
         }
     }
 
@@ -114,10 +129,15 @@ public class SseStreamHandle {
      */
     public void cancel() {
         cancelled.set(true);
+        // 响应头到达后 future 已完成，cancel 无法中断正在阻塞读取的 body，必须显式关闭流
+        InputStream stream = activeStream;
+        if (stream != null) {
+            closeQuietly(stream);
+        }
         if (future != null) {
             future.cancel(true);
         }
-        if (readerThread != null) {
+        if (readerThread != null && readerThread != Thread.currentThread()) {
             readerThread.interrupt();
         }
     }

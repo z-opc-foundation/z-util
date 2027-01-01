@@ -7,6 +7,7 @@ import com.zifang.util.doc.DocFormatDetector;
 import com.zifang.util.doc.DocParseException;
 import com.zifang.util.doc.DocReader;
 import com.zifang.util.doc.DocSpan;
+import com.zifang.util.doc.zip.ZipSupport;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
@@ -14,6 +15,7 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -26,8 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
  * DOCX 读取器：纯 JDK 解压 + DOM 解析 OOXML，零第三方依赖，禁 DTD/外部实体防 XXE。
@@ -38,9 +38,10 @@ import java.util.zip.ZipInputStream;
  */
 public class DocxDocReader implements DocReader {
 
-    /** 样式名到标题级别：heading N / HeadingN / Überschrift N / 标题 N / 纯数字 1-9。 */
+    /** 样式名到标题级别：heading N / HeadingN / Überschrift N / Título N / 标题 N / 纯数字 1-9。 */
     private static final Pattern HEADING_STYLE = Pattern.compile(
-            "^(heading|berschrift|tulo)\s*([1-9])$|^(标题)\s*([1-9])$", Pattern.CASE_INSENSITIVE);
+            "^(heading|überschrift|título)\\s*([1-9])$|^(标题)\\s*([1-9])$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     @Override
     public DocFormat format() {
@@ -56,13 +57,13 @@ public class DocxDocReader implements DocReader {
     public DocDocument read(byte[] data) throws IOException {
         Map<String, byte[]> entries = readZip(data);
         Ctx ctx = new Ctx();
+        ctx.entries = entries;
         ctx.rels = parseRels(entries.get("word/_rels/document.xml.rels"));
         ctx.styles = parseStyles(entries.get("word/styles.xml"));
         ctx.numbering = parseNumbering(entries.get("word/numbering.xml"));
-        ctx.notes = parseNotes(entries.get("word/footnotes.xml"), "footnote");
-        ctx.notes.putAll(parseNotes(entries.get("word/endnotes.xml"), "endnote"));
-        ctx.comments = parseComments(entries.get("word/comments.xml"));
-        ctx.entries = entries;
+        ctx.notes = parseNotes(entries.get("word/footnotes.xml"), "footnote", ctx);
+        ctx.notes.putAll(parseNotes(entries.get("word/endnotes.xml"), "endnote", ctx));
+        ctx.comments = parseComments(entries.get("word/comments.xml"), ctx);
         DocDocument doc = new DocDocument();
         ctx.doc = doc;
         Element root = documentElement(entries.get("word/document.xml"), "document");
@@ -171,7 +172,10 @@ public class DocxDocReader implements DocReader {
             String label = comment.author == null || comment.author.isBlank()
                     ? "[批注] "
                     : "[批注 " + comment.author + "] ";
-            blocks.add(new DocBlock.Quote(List.of(DocSpan.plain(label + comment.text))));
+            List<DocSpan> quoteSpans = new ArrayList<>();
+            quoteSpans.add(DocSpan.plain(label));
+            quoteSpans.addAll(comment.spans);
+            blocks.add(new DocBlock.Quote(quoteSpans));
         }
         return blocks;
     }
@@ -409,6 +413,7 @@ public class DocxDocReader implements DocReader {
                 }
             }
             anyHeaderFlag |= headerFlag;
+            Set<Long> grownThisRow = new java.util.HashSet<>();
             for (Node tc : elements(tr)) {
                 if (!local(tc).equals("tc")) {
                     continue;
@@ -430,8 +435,12 @@ public class DocxDocReader implements DocReader {
                 if (vMergeContinue) {
                     int[] pos = vMergeOpeners.get(gridCol);
                     if (pos != null) {
-                        List<DocBlock.Table.Cell> openerRow = rowCells.get(pos[0]);
-                        openerRow.set(pos[1], openerRow.get(pos[1]).growRowspan());
+                        // 续格被拆成多个 tc 时，同一行的同一 opener 只能递增一次 rowspan
+                        long key = (((long) pos[0]) << 32) | (pos[1] & 0xffffffffL);
+                        if (grownThisRow.add(key)) {
+                            List<DocBlock.Table.Cell> openerRow = rowCells.get(pos[0]);
+                            openerRow.set(pos[1], openerRow.get(pos[1]).growRowspan());
+                        }
                     }
                     gridCol += colspan;
                     continue;
@@ -507,7 +516,7 @@ public class DocxDocReader implements DocReader {
         }
     }
 
-    /** 页眉页脚按引用顺序解析为 Quote 块，追加在正文之后。 */
+    /** 页眉页脚按引用顺序解析为 Quote 块，追加在正文之后（递归穿透 sdt/表格等容器）。 */
     private void emitHeadersFooters(Ctx ctx) {
         for (String ref : ctx.headerFooterRefs) {
             String[] parts = ref.split(":", 3);
@@ -520,24 +529,32 @@ public class DocxDocReader implements DocReader {
                 continue;
             }
             boolean first = true;
-            for (Node p : elements(root)) {
-                if (!local(p).equals("p")) {
-                    continue;
-                }
-                List<DocBlock> blocks = buildParagraph((Element) p, ctx);
+            List<Element> paragraphs = new ArrayList<>();
+            collectParagraphs(root, paragraphs);
+            for (Element p : paragraphs) {
+                List<DocBlock> blocks = buildParagraph(p, ctx);
                 for (DocBlock b : blocks) {
-                    if (b instanceof DocBlock.Paragraph para) {
-                        String text = text(para.spans());
-                        if (text.isBlank()) {
-                            continue;
-                        }
-                        if (first) {
-                            text = (parts[0].equals("header") ? "[页眉] " : "[页脚] ") + text;
-                            first = false;
-                        }
-                        ctx.doc.getBlocks().add(new DocBlock.Quote(List.of(DocSpan.plain(text))));
+                    String text = blockText(b);
+                    if (text.isBlank()) {
+                        continue;
                     }
+                    if (first) {
+                        text = (parts[0].equals("header") ? "[页眉] " : "[页脚] ") + text;
+                        first = false;
+                    }
+                    ctx.doc.getBlocks().add(new DocBlock.Quote(List.of(DocSpan.plain(text))));
                 }
+            }
+        }
+    }
+
+    /** 递归收集任意层级的 w:p（sdt、表格单元格、文本框等嵌套容器内的段落）。 */
+    private void collectParagraphs(Node node, List<Element> out) {
+        for (Node child : elements(node)) {
+            if (local(child).equals("p")) {
+                out.add((Element) child);
+            } else {
+                collectParagraphs(child, out);
             }
         }
     }
@@ -551,13 +568,15 @@ public class DocxDocReader implements DocReader {
     }
 
     /** footnotes/endnotes：id → Note（跳过分隔符类），供引用处与文末汇总。 */
-    private Map<String, Note> parseNotes(byte[] xml, String kind) {
+    private Map<String, Note> parseNotes(byte[] xml, String kind, Ctx parent) {
         Map<String, Note> notes = new LinkedHashMap<>();
         Element root = documentElement(xml, null);
         if (root == null) {
             return notes;
         }
         String tag = kind.equals("footnote") ? "footnote" : "endnote";
+        String relsPath = "word/_rels/" + (kind.equals("footnote") ? "footnotes.xml.rels" : "endnotes.xml.rels");
+        Map<String, String> ownRels = parseRels(parent.entries.get(relsPath));
         for (Node node : elements(root)) {
             if (!local(node).equals(tag)) {
                 continue;
@@ -571,28 +590,33 @@ public class DocxDocReader implements DocReader {
             if (id == null) {
                 continue;
             }
-            StringBuilder text = new StringBuilder();
+            Ctx noteCtx = childContext(parent, ownRels);
+            List<DocSpan> noteSpans = new ArrayList<>();
             for (Node p : elements(e)) {
                 if (local(p).equals("p")) {
-                    List<DocBlock> blocks = buildParagraph((Element) p, ctx());
-                    for (DocBlock b : blocks) {
-                        text.append(blockText(b)).append('\n');
+                    List<DocBlock> blocks = buildParagraph((Element) p, noteCtx);
+                    List<DocSpan> paraSpans = collectSpans(blocks);
+                    if (!paraSpans.isEmpty()) {
+                        if (!noteSpans.isEmpty()) {
+                            noteSpans.add(DocSpan.plain("\n"));
+                        }
+                        noteSpans.addAll(paraSpans);
                     }
                 }
             }
-            notes.put((kind.equals("footnote") ? "" : "e") + id,
-                    new Note(id, text.toString().strip()));
+            notes.put((kind.equals("footnote") ? "" : "e") + id, new Note(id, noteSpans));
         }
         return notes;
     }
 
-    /** comments.xml：批注 id → 作者 / 缩写 / 时间 / 正文。 */
-    private Map<String, Comment> parseComments(byte[] xml) {
+    /** comments.xml：批注 id → 作者 / 缩写 / 时间 / 正文（保留 rels/numbering/链接等解析上下文）。 */
+    private Map<String, Comment> parseComments(byte[] xml, Ctx parent) {
         Map<String, Comment> comments = new LinkedHashMap<>();
         Element root = documentElement(xml, null);
         if (root == null) {
             return comments;
         }
+        Map<String, String> ownRels = parseRels(parent.entries.get("word/_rels/comments.xml.rels"));
         for (Node node : elements(root)) {
             if (!local(node).equals("comment")) {
                 continue;
@@ -602,36 +626,75 @@ public class DocxDocReader implements DocReader {
             if (id == null) {
                 continue;
             }
-            StringBuilder text = new StringBuilder();
+            Ctx commentCtx = childContext(parent, ownRels);
+            List<DocSpan> commentSpans = new ArrayList<>();
             for (Node p : elements(e)) {
                 if (local(p).equals("p")) {
-                    for (DocBlock b : buildParagraph((Element) p, ctx())) {
-                        text.append(blockText(b)).append(' ');
+                    List<DocBlock> blocks = buildParagraph((Element) p, commentCtx);
+                    List<DocSpan> paraSpans = collectSpans(blocks);
+                    if (!paraSpans.isEmpty()) {
+                        if (!commentSpans.isEmpty()) {
+                            commentSpans.add(DocSpan.plain(" "));
+                        }
+                        commentSpans.addAll(paraSpans);
                     }
                 }
             }
             comments.put(id, new Comment(id, attr(e, "author"), attr(e, "initials"), attr(e, "date"),
-                    text.toString().strip()));
+                    commentSpans));
         }
         return comments;
     }
 
-    /** parseNotes 需要一个 Ctx 来构建段落（编号/样式都还没生效，用独立轻量 Ctx）。 */
-    private Ctx ctx() {
+    /** 脚注/批注子上下文：复用主文档 rels/styles/entries，编号计数器独立分叉避免污染正文。 */
+    private Ctx childContext(Ctx parent, Map<String, String> ownRels) {
         Ctx c = new Ctx();
-        c.rels = Map.of();
-        c.styles = new Styles();
-        c.numbering = new Numbering();
-        c.entries = Map.of();
-        c.doc = new DocDocument();
+        c.rels = new HashMap<>(parent.rels);
+        if (ownRels != null) {
+            c.rels.putAll(ownRels);
+        }
+        c.styles = parent.styles;
+        c.numbering = parent.numbering.fork();
+        c.entries = parent.entries;
+        c.notes = parent.notes;
+        c.comments = parent.comments;
+        c.doc = parent.doc;
         return c;
     }
 
-    /** 引用过的脚注尾注以 Quote 块汇总到文末。 */
+    /** 从段落块列表收集 spans（保留编号标记/超链接/样式）。 */
+    private List<DocSpan> collectSpans(List<DocBlock> blocks) {
+        List<DocSpan> result = new ArrayList<>();
+        for (DocBlock b : blocks) {
+            List<DocSpan> spans = blockSpans(b);
+            if (!spans.isEmpty()) {
+                result.addAll(spans);
+            }
+        }
+        return result;
+    }
+
+    private List<DocSpan> blockSpans(DocBlock block) {
+        if (block instanceof DocBlock.Paragraph p) {
+            return p.spans();
+        }
+        if (block instanceof DocBlock.Heading h) {
+            return h.spans();
+        }
+        if (block instanceof DocBlock.ListItem li) {
+            return li.spans();
+        }
+        if (block instanceof DocBlock.Quote q) {
+            return q.spans();
+        }
+        return List.of();
+    }
+
+    /** 引用过的脚注尾注以 Quote 块汇总到文末（保留 span 样式与链接）。 */
     private void emitUsedNotes(Ctx ctx) {
         for (Note note : ctx.notes.values()) {
-            if (note.used && !note.text.isBlank()) {
-                ctx.doc.getBlocks().add(new DocBlock.Quote(List.of(DocSpan.plain(note.text))));
+            if (note.used && !text(note.spans).isBlank()) {
+                ctx.doc.getBlocks().add(new DocBlock.Quote(note.spans));
             }
         }
     }
@@ -766,17 +829,8 @@ public class DocxDocReader implements DocReader {
     // ---------- 工具 ----------
 
     private Map<String, byte[]> readZip(byte[] data) throws IOException {
-        Map<String, byte[]> entries = new HashMap<>();
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data))) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (!entry.isDirectory()) {
-                    entries.put(entry.getName(), zip.readAllBytes());
-                }
-                zip.closeEntry();
-            }
-        }
-        return entries;
+        // 复用 ZipSupport 的单条目 64 MiB / 总量 256 MiB 解压上限，防止 zip 炸弹 OOM
+        return ZipSupport.read(data);
     }
 
     /** rels：Id → Target。 */
@@ -855,9 +909,12 @@ public class DocxDocReader implements DocReader {
         }
         try {
             DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+            f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
             f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
             f.setFeature("http://xml.org/sax/features/external-general-entities", false);
             f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            f.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            f.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             f.setXIncludeAware(false);
             f.setExpandEntityReferences(false);
             f.setNamespaceAware(true);
@@ -1009,25 +1066,25 @@ public class DocxDocReader implements DocReader {
         final String author;
         final String initials;
         final String date;
-        final String text;
+        final List<DocSpan> spans;
 
-        Comment(String id, String author, String initials, String date, String text) {
+        Comment(String id, String author, String initials, String date, List<DocSpan> spans) {
             this.id = id;
             this.author = author;
             this.initials = initials;
             this.date = date;
-            this.text = text;
+            this.spans = spans;
         }
     }
 
     private static final class Note {
         final String id;
-        final String text;
+        final List<DocSpan> spans;
         boolean used;
 
-        Note(String id, String text) {
+        Note(String id, List<DocSpan> spans) {
             this.id = id;
-            this.text = text;
+            this.spans = spans;
         }
     }
 
@@ -1170,6 +1227,14 @@ public class DocxDocReader implements DocReader {
 
         boolean isOrdered(String numId, int ilvl) {
             return next(numId, ilvl).ordered();
+        }
+
+        /** 复制编号定义、重置计数器：脚注/批注等附属文档独立编号，不污染正文。 */
+        Numbering fork() {
+            Numbering copy = new Numbering();
+            copy.abstracts.putAll(this.abstracts);
+            copy.nums.putAll(this.nums);
+            return copy;
         }
     }
 }

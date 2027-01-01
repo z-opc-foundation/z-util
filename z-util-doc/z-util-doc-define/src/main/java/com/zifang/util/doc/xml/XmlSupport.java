@@ -6,6 +6,7 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -27,9 +28,12 @@ public final class XmlSupport {
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(true);
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
             factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
             factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
             DocumentBuilder builder = factory.newDocumentBuilder();
@@ -112,21 +116,31 @@ public final class XmlSupport {
     }
 
     public static String attr(Element element, String name) {
-        if (element == null) {
+        if (element == null || name == null) {
             return null;
         }
-        String value = element.getAttribute(name);
-        if (value != null && !value.isEmpty()) {
-            return value;
+        // 精确匹配（包括显式存在的空值），空字符串也是合法值，不能回退去取别的命名空间属性
+        if (element.hasAttribute(name)) {
+            return element.getAttribute(name);
         }
-        // 前缀形式（如 r:id）再试一次
+        // 优先无命名空间同名属性，其次才是前缀形式（如 r:id / xlink:href）的 local-name 回退
+        String fallback = null;
         for (int i = 0; i < element.getAttributes().getLength(); i++) {
             Node attr = element.getAttributes().item(i);
-            if (localNameOf(attr) != null && localNameOf(attr).equals(name)) {
-                return attr.getNodeValue();
+            if (attr.getLocalName() != null && attr.getLocalName().equals(name)) {
+                if (attr.getNamespaceURI() == null) {
+                    return attr.getNodeValue();
+                }
+                if (fallback == null) {
+                    fallback = attr.getNodeValue();
+                }
+            } else if (attr.getLocalName() == null && localNameOf(attr).equals(name)) {
+                if (fallback == null) {
+                    fallback = attr.getNodeValue();
+                }
             }
         }
-        return null;
+        return fallback;
     }
 
     /**

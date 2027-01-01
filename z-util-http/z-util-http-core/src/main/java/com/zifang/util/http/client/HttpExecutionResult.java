@@ -50,7 +50,7 @@ public class HttpExecutionResult {
         r.headers = headers == null ? new LinkedHashMap<>() : headers;
         r.body = body;
         r.durationMs = durationMs;
-        r.bodySize = body == null ? 0 : body.getBytes().length;
+        r.bodySize = body == null ? 0 : body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
         return r;
     }
 
@@ -121,7 +121,7 @@ public class HttpExecutionResult {
 
     public void setBody(String v) {
         this.body = v;
-        this.bodySize = v == null ? 0 : v.getBytes().length;
+        this.bodySize = v == null ? 0 : v.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
     }
 
     public Object getBodyObject() {

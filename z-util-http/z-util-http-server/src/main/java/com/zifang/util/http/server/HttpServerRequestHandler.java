@@ -196,7 +196,8 @@ public class HttpServerRequestHandler {
     }
 
     private String stripContextPath(String path) {
-        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
+        if (contextPath != null && !contextPath.isEmpty()
+                && (path.equals(contextPath) || path.startsWith(contextPath + "/"))) {
             String stripped = path.substring(contextPath.length());
             if (!stripped.startsWith("/")) {
                 stripped = "/" + stripped;
@@ -216,27 +217,44 @@ public class HttpServerRequestHandler {
             return new HashMap<>();
         }
 
-        // 支持路径变量 {var}
-        String regex = pattern.replaceAll("\\{([^/]+)}", "([^/]+)");
+        // 支持路径变量 {var}；字面量部分逐段 quote，避免 . + ( ) ? 等正则元字符误匹配
+        java.util.regex.Pattern namePattern = java.util.regex.Pattern.compile("\\{([^/]+)}");
+        java.util.regex.Matcher nameMatcher = namePattern.matcher(pattern);
+        StringBuilder regex = new StringBuilder("^");
+        java.util.List<String> varNames = new ArrayList<>();
+        int last = 0;
+        while (nameMatcher.find()) {
+            regex.append(java.util.regex.Pattern.quote(pattern.substring(last, nameMatcher.start())));
+            regex.append("([^/]+)");
+            varNames.add(nameMatcher.group(1));
+            last = nameMatcher.end();
+        }
+        regex.append(java.util.regex.Pattern.quote(pattern.substring(last))).append('$');
 
-        java.util.regex.Pattern p = java.util.regex.Pattern.compile("^" + regex + "$");
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile(regex.toString());
         java.util.regex.Matcher m = p.matcher(path);
         if (!m.matches()) {
             return null;
         }
 
-        // 提取路径变量名和对应的值
+        // 提取路径变量名和对应的值（路径变量做 URL 解码）
         Map<String, String> params = new HashMap<>();
-        java.util.regex.Pattern namePattern = java.util.regex.Pattern.compile("\\{([^/]+)}");
-        java.util.regex.Matcher nameMatcher = namePattern.matcher(pattern);
-        int groupIndex = 1;
-        while (nameMatcher.find()) {
-            String varName = nameMatcher.group(1);
-            String varValue = m.group(groupIndex);
-            params.put(varName, varValue);
-            groupIndex++;
+        for (int i = 0; i < varNames.size(); i++) {
+            params.put(varNames.get(i), decodePathSegment(m.group(i + 1)));
         }
         return params;
+    }
+
+    /** 路径段解码：%XX 按 UTF-8 还原，保留字面量 '+'（不按表单规则转空格）。 */
+    private String decodePathSegment(String s) {
+        if (s == null || s.indexOf('%') < 0) {
+            return s;
+        }
+        try {
+            return URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8.name());
+        } catch (Exception e) {
+            return s;
+        }
     }
 
     /**
@@ -403,7 +421,8 @@ public class HttpServerRequestHandler {
             int eq = pair.indexOf('=');
             String key = eq >= 0 ? pair.substring(0, eq) : pair;
             String value = eq >= 0 ? pair.substring(eq + 1) : "";
-            params.put(urlDecode(key), urlDecode(value));
+            // 重复 query 参数不覆盖：按出现顺序逗号拼接（List/数组绑定随后按逗号拆分）
+            params.merge(urlDecode(key), urlDecode(value), (a, b) -> a + "," + b);
         }
         return params;
     }
