@@ -533,6 +533,10 @@ public class Table implements Iterable<Row> {
         return new VirtualTable(toMapList());
     }
 
+    /**
+     * 包装虚拟表为 Table。注意：Row 共享虚拟表的行 Map（活视图）——
+     * 之后的 DML 会实时反映到这里的 Row 上，需要快照请自行拷贝。
+     */
     public static Table fromVirtualTable(VirtualTable vt, String name) {
         List<Row> rows = new ArrayList<>();
         for (Map<String, Object> map : vt.getRows()) {

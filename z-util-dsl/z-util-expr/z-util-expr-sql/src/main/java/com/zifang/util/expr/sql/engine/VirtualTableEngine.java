@@ -30,19 +30,15 @@ import java.util.Set;
  * List&lt;Map&lt;String, Object&gt;&gt; data = ...;
  * engine.register("users", data);
  *
- * // 创建索引加速查询
+ * // 可选：为 WHERE 等值条件建索引（无索引自动全表扫描，结果一致）
  * engine.createIndex("users", "id");
- * engine.createIndex("users", "name");
- *
- * // SQL 查询（自动利用索引）
  * List&lt;Map&lt;String, Object&gt;&gt; result = engine.query("SELECT name, age FROM users WHERE id = 1");
  *
  * // 转 Bean
  * List&lt;UserDTO&gt; dtos = engine.queryAs("SELECT name, age FROM users WHERE age &gt; 18", UserDTO.class);
  *
- * // 多表 JOIN（自动利用索引加速）
+ * // 多表 JOIN：等值连接走自建哈希，不依赖 createIndex
  * engine.register("orders", orderData);
- * engine.createIndex("orders", "user_id");
  * List&lt;Map&lt;String, Object&gt;&gt; joined = engine.query(
  *     "SELECT u.name, o.product FROM users u INNER JOIN orders o ON u.id = o.user_id");
  * </pre>
@@ -402,8 +398,7 @@ public class VirtualTableEngine {
         VirtualTable main = stmt.getTableName() != null && registry.contains(stmt.getTableName())
                 ? registry.getTable(stmt.getTableName()) : null;
         List<Expression> items = stmt.getSelectItems();
-        if (items.size() == 1 && items.get(0) instanceof ColumnRef
-                && "*".equals(((ColumnRef) items.get(0)).getColumn())) {
+        if (SqlEngine.isStarSelect(items)) {
             // SELECT * 展开成表的列清单；派生表递归解释
             if (main != null) {
                 for (String col : main.getColumnNames()) {

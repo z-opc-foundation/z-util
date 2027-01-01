@@ -28,6 +28,8 @@ public class SqlAstBuilder {
      * 每线程复用一个已加载 G4 的词法器：加载要读资源并重新解析、编译约 70 条正则，
      * 曾让每条 SQL 语句都付一次词法编译成本。DynamicLexer 的 G4 定义只读，
      * setInput+tokenize 会重置输入与位置状态，按线程隔离复用安全。
+     * 注意：本 ThreadLocal 不做 remove（复用即目的）；容器按类加载器卸载本类的场景
+     * 需在卸载前自行清理，否则已编译词法器会随线程滞留。
      */
     private static final ThreadLocal<DynamicLexer> LEXER = ThreadLocal.withInitial(() -> {
         DynamicLexer lexer = new DynamicLexer();
@@ -205,6 +207,9 @@ public class SqlAstBuilder {
     // ==================== 词法分析 ====================
 
     private Token[] tokenize(String sql) {
+        if (sql == null || sql.trim().isEmpty()) {
+            throw new SqlException("SQL 语句为空");
+        }
         try {
             DynamicLexer lexer = LEXER.get();
             lexer.setInput(sql);
@@ -216,13 +221,9 @@ public class SqlAstBuilder {
     }
 
     private static String loadG4() {
-        try {
-            InputStream is = SqlAstBuilder.class.getResourceAsStream(G4_PATH);
+        try (InputStream is = SqlAstBuilder.class.getResourceAsStream(G4_PATH)) {
             if (is == null) throw new SqlException("G4 文件未找到: " + G4_PATH);
-            byte[] bytes = new byte[is.available()];
-            is.read(bytes);
-            is.close();
-            return new String(bytes, "UTF-8");
+            return new String(is.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         } catch (SqlException e) {
             throw e;
         } catch (Exception e) {
@@ -278,6 +279,16 @@ public class SqlAstBuilder {
             int remaining = tokens.length - pos;
             throw new SqlException("SQL 尾部存在多余内容: \"" + t.getText() + "\"（" + t.getTokenName()
                     + "，" + remaining + " 个未消费 token）。若是 UNION 请写作 UNION [ALL] SELECT ...");
+        }
+    }
+
+    /** LIMIT/OFFSET 数值解析：超出 int 范围报 SqlException，不让 NumberFormatException 裸逃 */
+    private int parseClauseNumber(String clause) {
+        String text = expect("NUM").getText();
+        try {
+            return Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            throw new SqlException(clause + " 数值超出 int 范围: " + text);
         }
     }
 
@@ -369,12 +380,12 @@ public class SqlAstBuilder {
 
         // [LIMIT n [OFFSET m]]
         if (match("LIMIT")) {
-            stmt.setLimit(Integer.parseInt(expect("NUM").getText()));
+            stmt.setLimit(parseClauseNumber("LIMIT"));
             if (match("OFFSET")) {
-                stmt.setOffset(Integer.parseInt(expect("NUM").getText()));
+                stmt.setOffset(parseClauseNumber("OFFSET"));
             }
         } else if (match("OFFSET")) {
-            stmt.setOffset(Integer.parseInt(expect("NUM").getText()));
+            stmt.setOffset(parseClauseNumber("OFFSET"));
         }
 
         consumeOptionalSemicolon();

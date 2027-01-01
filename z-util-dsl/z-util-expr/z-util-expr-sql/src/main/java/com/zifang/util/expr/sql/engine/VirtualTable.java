@@ -77,6 +77,7 @@ public class VirtualTable {
 
     /**
      * 通过索引查找指定列等于给定值的所有行。
+     * 返回值契约：无索引返回 {@code null}（区别于「索引存在但无匹配」的空列表）。
      */
     public List<Map<String, Object>> lookupByIndex(String columnName, Object value) {
         if (columnName == null || value == null) return null;
@@ -231,6 +232,9 @@ public class VirtualTable {
 
     // ==================== 数据访问 ====================
 
+    /**
+     * 内部活列表：DML 的增删改会实时反映到此前拿到的引用上；只读遍历用，外部修改会绕过索引同步。
+     */
     public List<Map<String, Object>> getRows() {
         return rows;
     }

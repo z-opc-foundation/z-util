@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 全面审计缺陷回归（z-util-expr-el）：
@@ -88,7 +89,7 @@ public class ElCacheAuditTest {
         } catch (RuntimeException e) {
             firstFailed = true;
         }
-        assertEquals(true, firstFailed, "首次非法表达式应报错");
+        assertTrue(firstFailed, "首次非法表达式应报错");
         // 同一文本仍应报错（失败不污染成可求值的结果）
         boolean secondFailed = false;
         try {
@@ -96,6 +97,6 @@ public class ElCacheAuditTest {
         } catch (RuntimeException e) {
             secondFailed = true;
         }
-        assertEquals(true, secondFailed, "非法表达式重试仍应报错");
+        assertTrue(secondFailed, "非法表达式重试仍应报错");
     }
 }

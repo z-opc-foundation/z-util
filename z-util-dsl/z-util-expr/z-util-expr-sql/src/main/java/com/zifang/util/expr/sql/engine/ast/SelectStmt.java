@@ -157,6 +157,28 @@ public class SelectStmt {
     }
 
     /**
+     * 浅拷贝语句：字段引用原样共享，unions 换新容器。供 UNION 分支执行与物化改写使用——
+     * 改写方只通过 setter 覆盖自己关心的字段。新增字段必须同步到这里（编译器不兜底）。
+     */
+    public SelectStmt copy() {
+        SelectStmt copy = new SelectStmt();
+        copy.distinct = this.distinct;
+        copy.selectItems = this.selectItems;
+        copy.tableName = this.tableName;
+        copy.tableAlias = this.tableAlias;
+        copy.fromSubquery = this.fromSubquery;
+        copy.whereClause = this.whereClause;
+        copy.groupBy = this.groupBy;
+        copy.havingClause = this.havingClause;
+        copy.orderBy = this.orderBy;
+        copy.limit = this.limit;
+        copy.offset = this.offset;
+        copy.joins = this.joins;
+        copy.unions = new ArrayList<>(this.unions);
+        return copy;
+    }
+
+    /**
      * 检查 SELECT 列表是否包含 *（全列选择）。
      */
     public boolean isSelectAll() {

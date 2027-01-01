@@ -86,7 +86,7 @@ public class SqlEngine {
             SelectStmt branch = branches.get(b);
             boolean first = b == 0;
             boolean branchAll = first || stmt.getUnions().get(b - 1).isAll();
-            SelectStmt single = copySelect(branch);
+            SelectStmt single = branch.copy();
             single.getUnions().clear();
             if (first) {
                 // 外层子句只作用于整个复合结果，首分支自身不带 ORDER BY / LIMIT
@@ -98,8 +98,7 @@ public class SqlEngine {
             if (first) {
                 columnNames = new ArrayList<>();
                 List<Expression> items = branch.getSelectItems();
-                if (items.size() == 1 && items.get(0) instanceof ColumnRef
-                        && "*".equals(((ColumnRef) items.get(0)).getColumn())) {
+                if (isStarSelect(items)) {
                     if (!branchRows.isEmpty()) {
                         columnNames.addAll(branchRows.get(0).keySet());
                     } else {
@@ -156,7 +155,9 @@ public class SqlEngine {
         return Collections.emptyList();
     }
 
-    /** UNION 去重键：数值按数值归一（Integer 1 与 Long 1 同值），其余按字符串类型前缀区分。 */
+    /** UNION 去重键：数值按数值归一（Integer 1 与 Long 1 同值），其余按字符串类型前缀区分。
+     * 与 {@link #joinKey}（hash join 桶键）、{@link VirtualTable#lookupIndexInternal}（索引查找回退）同属
+     * 「数值跨类型相等」的三处实现，改口径时三处要一起看。 */
     private String unionRowKey(Map<String, Object> row) {
         StringBuilder sb = new StringBuilder();
         for (Object v : row.values()) {
@@ -177,25 +178,6 @@ public class SqlEngine {
             }
         }
         return sb.toString();
-    }
-
-    /** 浅拷贝 SELECT 语句（字段列表完整复制，集合换新容器，供 UNION 分支与物化改写使用）。 */
-    private SelectStmt copySelect(SelectStmt stmt) {
-        SelectStmt copy = new SelectStmt();
-        copy.setDistinct(stmt.isDistinct());
-        copy.setSelectItems(stmt.getSelectItems());
-        copy.setTableName(stmt.getTableName());
-        copy.setTableAlias(stmt.getTableAlias());
-        copy.setFromSubquery(stmt.getFromSubquery());
-        copy.setWhereClause(stmt.getWhereClause());
-        copy.setGroupBy(stmt.getGroupBy());
-        copy.setHavingClause(stmt.getHavingClause());
-        copy.setOrderBy(stmt.getOrderBy());
-        copy.setLimit(stmt.getLimit());
-        copy.setOffset(stmt.getOffset());
-        copy.setJoins(stmt.getJoins());
-        copy.setUnions(new ArrayList<>(stmt.getUnions()));
-        return copy;
     }
 
     /**
@@ -221,7 +203,7 @@ public class SqlEngine {
         if (!changed) {
             return stmt;
         }
-        SelectStmt copy = copySelect(stmt);
+        SelectStmt copy = stmt.copy();
         copy.setSelectItems(newSelectItems);
         copy.setWhereClause(newWhere);
         copy.setHavingClause(newHaving);
@@ -345,7 +327,7 @@ public class SqlEngine {
             return stmt;
         }
 
-        SelectStmt copy = copySelect(stmt);
+        SelectStmt copy = stmt.copy();
         copy.setTableName(mainName);
         copy.setJoins(newJoins);
         return copy;
@@ -647,9 +629,21 @@ public class SqlEngine {
     // ==================== WHERE / HAVING（索引优化） ====================
 
     private List<Map<String, Object>> applyWhere(List<Map<String, Object>> rows, Expression condition, VirtualTable table) {
-        // 直接全表扫描求值。
-        // 索引优化仅适用于单表查询（无 JOIN），但为简化执行流程，
-        // 统一使用全表扫描。hash join 已提供主要性能优化。
+        // 顶层「列 = 字面量」且该列已建索引、行序仍与表一致（未经过 JOIN 改写）时走索引查找；
+        // 其余形态全表扫描（JOIN 的哈希连接自建索引，不依赖 createIndex）
+        if (table != null && rows.size() == table.getRowCount()) {
+            EquiCondition equi = extractEquiCondition(condition);
+            if (equi != null && table.hasIndex(equi.column)) {
+                List<Integer> indices = table.lookupIndicesByIndex(equi.column, equi.value);
+                if (indices != null) {
+                    List<Map<String, Object>> matched = new ArrayList<>(indices.size());
+                    for (int idx : indices) {
+                        matched.add(rows.get(idx));
+                    }
+                    return matched;
+                }
+            }
+        }
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             if (evaluateBool(condition, row)) {
@@ -1056,8 +1050,8 @@ public class SqlEngine {
     private boolean evaluateImplicitHaving(Expression having,
                                            List<Map<String, Object>> originalRows,
                                            List<Map<String, Object>> aggregatedRows) {
-        Map<String, Object> evalRow = new LinkedHashMap<>(aggregatedRows.isEmpty()
-                ? Collections.emptyMap() : aggregatedRows.get(0));
+        // applyImplicitAggregate 恒返回单行，这里直接取（不再写假防御分支误导读者）
+        Map<String, Object> evalRow = new LinkedHashMap<>(aggregatedRows.get(0));
         for (FunctionCall agg : collectAggregateCalls(having)) {
             String key = getExprOutputName(agg);
             if (!evalRow.containsKey(key)) {
@@ -1073,7 +1067,7 @@ public class SqlEngine {
         return toBool(evaluate(having, evalRow));
     }
 
-    private static boolean isStarSelect(List<Expression> selectItems) {
+    static boolean isStarSelect(List<Expression> selectItems) {
         return selectItems.size() == 1 && selectItems.get(0) instanceof ColumnRef
                 && "*".equals(((ColumnRef) selectItems.get(0)).getColumn());
     }
@@ -1457,7 +1451,7 @@ public class SqlEngine {
                     }
                 }
                 if (count == 0) return null;
-                BigDecimal avg = sum.divide(BigDecimal.valueOf(count), 10, BigDecimal.ROUND_HALF_UP).stripTrailingZeros();
+                BigDecimal avg = sum.divide(BigDecimal.valueOf(count), 10, java.math.RoundingMode.HALF_UP).stripTrailingZeros();
                 // stripTrailingZeros 会把 100 变成 1E+2（scale<0），Jackson 会原样序列化成科学计数法
                 if (avg.scale() < 0) {
                     avg = avg.setScale(0);
@@ -1705,23 +1699,11 @@ public class SqlEngine {
             if (row.containsKey(stashKey)) {
                 return row.get(stashKey);
             }
-        }
-
-        switch (funcName) {
-            case "COUNT":
-                if (args.size() == 1 && args.get(0) instanceof ColumnRef
-                        && "*".equals(((ColumnRef) args.get(0)).getColumn())) {
-                    return 1L;
-                }
-                Object countVal = evaluate(args.get(0), row);
-                return countVal != null ? 1L : 0L;
-            case "SUM":
-            case "AVG":
-            case "GROUP_CONCAT":
-                return evaluate(args.get(0), row);
-            case "MAX":
-            case "MIN":
-                return evaluate(args.get(0), row);
+            // 聚合名落到行级求值且没有物化值：假值（COUNT(*)→1、SUM→单行值）会静默污染
+            // WHERE/ORDER BY 结果（同 MySQL Invalid use of group function），必须响亮报错
+            throw new SqlException("聚合函数 " + funcName
+                    + " 不能用在没有聚合上下文（无 GROUP BY 且 SELECT 无聚合）的行级求值里: "
+                    + func + "；请改写为 GROUP BY 查询或把聚合放进 SELECT/HAVING");
         }
 
         SqlFunctionDef def = SqlFunctionRegistry.get().find(funcName);

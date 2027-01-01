@@ -59,10 +59,8 @@ public class ElEvaluator {
     public Object eval(String expression) {
         try {
             return compile(expression).evaluate(context);
-        } catch (ElException e) {
-            // 用统一信息包装，保持原异常作为 cause
-            throw new ElException("Failed to evaluate EL expression: " + expression, e);
         } catch (Exception e) {
+            // 三个重载统一契约：统一信息包装、原异常保底为 cause（编译/求值错误都不裸抛）
             throw new ElException("Failed to evaluate EL expression: " + expression, e);
         }
     }
@@ -75,8 +73,6 @@ public class ElEvaluator {
         ctx.setRoot(rootObject);
         try {
             return compile(expression).evaluate(ctx);
-        } catch (ElException e) {
-            throw e;
         } catch (Exception e) {
             throw new ElException("Failed to evaluate EL expression: " + expression, e);
         }
@@ -90,8 +86,6 @@ public class ElEvaluator {
         ctx.putAll(variables);
         try {
             return compile(expression).evaluate(ctx);
-        } catch (ElException e) {
-            throw e;
         } catch (Exception e) {
             throw new ElException("Failed to evaluate EL expression: " + expression, e);
         }

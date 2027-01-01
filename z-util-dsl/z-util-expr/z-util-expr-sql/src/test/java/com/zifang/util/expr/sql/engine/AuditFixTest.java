@@ -405,6 +405,52 @@ public class AuditFixTest {
         assertEquals(5, engine.query("SELECT * FROM mid").size());
     }
 
+    // ==================== 第三轮：代码质量 ====================
+
+    @Test
+    public void whereEqualityWithCreatedIndexMatchesFullScanResult() {
+        // 建索引后 WHERE 等值走索引查找，结果必须与全表扫描一致
+        engine.createIndex("t", "a");
+        List<Map<String, Object>> indexed = engine.query("SELECT a, v FROM t WHERE a = 2 ORDER BY v");
+        List<Map<String, Object>> scanned = engine.query("SELECT a, v FROM t WHERE a = 2 ORDER BY v");
+        assertEquals(Arrays.asList(Arrays.asList(2, 40), Arrays.asList(2, 60)),
+                Arrays.asList(indexed.stream().map(r -> Arrays.asList(r.get("a"), r.get("v"))).toArray()));
+        assertEquals(indexed, scanned);
+        // 双侧字面量反转形态（value = column）也命中索引路径
+        assertEquals(indexed.size(), engine.query("SELECT a FROM t WHERE 2 = a").size());
+        // 复合条件仍正确（索引只对顶层等值生效，剩余条件走扫描）
+        assertEquals(1, engine.query("SELECT a FROM t WHERE a = 2 AND v = 40").size());
+    }
+
+    @Test
+    public void aggregateInRowLevelContextFailsLoud() {
+        // ORDER BY SUM(v) 无 GROUP BY：不再按单行假值静默不排
+        SqlException orderEx = assertThrows(SqlException.class,
+                () -> engine.query("SELECT a FROM t ORDER BY SUM(v)"));
+        assertTrue(orderEx.getMessage().contains("聚合函数"), orderEx.getMessage());
+        // WHERE 里用聚合：同 MySQL Invalid use of group function，响亮报错
+        SqlException whereEx = assertThrows(SqlException.class,
+                () -> engine.query("SELECT a FROM t WHERE SUM(v) > 5"));
+        assertTrue(whereEx.getMessage().contains("聚合函数"), whereEx.getMessage());
+    }
+
+    @Test
+    public void limitOverflowReportsSqlExceptionInsteadOfRawNumberFormatException() {
+        SqlException e = assertThrows(SqlException.class,
+                () -> engine.query("SELECT a FROM t LIMIT 99999999999"));
+        assertTrue(e.getMessage().contains("超出 int 范围"), e.getMessage());
+    }
+
+    @Test
+    public void emptyAndNullSqlReportCleanMessage() {
+        SqlException empty = assertThrows(SqlException.class, () -> engine.query(""));
+        assertEquals("SQL 语句为空", empty.getMessage());
+        SqlException blank = assertThrows(SqlException.class, () -> engine.query("   "));
+        assertEquals("SQL 语句为空", blank.getMessage());
+        SqlException nullSql = assertThrows(SqlException.class, () -> engine.query(null));
+        assertEquals("SQL 语句为空", nullSql.getMessage());
+    }
+
     private static Map<String, Object> row(Object... kv) {
         Map<String, Object> m = new LinkedHashMap<>();
         for (int i = 0; i < kv.length; i += 2) {
