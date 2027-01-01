@@ -17,8 +17,20 @@ public class InstructionExecutor {
 
     private final Map<String, Object> variables = new HashMap<>();
 
-    private static final ThreadLocal<Map<String, Object>> ACTIVE_VARIABLES =
-            ThreadLocal.withInitial(HashMap::new);
+    /**
+     * 当前线程正在执行的变量快照。每次 execute 都放入独立的 map，
+     * 执行结束再合并回实例变量表，避免多线程共用同一个实例 map 造成假隔离。
+     */
+    private static final ThreadLocal<Map<String, Object>> ACTIVE_VARIABLES = new ThreadLocal<>();
+
+    private static Map<String, Object> activeVariables() {
+        Map<String, Object> vars = ACTIVE_VARIABLES.get();
+        if (vars == null) {
+            vars = new HashMap<>();
+            ACTIVE_VARIABLES.set(vars);
+        }
+        return vars;
+    }
 
     /**
      * 执行指令列表
@@ -35,7 +47,12 @@ public class InstructionExecutor {
             return stack.peek();
         }
         loadInstructionSet();
-        ACTIVE_VARIABLES.set(variables);
+        Map<String, Object> working;
+        synchronized (variables) {
+            working = new HashMap<>(variables);
+        }
+        Map<String, Object> outer = ACTIVE_VARIABLES.get();
+        ACTIVE_VARIABLES.set(working);
         try {
             for (Instruction instruction : commandList) {
                 if (instruction == null || instruction.getInstructionCode() == null) {
@@ -49,7 +66,14 @@ public class InstructionExecutor {
                 invokeHandler(handler, code, stack, instruction.getParams());
             }
         } finally {
-            ACTIVE_VARIABLES.remove();
+            synchronized (variables) {
+                variables.putAll(working);
+            }
+            if (outer != null) {
+                ACTIVE_VARIABLES.set(outer);
+            } else {
+                ACTIVE_VARIABLES.remove();
+            }
         }
         return stack.peek();
     }
@@ -74,7 +98,7 @@ public class InstructionExecutor {
         });
         InstructionRegister.register("LOAD", (InstructionRegister.InstructionHandler) (stack, p) -> {
             String name = param(p, 0);
-            Map<String, Object> vars = ACTIVE_VARIABLES.get();
+            Map<String, Object> vars = activeVariables();
             if (!vars.containsKey(name)) {
                 throw new IllegalArgumentException("未知变量: " + name);
             }
@@ -85,7 +109,7 @@ public class InstructionExecutor {
         InstructionRegister.register("STORE", (InstructionRegister.InstructionHandler) (stack, p) -> {
             String name = param(p, 0);
             Object v = stack.pop();
-            ACTIVE_VARIABLES.get().put(name, v);
+            activeVariables().put(name, v);
             stack.push(v);
             return v;
         });
@@ -148,11 +172,15 @@ public class InstructionExecutor {
     }
 
     public void setVariable(String name, Object value) {
-        variables.put(name, value);
+        synchronized (variables) {
+            variables.put(name, value);
+        }
     }
 
     public Object getVariable(String name) {
-        return variables.get(name);
+        synchronized (variables) {
+            return variables.get(name);
+        }
     }
 
     private void invokeHandler(Object handler, String code, OperatorStack stack, Object[] params) {

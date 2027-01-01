@@ -88,7 +88,8 @@ public class ByteCodeGeneratorImplTest {
 
         ClassInfo reparsed = new ByteCodeParserImpl().parse(bytes);
         assertEquals("GeneratedSample", reparsed.getSimpleClassName());
-        assertEquals(2, reparsed.getMethods().size());
+        assertEquals(3, reparsed.getMethods().size());
+        assertTrue(reparsed.getMethods().stream().anyMatch(m -> "<init>".equals(m.getMethodName())));
 
         Class<?> loaded = new MapClassLoader(
                 Collections.singletonMap("generated.fixture.GeneratedSample", bytes))

@@ -68,30 +68,85 @@ public final class SignatureRenderer {
         if (s == null || s.isEmpty()) {
             return null;
         }
-        char c = s.charAt(0);
+        int[] pos = {0};
+        return renderAt(s, pos);
+    }
+
+    /** 从 pos 开始渲染一个签名字段类型，并推进 pos */
+    private static String renderAt(String s, int[] pos) {
+        if (pos[0] >= s.length()) {
+            return null;
+        }
+        char c = s.charAt(pos[0]);
+        if (c == '*') {
+            pos[0]++;
+            return "?";
+        }
+        if (c == '+' || c == '-') {
+            pos[0]++;
+            String base = renderAt(s, pos);
+            if (base == null) {
+                return null;
+            }
+            return c == '+' ? "? extends " + base : "? super " + base;
+        }
+        if (c == '[') {
+            int dims = 0;
+            while (pos[0] < s.length() && s.charAt(pos[0]) == '[') {
+                dims++;
+                pos[0]++;
+            }
+            String base = renderAt(s, pos);
+            if (base == null) {
+                return null;
+            }
+            StringBuilder sb = new StringBuilder(base);
+            for (int i = 0; i < dims; i++) {
+                sb.append("[]");
+            }
+            return sb.toString();
+        }
         switch (c) {
-            case 'B': return "byte";
-            case 'C': return "char";
-            case 'D': return "double";
-            case 'F': return "float";
-            case 'I': return "int";
-            case 'J': return "long";
-            case 'S': return "short";
-            case 'Z': return "boolean";
-            case 'V': return "void";
-            case 'L':
-                int semi = s.indexOf(';');
+            case 'B': pos[0]++; return "byte";
+            case 'C': pos[0]++; return "char";
+            case 'D': pos[0]++; return "double";
+            case 'F': pos[0]++; return "float";
+            case 'I': pos[0]++; return "int";
+            case 'J': pos[0]++; return "long";
+            case 'S': pos[0]++; return "short";
+            case 'Z': pos[0]++; return "boolean";
+            case 'V': pos[0]++; return "void";
+            case 'T': {
+                int semi = s.indexOf(';', pos[0] + 1);
                 if (semi < 0) {
                     return null;
                 }
-                String internal = s.substring(1, semi);
-                String simple = internal.substring(internal.lastIndexOf('/') + 1);
-                String rest = s.substring(semi + 1);
-                if (rest.startsWith("<")) {
-                    int g = matchingGt(rest, 0);
-                    return simple + "<" + splitAndRender(rest.substring(1, g)) + ">";
+                String variable = s.substring(pos[0] + 1, semi);
+                pos[0] = semi + 1;
+                return variable;
+            }
+            case 'L': {
+                int start = pos[0] + 1;
+                int angle = s.indexOf('<', start);
+                int semi = s.indexOf(';', start);
+                if (angle >= 0 && (semi < 0 || angle < semi)) {
+                    int gt = matchingGt(s, angle);
+                    String internal = s.substring(start, angle);
+                    String simple = internal.substring(internal.lastIndexOf('/') + 1);
+                    String inner = s.substring(angle + 1, gt);
+                    pos[0] = Math.min(gt + 1, s.length());
+                    if (pos[0] < s.length() && s.charAt(pos[0]) == ';') {
+                        pos[0]++;
+                    }
+                    return simple + "<" + splitAndRender(inner) + ">";
                 }
-                return simple;
+                if (semi < 0) {
+                    return null;
+                }
+                String internal = s.substring(start, semi);
+                pos[0] = semi + 1;
+                return internal.substring(internal.lastIndexOf('/') + 1);
+            }
             default:
                 return null;
         }
@@ -99,20 +154,15 @@ public final class SignatureRenderer {
 
     private static String splitAndRender(String inner) {
         List<String> args = new ArrayList<>();
-        int depth = 0;
-        int start = 0;
-        for (int i = 0; i < inner.length(); i++) {
-            char c = inner.charAt(i);
-            if (c == '<') {
-                depth++;
-            } else if (c == '>') {
-                depth--;
-            } else if (c == ';' && depth == 0) {
-                // 顶层 ; 把内部分成多个完整描述符（每个必以 ; 收尾），不能再用 ',' 切
-                // —— '<>' 内没有逗号而只有 ; 收尾
-                args.add(renderSingleType(inner.substring(start, i + 1)));
-                start = i + 1;
+        int i = 0;
+        while (i < inner.length()) {
+            int[] pos = {i};
+            String rendered = renderAt(inner, pos);
+            if (rendered == null || pos[0] <= i) {
+                break;
             }
+            args.add(rendered);
+            i = pos[0];
         }
         return String.join(", ", args);
     }

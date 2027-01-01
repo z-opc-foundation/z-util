@@ -35,7 +35,7 @@ public final class JavaLexer {
             "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface",
             "long", "native", "new", "package", "private", "protected", "public", "return", "short",
             "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws",
-            "transient", "try", "void", "volatile", "while", "true", "false", "null"));
+            "transient", "try", "void", "volatile", "while", "true", "false", "null", "record"));
 
     /** 多字符运算符，长的排前面，匹配时取最长命中 */
     private static final String[] OPERATORS = {
@@ -85,7 +85,11 @@ public final class JavaLexer {
                 readNumber();
                 tokens.add(new JavaToken(NUMBER, source.substring(start, pos), start, spaceBefore));
             } else if (c == '"') {
-                readQuoted('"', STRING, start, spaceBefore, tokens);
+                if (source.startsWith("\"\"\"", pos)) {
+                    readTextBlock(start, spaceBefore, tokens);
+                } else {
+                    readQuoted('"', STRING, start, spaceBefore, tokens);
+                }
             } else if (c == '\'') {
                 readQuoted('\'', CHAR, start, spaceBefore, tokens);
             } else {
@@ -140,6 +144,26 @@ public final class JavaLexer {
             while (pos < source.length() && (isHexDigit(source.charAt(pos)) || source.charAt(pos) == '_')) {
                 pos++;
             }
+            if (pos < source.length() && source.charAt(pos) == '.') {
+                pos++;
+                while (pos < source.length() && (isHexDigit(source.charAt(pos)) || source.charAt(pos) == '_')) {
+                    pos++;
+                }
+            }
+            if (pos < source.length() && (source.charAt(pos) == 'p' || source.charAt(pos) == 'P')) {
+                int save = pos;
+                pos++;
+                if (pos < source.length() && (source.charAt(pos) == '+' || source.charAt(pos) == '-')) {
+                    pos++;
+                }
+                if (pos < source.length() && Character.isDigit(source.charAt(pos))) {
+                    while (pos < source.length() && (Character.isDigit(source.charAt(pos)) || source.charAt(pos) == '_')) {
+                        pos++;
+                    }
+                } else {
+                    pos = save;
+                }
+            }
         } else {
             while (pos < source.length()
                     && (Character.isDigit(source.charAt(pos)) || source.charAt(pos) == '_')) {
@@ -188,6 +212,23 @@ public final class JavaLexer {
             }
         }
         tokens.add(new JavaToken(type, source.substring(start, Math.min(pos, source.length())), start, spaceBefore));
+    }
+
+    /** 文本块：保留源码原文（含三引号），按未转义的闭合三引号结束 */
+    private void readTextBlock(int start, boolean spaceBefore, List<JavaToken> tokens) {
+        pos += 3;
+        while (pos < source.length()) {
+            if (source.charAt(pos) == '\\') {
+                pos += 2;
+            } else if (source.startsWith("\"\"\"", pos)) {
+                pos += 3;
+                break;
+            } else {
+                pos++;
+            }
+        }
+        pos = Math.min(pos, source.length());
+        tokens.add(new JavaToken(STRING, source.substring(start, pos), start, spaceBefore));
     }
 
     private String readOperator() {

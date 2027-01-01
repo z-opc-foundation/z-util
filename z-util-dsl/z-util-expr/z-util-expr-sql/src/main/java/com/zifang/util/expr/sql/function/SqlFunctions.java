@@ -897,12 +897,12 @@ public final class SqlFunctions {
         if (s == null) return null;
         try {
             java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
-            byte[] digest = md.digest(s.toString().getBytes());
+            byte[] digest = md.digest(s.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder();
             for (byte b : digest) sb.append(String.format("%02x", b));
             return sb.toString();
-        } catch (Exception e) {
-            return null;
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("MD5 algorithm not available", e);
         }
     }
 
@@ -911,12 +911,12 @@ public final class SqlFunctions {
         if (s == null) return null;
         try {
             java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
-            byte[] digest = md.digest(s.toString().getBytes());
+            byte[] digest = md.digest(s.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder();
             for (byte b : digest) sb.append(String.format("%02x", b));
             return sb.toString();
-        } catch (Exception e) {
-            return null;
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-1 algorithm not available", e);
         }
     }
 

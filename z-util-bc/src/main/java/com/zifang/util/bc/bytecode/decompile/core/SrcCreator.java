@@ -193,14 +193,15 @@ public class SrcCreator {
                 String.format("%04X", methodInfo.getAccessFlags().value));
 
         // 构造方法处理
-        if ("<init>".equals(methodName)) {
+        boolean constructor = "<init>".equals(methodName);
+        if (constructor) {
             methodName = thisClassSimple;
         }
 
         // 方法签名（抛异常）
         SignatureAttribute signatureAttr = findAttribute(SignatureAttribute.class, methodInfo.getAttributes());
         ExceptionsAttribute exceptionsAttr = findAttribute(ExceptionsAttribute.class, methodInfo.getAttributes());
-        String methodSignature = jointMethodReturnNameParams(methodName, descriptor,
+        String methodSignature = jointMethodReturnNameParams(methodName, constructor, descriptor,
                 signatureAttr == null ? null : signatureAttr.getSignatureText(),
                 exceptionsAttr == null ? Collections.emptyList() : exceptionsAttr.getExceptionClassNames());
 
@@ -275,102 +276,6 @@ public class SrcCreator {
         sb.append(body);
         sb.append("\t}\n\n");
         return sb.toString();
-    }
-
-    /**
-     * 提取方法参数名
-     */
-    private static List<String> extractMethodParams(String descriptor, Map<Integer, String> localVars) {
-        List<String> params = new ArrayList<>();
-        int parenOpen = descriptor.indexOf('(');
-        int parenClose = descriptor.indexOf(')');
-        if (parenOpen == -1 || parenClose == -1) {
-            return params;
-        }
-
-        String paramTypes = descriptor.substring(parenOpen + 1, parenClose);
-        int slot = 1; // 0 is 'this' for non-static
-        int i = 0;
-        while (i < paramTypes.length()) {
-            char c = paramTypes.charAt(i);
-            String type;
-            int width;
-            switch (c) {
-                case 'B':
-                case 'C':
-                case 'F':
-                case 'I':
-                case 'S':
-                case 'Z':
-                    type = "int";
-                    width = 1;
-                    break;
-                case 'J':
-                    type = "long";
-                    width = 2;
-                    break;
-                case 'D':
-                    type = "double";
-                    width = 2;
-                    break;
-                case 'L':
-                    int semi = paramTypes.indexOf(';', i);
-                    String classType = paramTypes.substring(i + 1, semi);
-                    type = classType.substring(classType.lastIndexOf('/') + 1);
-                    width = 1;
-                    i = semi;
-                    break;
-                case '[':
-                    StringBuilder sb = new StringBuilder();
-                    int j = i;
-                    while (j < paramTypes.length() && paramTypes.charAt(j) == '[') {
-                        sb.append("[]");
-                        j++;
-                    }
-                    char elemType = paramTypes.charAt(j);
-                    String elemTypeStr = null;
-                    switch (elemType) {
-                        case 'B':
-                            elemTypeStr = "byte";
-                            break;
-                        case 'C':
-                            elemTypeStr = "char";
-                            break;
-                        case 'F':
-                            elemTypeStr = "float";
-                            break;
-                        case 'I':
-                            elemTypeStr = "int";
-                            break;
-                        case 'J':
-                            elemTypeStr = "long";
-                            break;
-                        case 'S':
-                            elemTypeStr = "short";
-                            break;
-                        case 'Z':
-                            elemTypeStr = "boolean";
-                            break;
-                        case 'L':
-                            int end = paramTypes.indexOf(';', j);
-                            elemTypeStr = paramTypes.substring(j + 1, end);
-                            elemTypeStr = elemTypeStr.substring(elemTypeStr.lastIndexOf('/') + 1);
-                            break;
-                    }
-                    type = elemTypeStr + sb.toString();
-                    width = 1;
-                    i = j;
-                    break;
-                default:
-                    type = "Object";
-                    width = 1;
-            }
-            localVars.put(slot, "arg" + slot);
-            params.add(type + " arg" + slot);
-            slot += width;
-            i++;
-        }
-        return params;
     }
 
     /**
@@ -646,25 +551,330 @@ public class SrcCreator {
     }
 
     /**
-     * 匹配方法调用模式
+     * 匹配方法调用模式：按栈机顺序还原接收者与实参，覆盖 invokeinterface。
      */
     private static String matchMethodCall(List<DecompilerInstruction> instructions,
                                           List<AbstractConstantPool> poolList,
                                           Map<Integer, String> localVars) {
+        List<String> stack = new ArrayList<>();
+        String lastCall = null;
         for (DecompilerInstruction inst : instructions) {
-            if (("invokespecial".equals(inst.opcode) || "invokestatic".equals(inst.opcode)
-                    || "invokevirtual".equals(inst.opcode)) && inst.operand != null) {
-                String methodName = resolveMethodName((Integer) inst.operand, poolList);
-                if (methodName != null) {
-                    // 跳过 Object.<init> 调用，在构造方法中自动调用
-                    if ("<init>".equals(methodName) || "<clinit>".equals(methodName)) {
-                        return null;
+            if (inst.opcode == null) {
+                continue;
+            }
+            switch (inst.opcode) {
+                case "iconst_m1": stack.add("-1"); break;
+                case "iconst_0": stack.add("0"); break;
+                case "iconst_1": stack.add("1"); break;
+                case "iconst_2": stack.add("2"); break;
+                case "iconst_3": stack.add("3"); break;
+                case "iconst_4": stack.add("4"); break;
+                case "iconst_5": stack.add("5"); break;
+                case "bipush":
+                case "sipush":
+                    if (inst.operand != null) {
+                        stack.add(String.valueOf(inst.operand));
                     }
-                    return methodName + "();";
+                    break;
+                case "lconst_0": stack.add("0L"); break;
+                case "lconst_1": stack.add("1L"); break;
+                case "fconst_0": stack.add("0.0f"); break;
+                case "fconst_1": stack.add("1.0f"); break;
+                case "fconst_2": stack.add("2.0f"); break;
+                case "dconst_0": stack.add("0.0"); break;
+                case "dconst_1": stack.add("1.0"); break;
+                case "ldc":
+                case "ldc_w":
+                case "ldc2_w":
+                    if (inst.operand != null) {
+                        String constant = resolveConstantValue((Integer) inst.operand, poolList);
+                        if (constant != null) {
+                            stack.add(constant);
+                        }
+                    }
+                    break;
+                case "aload":
+                case "aload_0":
+                case "aload_1":
+                case "aload_2":
+                case "aload_3": {
+                    int slot = "aload".equals(inst.opcode)
+                            ? (inst.operand instanceof Integer ? (Integer) inst.operand : 0)
+                            : Integer.parseInt(inst.opcode.substring("aload_".length()));
+                    String name = localVarsGet(localVars, slot);
+                    if (slot == 0 && name == null) {
+                        name = "this";
+                    }
+                    stack.add(name != null ? name : "var" + slot);
+                    break;
+                }
+                case "getstatic": {
+                    if (inst.operand != null) {
+                        int index = (Integer) inst.operand;
+                        String fieldName = resolveFieldName(index, poolList);
+                        String ownerSimple = resolveFieldOwnerSimple(index, poolList);
+                        if (fieldName != null) {
+                            stack.add((ownerSimple == null ? "" : ownerSimple + ".") + fieldName);
+                        }
+                    }
+                    break;
+                }
+                case "getfield": {
+                    if (inst.operand != null) {
+                        String fieldName = resolveFieldName((Integer) inst.operand, poolList);
+                        String receiver = popOrUnknown(stack);
+                        if (fieldName != null) {
+                            stack.add(receiver + "." + fieldName);
+                        }
+                    }
+                    break;
+                }
+                case "dup":
+                    if (!stack.isEmpty()) {
+                        stack.add(stack.get(stack.size() - 1));
+                    }
+                    break;
+                case "dup2":
+                    if (!stack.isEmpty()) {
+                        String top = stack.get(stack.size() - 1);
+                        stack.add(top);
+                        stack.add(top);
+                    }
+                    break;
+                case "pop":
+                case "pop2":
+                case "astore":
+                case "astore_0":
+                case "astore_1":
+                case "astore_2":
+                case "astore_3":
+                case "istore":
+                case "istore_0":
+                case "istore_1":
+                case "istore_2":
+                case "istore_3":
+                case "lstore":
+                case "lstore_0":
+                case "lstore_1":
+                case "lstore_2":
+                case "lstore_3":
+                case "fstore":
+                case "fstore_0":
+                case "fstore_1":
+                case "fstore_2":
+                case "fstore_3":
+                case "dstore":
+                case "dstore_0":
+                case "dstore_1":
+                case "dstore_2":
+                case "dstore_3":
+                    if (!stack.isEmpty()) {
+                        stack.remove(stack.size() - 1);
+                    }
+                    break;
+                case "invokevirtual":
+                case "invokespecial":
+                case "invokestatic":
+                case "invokeinterface":
+                case "invokedynamic": {
+                    if (inst.operand == null) {
+                        break;
+                    }
+                    int index = constantPoolIndexOf(inst);
+                    if (index <= 0) {
+                        break;
+                    }
+                    MethodRefText ref = resolveMethodRef(index, poolList);
+                    if (ref == null || ref.name == null) {
+                        break;
+                    }
+                    String methodName = ref.name;
+                    int argCount = descriptorParamCount(ref.descriptor);
+                    List<String> args = new ArrayList<>();
+                    for (int i = 0; i < argCount; i++) {
+                        args.add(0, popOrUnknown(stack));
+                    }
+                    boolean staticCall = "invokestatic".equals(inst.opcode)
+                            || "invokedynamic".equals(inst.opcode);
+                    String receiver = null;
+                    if (!staticCall) {
+                        receiver = popOrUnknown(stack);
+                    }
+                    if ("<init>".equals(methodName) || "<clinit>".equals(methodName)) {
+                        break;
+                    }
+                    StringBuilder call = new StringBuilder();
+                    if (staticCall) {
+                        if (ref.owner != null) {
+                            call.append(ref.owner).append('.');
+                        }
+                    } else {
+                        call.append(receiver).append('.');
+                    }
+                    call.append(methodName).append('(');
+                    for (int i = 0; i < args.size(); i++) {
+                        if (i > 0) {
+                            call.append(", ");
+                        }
+                        call.append(args.get(i));
+                    }
+                    call.append(')');
+                    String callText = call.toString();
+                    lastCall = callText;
+                    if (!descriptorReturnsVoid(ref.descriptor)) {
+                        stack.add(callText);
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        return lastCall == null ? null : lastCall + ";";
+    }
+
+    /**
+     * invokeinterface / invokedynamic 的操作数合并了 4 字节（u2 常量池下标 + 计数/保留字节），
+     * 常量池下标只取前两字节；其它指令的操作数本身就是下标。
+     */
+    private static int constantPoolIndexOf(DecompilerInstruction inst) {
+        if (!(inst.operand instanceof Integer)) {
+            return -1;
+        }
+        int raw = (Integer) inst.operand;
+        if ("invokeinterface".equals(inst.opcode) || "invokedynamic".equals(inst.opcode)) {
+            return raw > 0xFFFF ? raw >>> 16 : raw;
+        }
+        return raw;
+    }
+
+    private static String popOrUnknown(List<String> stack) {
+        return stack.isEmpty() ? "this" : stack.remove(stack.size() - 1);
+    }
+
+    private static final class MethodRefText {
+        final String owner;
+        final String name;
+        final String descriptor;
+
+        MethodRefText(String owner, String name, String descriptor) {
+            this.owner = owner;
+            this.name = name;
+            this.descriptor = descriptor;
+        }
+    }
+
+    private static MethodRefText resolveMethodRef(int constantPoolIndex, List<AbstractConstantPool> poolList) {
+        if (poolList == null || constantPoolIndex <= 0 || constantPoolIndex > poolList.size()) {
+            return null;
+        }
+        AbstractConstantPool pool = poolList.get(constantPoolIndex - 1);
+        int classIndex;
+        int natIndex;
+        if (pool instanceof MethodRefInfo) {
+            classIndex = ((MethodRefInfo) pool).getClassIndex().value;
+            natIndex = ((MethodRefInfo) pool).getDescriptorIndex().value;
+        } else if (pool instanceof ConstantInterfaceMethodRefInfo) {
+            classIndex = ((ConstantInterfaceMethodRefInfo) pool).getClassIndex().value;
+            natIndex = ((ConstantInterfaceMethodRefInfo) pool).getDescriptorIndex().value;
+        } else {
+            return null;
+        }
+        String owner = null;
+        if (classIndex > 0 && classIndex <= poolList.size()) {
+            AbstractConstantPool classPool = poolList.get(classIndex - 1);
+            if (classPool instanceof ClassInfo) {
+                int nameIdx = ((ClassInfo) classPool).getNameIndex().value - 1;
+                if (nameIdx >= 0 && nameIdx < poolList.size() && poolList.get(nameIdx) instanceof Utf8Info) {
+                    String internal = ((Utf8Info) poolList.get(nameIdx)).getValue();
+                    owner = internal.substring(internal.lastIndexOf('/') + 1);
                 }
             }
         }
-        return null;
+        String name = null;
+        String descriptor = null;
+        if (natIndex > 0 && natIndex <= poolList.size()) {
+            AbstractConstantPool natPool = poolList.get(natIndex - 1);
+            if (natPool instanceof ConstantNameAndTypeInfo) {
+                ConstantNameAndTypeInfo nat = (ConstantNameAndTypeInfo) natPool;
+                int nameIdx = nat.getNameIndex().value - 1;
+                int descIdx = nat.getDescriptorIndex().value - 1;
+                if (nameIdx >= 0 && nameIdx < poolList.size() && poolList.get(nameIdx) instanceof Utf8Info) {
+                    name = ((Utf8Info) poolList.get(nameIdx)).getValue();
+                }
+                if (descIdx >= 0 && descIdx < poolList.size() && poolList.get(descIdx) instanceof Utf8Info) {
+                    descriptor = ((Utf8Info) poolList.get(descIdx)).getValue();
+                }
+            }
+        }
+        return new MethodRefText(owner, name, descriptor);
+    }
+
+    private static int descriptorParamCount(String descriptor) {
+        if (descriptor == null) {
+            return 0;
+        }
+        int open = descriptor.indexOf('(');
+        int close = descriptor.indexOf(')');
+        if (open < 0 || close < open) {
+            return 0;
+        }
+        String params = descriptor.substring(open + 1, close);
+        int count = 0;
+        int i = 0;
+        while (i < params.length()) {
+            char c = params.charAt(i);
+            if (c == 'L') {
+                int semi = params.indexOf(';', i);
+                i = semi < 0 ? params.length() : semi + 1;
+            } else if (c == '[') {
+                while (i < params.length() && params.charAt(i) == '[') {
+                    i++;
+                }
+                if (i < params.length() && params.charAt(i) == 'L') {
+                    int semi = params.indexOf(';', i);
+                    i = semi < 0 ? params.length() : semi + 1;
+                } else if (i < params.length()) {
+                    i++;
+                }
+            } else {
+                i++;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private static boolean descriptorReturnsVoid(String descriptor) {
+        if (descriptor == null) {
+            return true;
+        }
+        int close = descriptor.indexOf(')');
+        return close < 0 || close + 1 >= descriptor.length() || descriptor.charAt(close + 1) == 'V';
+    }
+
+    private static String resolveFieldOwnerSimple(int constantPoolIndex, List<AbstractConstantPool> poolList) {
+        if (poolList == null || constantPoolIndex <= 0 || constantPoolIndex > poolList.size()) {
+            return null;
+        }
+        AbstractConstantPool pool = poolList.get(constantPoolIndex - 1);
+        if (!(pool instanceof FieldRefInfo)) {
+            return null;
+        }
+        int classIndex = ((FieldRefInfo) pool).getClassIndex().value;
+        if (classIndex <= 0 || classIndex > poolList.size()) {
+            return null;
+        }
+        AbstractConstantPool classPool = poolList.get(classIndex - 1);
+        if (!(classPool instanceof ClassInfo)) {
+            return null;
+        }
+        int nameIdx = ((ClassInfo) classPool).getNameIndex().value - 1;
+        if (nameIdx < 0 || nameIdx >= poolList.size() || !(poolList.get(nameIdx) instanceof Utf8Info)) {
+            return null;
+        }
+        String internal = ((Utf8Info) poolList.get(nameIdx)).getValue();
+        return internal.substring(internal.lastIndexOf('/') + 1);
     }
 
     /**
@@ -821,11 +1031,37 @@ public class SrcCreator {
             if (stringIndex >= 0 && stringIndex < poolList.size()) {
                 AbstractConstantPool utf8Pool = poolList.get(stringIndex);
                 if (utf8Pool instanceof Utf8Info) {
-                    return "\"" + ((Utf8Info) utf8Pool).getValue() + "\"";
+                    return "\"" + escapeJavaString(((Utf8Info) utf8Pool).getValue()) + "\"";
                 }
             }
         }
         return null;
+    }
+
+    private static String escapeJavaString(String value) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(value.length() + 8);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '\\': sb.append("\\\\"); break;
+                case '"': sb.append("\\\""); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                case '\b': sb.append("\\b"); break;
+                case '\f': sb.append("\\f"); break;
+                default:
+                    if (c < 0x20 || c == 0x7f) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+            }
+        }
+        return sb.toString();
     }
 
     /**
@@ -863,31 +1099,8 @@ public class SrcCreator {
      * 解析方法名
      */
     private static String resolveMethodName(int constantPoolIndex, List<AbstractConstantPool> poolList) {
-        if (constantPoolIndex <= 0 || constantPoolIndex > poolList.size()) {
-            return null;
-        }
-        AbstractConstantPool pool = poolList.get(constantPoolIndex - 1);
-        if (!(pool instanceof MethodRefInfo)) {
-            return null;
-        }
-        MethodRefInfo methodRef = (MethodRefInfo) pool;
-        int nameAndTypeIndex = methodRef.getDescriptorIndex().value - 1;
-        if (nameAndTypeIndex < 0 || nameAndTypeIndex >= poolList.size()) {
-            return null;
-        }
-        AbstractConstantPool ntPool = poolList.get(nameAndTypeIndex);
-        if (!(ntPool instanceof ConstantNameAndTypeInfo)) {
-            return null;
-        }
-        int nameIndex = ((ConstantNameAndTypeInfo) ntPool).getNameIndex().value - 1;
-        if (nameIndex < 0 || nameIndex >= poolList.size()) {
-            return null;
-        }
-        AbstractConstantPool namePool = poolList.get(nameIndex);
-        if (!(namePool instanceof Utf8Info)) {
-            return null;
-        }
-        return ((Utf8Info) namePool).getValue();
+        MethodRefText ref = resolveMethodRef(constantPoolIndex, poolList);
+        return ref == null ? null : ref.name;
     }
 
     /**
@@ -999,39 +1212,19 @@ public class SrcCreator {
     }
 
     /**
-     * 拼接方法返回类型、方法名和参数
-     */
-    private static String jointMethodReturnNameParams(String methodName, String descriptor) {
-        int parenOpen = descriptor.indexOf('(');
-        int parenClose = descriptor.indexOf(')');
-        if (parenOpen == -1 || parenClose == -1) {
-            return methodName + "()";
-        }
-
-        String params = descriptor.substring(parenOpen + 1, parenClose);
-        String returnType = descriptor.substring(parenClose + 1);
-
-        // 转换参数类型
-        String convertedParams = ParamsConvertor.paramsConvertorMethodParams(params);
-
-        // 转换返回类型
-        String convertedReturn = ParamsConvertor.paramsConvertorFieldType(returnType);
-
-        return convertedReturn + " " + methodName + "(" + convertedParams + ")";
-    }
-
-    /**
      * 拼接方法返回类型、方法名和参数（带 Signature/Exceptions）。
      * <p>
      * signature 形如 {@code (paramsDescriptors)returnDescriptor}，每个分段可选含泛型。
      * exceptionNames 来自 ExceptionsAttribute，外部形式（点分）已就绪。
+     * 构造方法不输出返回类型。
      */
-    private static String jointMethodReturnNameParams(String methodName, String descriptor,
-                                                       String signature, List<String> exceptionNames) {
+    private static String jointMethodReturnNameParams(String methodName, boolean constructor,
+                                                       String descriptor, String signature,
+                                                       List<String> exceptionNames) {
         int parenOpen = descriptor.indexOf('(');
         int parenClose = descriptor.indexOf(')');
         if (parenOpen == -1 || parenClose == -1) {
-            return methodName + "()";
+            return (constructor ? "" : "void ") + methodName + "()";
         }
 
         String descriptorParams = descriptor.substring(parenOpen + 1, parenClose);
@@ -1047,47 +1240,79 @@ public class SrcCreator {
             }
         }
 
-        String convertedReturn = sigReturn == null
+        String convertedReturn = constructor ? null
+                : (sigReturn == null
                 ? ParamsConvertor.paramsConvertorFieldType(returnDesc)
-                : SignatureRenderer.renderReturnType(returnDesc, sigReturn);
+                : SignatureRenderer.renderReturnType(returnDesc, sigReturn));
 
-        String convertedParams;
-        if (sigParams.isEmpty()) {
-            convertedParams = ParamsConvertor.paramsConvertorMethodParams(descriptorParams);
-        } else {
-            List<String> sigParts = splitTopLevelDescriptors(sigParams);
-            List<String> descParts = splitTopLevelDescriptors(descriptorParams);
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < descParts.size(); i++) {
-                if (sb.length() > 0) {
-                    sb.append(", ");
-                }
-                String sigForOne = i < sigParts.size() ? sigParts.get(i) : null;
-                sb.append(SignatureRenderer.renderReturnType(descParts.get(i), sigForOne));
+        List<String> descParts = splitDescriptors(descriptorParams);
+        List<String> sigParts = splitDescriptors(sigParams);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < descParts.size(); i++) {
+            if (sb.length() > 0) {
+                sb.append(", ");
             }
-            convertedParams = sb.toString();
+            String descPart = descParts.get(i);
+            String sigForOne = i < sigParts.size() ? sigParts.get(i) : null;
+            sb.append(sigForOne == null
+                    ? ParamsConvertor.paramsConvertorFieldType(descPart)
+                    : SignatureRenderer.renderReturnType(descPart, sigForOne));
         }
 
-        String signatureLine = convertedReturn + " " + methodName + "(" + convertedParams + ")";
-        if (!exceptionNames.isEmpty()) {
-            signatureLine += " throws " + String.join(", ", exceptionNames);
+        StringBuilder signatureLine = new StringBuilder();
+        if (!constructor) {
+            signatureLine.append(convertedReturn).append(' ');
         }
-        return signatureLine;
+        signatureLine.append(methodName).append('(').append(sb).append(')');
+        if (!exceptionNames.isEmpty()) {
+            signatureLine.append(" throws ").append(String.join(", ", exceptionNames));
+        }
+        return signatureLine.toString();
     }
 
-    private static List<String> splitTopLevelDescriptors(String s) {
+    /**
+     * 按 JVM 字段描述符切分参数，基本类型与数组也单独成项；
+     * 签名参数可能带泛型（L...&lt;...&gt;;），尖括号内的分号不当成切分点。
+     */
+    private static List<String> splitDescriptors(String s) {
         List<String> out = new ArrayList<>();
-        int depth = 0;
-        int start = 0;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '<') {
-                depth++;
-            } else if (c == '>') {
-                depth--;
-            } else if (c == ';' && depth == 0) {
-                out.add(s.substring(start, i + 1));
-                start = i + 1;
+        if (s == null) {
+            return out;
+        }
+        int i = 0;
+        while (i < s.length()) {
+            int start = i;
+            while (i < s.length() && s.charAt(i) == '[') {
+                i++;
+            }
+            if (i >= s.length()) {
+                out.add(s.substring(start));
+                break;
+            }
+            if (s.charAt(i) == 'L') {
+                int depth = 0;
+                i++;
+                while (i < s.length()) {
+                    char c = s.charAt(i);
+                    if (c == '<') {
+                        depth++;
+                    } else if (c == '>') {
+                        depth--;
+                    } else if (c == ';' && depth == 0) {
+                        i++;
+                        break;
+                    }
+                    i++;
+                }
+                out.add(s.substring(start, Math.min(i, s.length())));
+            } else if (s.charAt(i) == 'T') {
+                // 类型变量签名 TT;，分号不能当成下一个参数的边界
+                int semi = s.indexOf(';', i + 1);
+                i = semi < 0 ? s.length() : semi + 1;
+                out.add(s.substring(start, i));
+            } else {
+                i++;
+                out.add(s.substring(start, i));
             }
         }
         return out;

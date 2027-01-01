@@ -205,6 +205,20 @@ public class ByteCodeGeneratorImpl implements ByteCodeGenerator {
         }
 
         for (MethodInfo method : safe(ci.getMethods())) {
+            String methodName = method.getMethodName();
+            List<String> statements = metadataOnly ? null : method.getStatements();
+            if ("<clinit>".equals(methodName)) {
+                sb.append(indent).append("    static {\n");
+                if (statements != null) {
+                    for (String stmt : statements) {
+                        if (stmt != null && !stmt.trim().isEmpty()) {
+                            sb.append(indent).append("        ").append(stmt).append("\n");
+                        }
+                    }
+                }
+                sb.append(indent).append("    }\n");
+                continue;
+            }
             if (!metadataOnly) {
                 for (AnnotationInfo annotation : safe(method.getAnnotations())) {
                     sb.append(indent).append("    ").append(renderAnnotation(annotation, q)).append("\n");
@@ -213,8 +227,14 @@ public class ByteCodeGeneratorImpl implements ByteCodeGenerator {
             int mod = method.getModifier() == null ? 0 : method.getModifier();
             sb.append(indent).append("    ");
             sb.append(renderModifiers(mod, false, false));
-            sb.append(renderType(method.getReturnType(), q)).append(" ");
-            sb.append(method.getMethodName()).append("(");
+            boolean constructor = "<init>".equals(methodName);
+            if (constructor) {
+                sb.append(ci.getSimpleClassName());
+            } else {
+                sb.append(renderType(method.getReturnType(), q)).append(" ");
+                sb.append(methodName);
+            }
+            sb.append("(");
             List<MethodParameterPair> params = safe(method.getMethodParameterPairs());
             for (int i = 0; i < params.size(); i++) {
                 if (i > 0) {
@@ -225,7 +245,6 @@ public class ByteCodeGeneratorImpl implements ByteCodeGenerator {
             }
             sb.append(")");
             boolean abstractOrIface = isInterface || Modifier.isAbstract(mod);
-            List<String> statements = metadataOnly ? null : method.getStatements();
             if (abstractOrIface) {
                 sb.append(";\n");
             } else if (statements != null && !statements.isEmpty()) {

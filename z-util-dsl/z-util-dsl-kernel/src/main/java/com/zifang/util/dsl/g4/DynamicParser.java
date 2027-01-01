@@ -8,6 +8,9 @@ import com.zifang.util.dsl.core.TokenReader;
 import com.zifang.util.dsl.g4.model.G4Rule;
 import com.zifang.util.dsl.token.Token;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.*;
 
 /**
@@ -24,11 +27,17 @@ public class DynamicParser implements Parser {
     private Map<String, G4Rule> parserRules;
     private ASTFactory astFactory;
 
+    /** 解析时把 token 流一次性读入列表，便于分支失败时恢复游标实现回溯 */
+    private final List<Token> tokens = new ArrayList<>();
+    private int tokenPos;
+    private boolean tokensLoaded;
+
     /**
      * DynamicParser方法。
      */
     public DynamicParser() {
-        this.parserRules = new HashMap<>();
+        // 保持规则在语法文件中的声明顺序，parse() 的首规则才是确定的
+        this.parserRules = new LinkedHashMap<>();
     }
 
     /**
@@ -36,6 +45,7 @@ public class DynamicParser implements Parser {
      */
     public void loadG4(String g4Content) {
         List<G4Rule> rules = G4FileParser.extractRules(g4Content);
+        parserRules.clear();
 
         for (G4Rule rule : rules) {
             if (rule.getType() == G4Rule.RuleType.PARSER) {
@@ -49,7 +59,7 @@ public class DynamicParser implements Parser {
      */
     public void loadG4File(String filePath) {
         try {
-            String content = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(filePath)));
+            String content = new String(Files.readAllBytes(Paths.get(filePath)), StandardCharsets.UTF_8);
             loadG4(content);
         } catch (Exception e) {
             throw new RuntimeException("Failed to load G4 file: " + filePath, e);
@@ -63,6 +73,9 @@ public class DynamicParser implements Parser {
      */
     public void setTokenReader(TokenReader tokenReader) {
         this.tokenReader = tokenReader;
+        this.tokens.clear();
+        this.tokenPos = 0;
+        this.tokensLoaded = false;
     }
 
     @Override
@@ -90,7 +103,8 @@ public class DynamicParser implements Parser {
         if (rule == null) {
             throw new RuntimeException("Unknown rule: " + startRule);
         }
-
+        ensureTokensLoaded();
+        tokenPos = 0;
         return parseRule(rule);
     }
 
@@ -100,6 +114,7 @@ public class DynamicParser implements Parser {
     private ASTNode parseRule(G4Rule rule) {
         String ruleName = rule.getName();
         String body = rule.getBody().trim();
+        int ruleStartPos = tokenPos;
 
         SimpleASTNode node = new SimpleASTNode();
         node.setType(ruleName);
@@ -112,6 +127,8 @@ public class DynamicParser implements Parser {
         // 找第一个真正匹配了token的（至少有一个child）的alternative
         for (ParseResult r : results) {
             if (!r.node.getChildren().isEmpty()) {
+                // 回溯到该分支结束处，让上层从正确位置继续
+                tokenPos = r.endPos;
                 // 用规则名作为类型，把 alt 的子节点拍平后作为 rule 节点的子节点
                 // 跳过 alt/optional/group/star/plus 等内部包装类型，让 AST 直接暴露匹配的元素
                 SimpleASTNode matched = new SimpleASTNode();
@@ -138,6 +155,7 @@ public class DynamicParser implements Parser {
             }
         }
         if (hasEmptyAlt) {
+            tokenPos = ruleStartPos;
             SimpleASTNode matched = new SimpleASTNode();
             matched.setType(ruleName);
             matched.setLine(node.getLine());
@@ -145,7 +163,8 @@ public class DynamicParser implements Parser {
             return matched;
         }
 
-        // 所有alternative都空了（没有consume任何token），抛异常让上层感知失败
+        // 所有alternative都失败了，恢复游标并抛异常让上层感知失败
+        tokenPos = ruleStartPos;
         throw new ParseException("Rule '" + ruleName + "' failed to match");
     }
 
@@ -173,21 +192,26 @@ public class DynamicParser implements Parser {
 
         // 按|分割，但需要注意括号内的|
         List<String> alternatives = splitAlternatives(body);
+        int startPos = tokenPos;
 
         for (String alt : alternatives) {
+            // 每个分支都从同一个起点尝试
+            tokenPos = startPos;
             SimpleASTNode altNode = new SimpleASTNode();
             altNode.setType("alt");
             altNode.setLine(getCurrentLine());
             altNode.setColumn(getCurrentColumn());
 
+            int altStart = tokenPos;
             try {
                 parseSequence(alt.trim(), altNode);
-                results.add(new ParseResult(altNode));
+                results.add(new ParseResult(altNode, tokenPos));
             } catch (ParseException e) {
-                // 这个分支不匹配，尝试下一个
+                // 这个分支不匹配，恢复游标后尝试下一个
+                tokenPos = startPos;
             }
         }
-
+        tokenPos = startPos;
         return results;
     }
 
@@ -223,14 +247,21 @@ public class DynamicParser implements Parser {
             groupNode.setType("group");
             groupNode.setLine(getCurrentLine());
             groupNode.setColumn(getCurrentColumn());
+            int groupStart = tokenPos;
             // 改用 parseAlternatives 让组内也支持 | 分隔的 alternatives；
             // parseAlternatives 不把 altNode 挂到 parent，所以这里手动把第一个非空 alt 加到 groupNode 下
             List<ParseResult> alts = parseAlternatives(inner, null);
+            boolean matched = false;
             for (ParseResult r : alts) {
                 if (!r.node.getChildren().isEmpty()) {
                     groupNode.addChild(r.node);
+                    tokenPos = r.endPos;
+                    matched = true;
                     break;
                 }
+            }
+            if (!matched) {
+                tokenPos = groupStart;
             }
             return groupNode;
         }
@@ -242,10 +273,12 @@ public class DynamicParser implements Parser {
             node.setType("optional");
             node.setLine(getCurrentLine());
             node.setColumn(getCurrentColumn());
+            int save = tokenPos;
             try {
                 parseSequence(inner, node);
             } catch (ParseException e) {
-                // 可选，不匹配
+                // 可选，不匹配时恢复游标
+                tokenPos = save;
             }
             return node;
         }
@@ -262,29 +295,24 @@ public class DynamicParser implements Parser {
             int minCount = op == '+' ? 1 : 0;
             int count = 0;
 
-            try {
-                while (true) {
-                    // 记录当前 token 对象；如果本轮没消耗 token，peek 返回的还是同一个，
-                    // 据此可检测"零进展"循环（例如空 alternative 引起的 empty match）
-                    com.zifang.util.dsl.token.Token before = tokenReader.hasNext() ? tokenReader.peek() : null;
+            while (true) {
+                int iterStart = tokenPos;
+                try {
                     ASTNode child = parseElement(inner);
-                    com.zifang.util.dsl.token.Token after = tokenReader.hasNext() ? tokenReader.peek() : null;
-
                     if (child == null) {
                         break;
                     }
-                    // child 不为 null 但 before == after：说明有嵌套结构（如 Scalar token）
-                    // 但 token 未推进，不添加并继续下一轮尝试
-                    if (before == after) {
+                    // 本轮未消耗任何 token：回退并终止，避免零进展死循环
+                    if (tokenPos == iterStart) {
                         break;
                     }
-                    // child.getChildren().isEmpty() 但 before != after：说明 token 推进了，
-                    // 但当前分支是死路（如 keyScalar 成功但 valueToken 失败），继续尝试
                     node.addChild(child);
                     count++;
+                } catch (ParseException e) {
+                    // 本轮匹配失败：恢复游标并停止
+                    tokenPos = iterStart;
+                    break;
                 }
-            } catch (ParseException e) {
-                // 停止匹配
             }
 
             if (count < minCount) {
@@ -328,14 +356,14 @@ public class DynamicParser implements Parser {
      * 匹配终结符
      */
     private ASTNode matchTerminal(String expected) {
-        Token token = tokenReader.peek();
+        Token token = peekToken();
         if (token == null) {
             throw new ParseException("Expected: " + expected + ", got EOF");
         }
         // 如果 expected 是大写开头的 token 名称，按 token 类型匹配
         if (expected.length() > 0 && expected.charAt(0) >= 'A' && expected.charAt(0) <= 'Z') {
             if (expected.equals(token.getTokenName())) {
-                tokenReader.advance();
+                advanceToken();
                 SimpleASTNode node = new SimpleASTNode();
                 node.setType(token.getTokenName());
                 node.setText(token.getText());
@@ -348,7 +376,7 @@ public class DynamicParser implements Parser {
         }
         // 小写字母开头或普通字符，按文本精确匹配
         if (expected.equals(token.getText())) {
-            tokenReader.advance();
+            advanceToken();
             SimpleASTNode node = new SimpleASTNode();
             node.setType("terminal");
             node.setText(token.getText());
@@ -431,7 +459,8 @@ public class DynamicParser implements Parser {
             }
         }
 
-        if (sb.length() > 0) {
+        // 末尾分支即便为空也要保留：`a | ;` 形式的显式空分支靠它参与回溯
+        if (sb.length() > 0 || !alternatives.isEmpty()) {
             alternatives.add(sb.toString());
         }
 
@@ -492,13 +521,38 @@ public class DynamicParser implements Parser {
         return elements;
     }
 
+    private void ensureTokensLoaded() {
+        if (tokensLoaded) {
+            return;
+        }
+        if (tokenReader != null) {
+            Token token;
+            while ((token = tokenReader.read()) != null) {
+                tokens.add(token);
+            }
+        }
+        tokensLoaded = true;
+    }
+
+    private Token peekToken() {
+        ensureTokensLoaded();
+        return tokenPos < tokens.size() ? tokens.get(tokenPos) : null;
+    }
+
+    private void advanceToken() {
+        ensureTokensLoaded();
+        if (tokenPos < tokens.size()) {
+            tokenPos++;
+        }
+    }
+
     private int getCurrentLine() {
-        Token peek = tokenReader.peek();
+        Token peek = peekToken();
         return peek != null ? peek.getLine() : 0;
     }
 
     private int getCurrentColumn() {
-        Token peek = tokenReader.peek();
+        Token peek = peekToken();
         return peek != null ? peek.getColumn() : 0;
     }
 
@@ -507,9 +561,11 @@ public class DynamicParser implements Parser {
      */
     private static class ParseResult {
         ASTNode node;
+        int endPos;
 
-        ParseResult(ASTNode node) {
+        ParseResult(ASTNode node, int endPos) {
             this.node = node;
+            this.endPos = endPos;
         }
     }
 

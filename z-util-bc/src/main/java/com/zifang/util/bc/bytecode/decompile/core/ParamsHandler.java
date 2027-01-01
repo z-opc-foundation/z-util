@@ -114,41 +114,32 @@ public class ParamsHandler {
      * @param params
      */
     public static void pureBasicTypeFill(String src, List<String> params) {
-        for (int i = 0; i < src.length(); i++) {
-            String content = "";
-
-            // 判断是否为一维数组
-            if (src.substring(i, i + 1).equals("[")) {
-                content = src.substring(i, i + 2);
-                // 判断是否为二维数组
-                if (src.substring(i, i + 2).equals("[[")) {
-                    content = src.substring(i, i + 3);
-                    // 判断是否是三维数组
-                    if (src.substring(i, i + 3).equals("[[[")) {
-                        content = src.substring(i, i + 4);
-                        if (src.substring(i, i + 4).equals("[[[[")) {
-                            content = src.substring(i, i + 5);
-                        } else {
-                            content = src.substring(i, i + 4);
-                            i++;
-                            i++;
-                            i++;
-                        }
-                    } else {
-                        content = src.substring(i, i + 3);
-                        i++;
-                        i++;
-                    }
-                } else {
-                    content = src.substring(i, i + 2);
-                    i++;
-                }
-            } else {
-                content = src.substring(i, i + 1);
+        if (src == null || src.isEmpty()) {
+            return;
+        }
+        int i = 0;
+        while (i < src.length()) {
+            int start = i;
+            while (i < src.length() && src.charAt(i) == '[') {
+                i++;
             }
-
-            String type = ParamsConvertor.paramsConvertorMethodReturnType(content);
-            params.add(type);
+            if (i >= src.length()) {
+                // 畸形描述符（只有 '[' 没有元素类型）：按剩余原文解析，避免越界崩溃
+                params.add(ParamsConvertor.paramsConvertorMethodReturnType(src.substring(start)));
+                break;
+            }
+            char c = src.charAt(i);
+            if (c == 'L') {
+                int semi = src.indexOf(';', i);
+                if (semi < 0) {
+                    params.add(ParamsConvertor.paramsConvertorMethodReturnType(src.substring(start)));
+                    break;
+                }
+                i = semi + 1;
+            } else {
+                i++;
+            }
+            params.add(ParamsConvertor.paramsConvertorMethodReturnType(src.substring(start, i)));
         }
     }
 }

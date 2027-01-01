@@ -1,10 +1,12 @@
 package com.zifang.util.bc.bytecode.model.attribute;
 
 import com.zifang.util.bc.bytecode.model.constantpool.AbstractConstantPool;
+import com.zifang.util.bc.bytecode.model.readtype.ByteCodeReadException;
 import com.zifang.util.bc.bytecode.model.readtype.ByteReader;
 import com.zifang.util.bc.bytecode.model.readtype.U2;
 import com.zifang.util.bc.bytecode.model.readtype.U4;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.List;
 
@@ -30,12 +32,21 @@ public class AttributeFactory {
         int length = (int) attributeLength.longValue();
         String name = UnknownAttribute.resolveName(attributeNameIndex, poolList);
 
+        if (length < 0) {
+            throw new ByteCodeReadException("属性长度非法: " + attributeLength.longValue() + " (" + name + ")");
+        }
+        byte[] body = reader.readFully(length);
         AbstractAttribute attr = create(name, attributeNameIndex, attributeLength, poolList);
         if (attr == null) {
-            byte[] raw = reader.readFully(length);
-            return new UnknownAttribute(attributeNameIndex, attributeLength, name, raw);
+            return new UnknownAttribute(attributeNameIndex, attributeLength, name, body);
         }
-        attr.read(inputStream);
+        ByteArrayInputStream bodyStream = new ByteArrayInputStream(body);
+        attr.read(bodyStream);
+        int remaining = bodyStream.available();
+        if (remaining != 0) {
+            throw new ByteCodeReadException("属性 " + name + " 声明长度 " + length
+                    + " 但实际消费 " + (length - remaining) + " 字节");
+        }
         if (attr instanceof PoolResolvable) {
             ((PoolResolvable) attr).resolve(poolList);
         }

@@ -46,7 +46,7 @@ public class MethodFlowDecompiler {
         }
         List<Instruction> insns = cfg.getSequence().instructions();
         LocalVarNames locals = LocalVarNames.of(code, insns, thisClassName);
-        ExprBuilder exprs = new ExprBuilder(cfg, locals);
+        ExprBuilder exprs = new ExprBuilder(cfg, locals, thisClassName);
         result.getBody().addAll(new Structurer(cfg, exprs).structure(cfg.entry()));
         return result;
     }

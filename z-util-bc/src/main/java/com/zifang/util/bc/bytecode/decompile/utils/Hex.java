@@ -23,7 +23,7 @@ public class Hex {
 
         char[] chars = "0123456789ABCDEF".toCharArray();
         StringBuilder sb = new StringBuilder("");
-        byte[] bs = str.getBytes();
+        byte[] bs = str.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         int bit;
 
         for (int i = 0; i < bs.length; i++) {
@@ -54,7 +54,7 @@ public class Hex {
             n += str.indexOf(hexs[2 * i + 1]);
             bytes[i] = (byte) (n & 0xff);
         }
-        return new String(bytes);
+        return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /**
@@ -136,15 +136,4 @@ public class Hex {
         return Integer.parseInt(cp_count_hexstr, 16);
     }
 
-
-    /**
-     * main方法。
-     * * @param args String[]类型参数
-     *
-     * @return static void类型返回值
-     */
-    public static void main(String[] args) {
-        String hex = "ef2c71b29202f3e642f2abd8d518f367ec3fbf6a6a61beb678ae0c871ee368ac";
-        System.out.println(Hex.hexStr2Str(hex));
-    }
 }

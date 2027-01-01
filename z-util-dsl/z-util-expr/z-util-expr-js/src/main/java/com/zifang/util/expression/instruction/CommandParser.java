@@ -46,7 +46,7 @@ public class CommandParser {
             ParserState state = new ParserState(tokens, out);
             state.parseProgram();
             return out;
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return null;
         }
     }
@@ -71,7 +71,7 @@ public class CommandParser {
                 throw new IllegalArgumentException("多余的 token: " + state.peek().text);
             }
             return out;
-        } catch (RuntimeException e) {
+        } catch (IllegalArgumentException e) {
             return null;
         }
     }

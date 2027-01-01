@@ -195,6 +195,7 @@ public class SourceCodeParser {
         boolean annotationDecl = is("@") && isKeyword(cursor + 1, "interface");
         boolean interfaceType = !annotationDecl && text().equals("interface");
         boolean enumDecl = !annotationDecl && text().equals("enum");
+        boolean recordDecl = !annotationDecl && text().equals("record");
         cursor += annotationDecl ? 2 : 1;
 
         if (!at(cursor).is(IDENTIFIER)) {
@@ -204,7 +205,14 @@ public class SourceCodeParser {
         classInfo.setModifiers(modifiers);
         classInfo.setAnnotations(annotations);
         classInfo.setInterfaceType(interfaceType);
+        classInfo.setAnnotationType(annotationDecl);
+        classInfo.setRecordType(recordDecl);
         cursor = skipBalanced(cursor, "<", ">");
+
+        List<FieldInfo> recordComponents = new ArrayList<>();
+        if (recordDecl && is("(")) {
+            recordComponents = parseRecordComponents();
+        }
 
         if (is("extends") && !interfaceType) {
             next();
@@ -230,7 +238,7 @@ public class SourceCodeParser {
         }
         classInfo.setInterfaces(interfaces);
 
-        List<FieldInfo> fields = new ArrayList<>();
+        List<FieldInfo> fields = new ArrayList<>(recordComponents);
         List<MethodInfo> methods = new ArrayList<>();
         List<ClassInfo> innerClasses = new ArrayList<>();
 
@@ -262,9 +270,76 @@ public class SourceCodeParser {
         classInfo.setFields(fields);
         classInfo.setMethods(methods);
         classInfo.setInnerClasses(innerClasses);
+        classInfo.setRecordComponents(recordComponents);
 
         cursor = to;
         return classInfo;
+    }
+
+    // ---------------------------------------------------------------- record 组件
+
+    /**
+     * 解析 record 头部的组件列表，并把每个组件记成 private final 字段
+     */
+    private List<FieldInfo> parseRecordComponents() {
+        List<FieldInfo> components = new ArrayList<>();
+        int open = cursor;
+        int afterClose = skipBalanced(cursor, "(", ")");
+        if (afterClose <= open + 1) {
+            cursor = afterClose;
+            return components;
+        }
+        int end = afterClose - 1;
+        int segStart = open + 1;
+        int depth = 0;
+        for (int i = open + 1; i <= end; i++) {
+            String t = tokens.get(i).getText();
+            if (t.equals("<") || t.equals("(") || t.equals("[") || t.equals("{")) {
+                depth++;
+            } else if (t.startsWith(">")) {
+                depth -= t.length();
+            } else if (t.equals(")") || t.equals("]") || t.equals("}")) {
+                depth--;
+            }
+            if ((depth == 0 && t.equals(",")) || i == end) {
+                addRecordComponent(components, segStart, i);
+                segStart = i + 1;
+            }
+        }
+        cursor = afterClose;
+        return components;
+    }
+
+    private void addRecordComponent(List<FieldInfo> components, int from, int to) {
+        int nameIndex = to - 1;
+        while (nameIndex >= from && !tokens.get(nameIndex).is(IDENTIFIER)) {
+            nameIndex--;
+        }
+        int typeStart = from;
+        while (typeStart < nameIndex) {
+            if (tokens.get(typeStart).is("@")) {
+                typeStart++;
+                while (typeStart < to && (tokens.get(typeStart).is(IDENTIFIER) || is(typeStart, "."))) {
+                    typeStart++;
+                }
+                if (is(typeStart, "(")) {
+                    typeStart = skipBalanced(typeStart, "(", ")");
+                }
+            } else if (MODIFIER_KEYWORDS.contains(tokens.get(typeStart).getText())) {
+                typeStart++;
+            } else {
+                break;
+            }
+        }
+        if (nameIndex < typeStart) {
+            return;
+        }
+        FieldInfo field = new FieldInfo();
+        field.setType(JavaLexer.join(tokens, typeStart, nameIndex));
+        field.setValue(tokens.get(nameIndex).getText());
+        field.setModifiers(new int[]{Modifier.PRIVATE | Modifier.FINAL});
+        field.setInitializer("null");
+        components.add(field);
     }
 
     // ---------------------------------------------------------------- 成员声明
@@ -659,7 +734,8 @@ public class SourceCodeParser {
             return true;
         }
         String text = at(i).getText();
-        return text.equals("class") || text.equals("interface") || text.equals("enum");
+        return text.equals("class") || text.equals("interface") || text.equals("enum")
+                || text.equals("record");
     }
 
     /** 跳过注解与修饰符，返回下一个记号下标 */

@@ -30,6 +30,15 @@ public class ClassInfo {
      */
     private Boolean interfaceType;
 
+    /** 标记当前类型是否为注解类型（@interface） */
+    private boolean annotationType;
+
+    /** 标记当前类型是否为 record */
+    private boolean recordType;
+
+    /** record 组件列表（按声明顺序） */
+    private List<FieldInfo> recordComponents = new ArrayList<>();
+
     /**
      * 当前类简单名称（不含包名）
      */
@@ -374,6 +383,30 @@ public class ClassInfo {
      */
     public void setInterfaceType(Boolean interfaceType) {
         this.interfaceType = interfaceType;
+    }
+
+    public boolean isAnnotationType() {
+        return annotationType;
+    }
+
+    public void setAnnotationType(boolean annotationType) {
+        this.annotationType = annotationType;
+    }
+
+    public boolean isRecordType() {
+        return recordType;
+    }
+
+    public void setRecordType(boolean recordType) {
+        this.recordType = recordType;
+    }
+
+    public List<FieldInfo> getRecordComponents() {
+        return recordComponents;
+    }
+
+    public void setRecordComponents(List<FieldInfo> recordComponents) {
+        this.recordComponents = recordComponents == null ? new ArrayList<>() : recordComponents;
     }
 
     /**

@@ -36,6 +36,17 @@ public class JavaSourceGenerator {
             sb.append("package ").append(classInfo.getPackageName()).append(";\n\n");
         }
 
+        // 导入语句
+        List<String> imports = classInfo.getImports();
+        if (imports != null && !imports.isEmpty()) {
+            for (String imp : imports) {
+                if (imp != null && !imp.isEmpty()) {
+                    sb.append("import ").append(imp).append(";\n");
+                }
+            }
+            sb.append("\n");
+        }
+
         sb.append(generateClass(classInfo, 0));
         return sb.toString();
     }
@@ -54,38 +65,71 @@ public class JavaSourceGenerator {
             }
         }
 
-        // 类修饰符 + 类名
-        sb.append(indent).append(modifiersToString(classInfo.getModifiers(), classInfo.getInterfaceType()));
-
-        // 判断类型
+        boolean annotationType = classInfo.isAnnotationType();
+        boolean recordType = classInfo.isRecordType();
         Boolean isInterface = classInfo.getInterfaceType();
-        if (isInterface != null && isInterface) {
-            sb.append("interface ").append(classInfo.getSimpleClassName());
+        boolean interfaceDecl = isInterface != null && isInterface;
+
+        // 类修饰符 + 类型关键字 + 类名
+        sb.append(indent).append(modifiersToString(classInfo.getModifiers(), isInterface));
+        if (annotationType) {
+            sb.append("@interface ");
+        } else if (recordType) {
+            sb.append("record ");
+        } else if (interfaceDecl) {
+            sb.append("interface ");
         } else {
-            sb.append("class ").append(classInfo.getSimpleClassName());
+            sb.append("class ");
+        }
+        sb.append(classInfo.getSimpleClassName());
+
+        // record 组件
+        if (recordType) {
+            List<FieldInfo> components = classInfo.getRecordComponents();
+            sb.append("(");
+            if (components != null) {
+                for (int i = 0; i < components.size(); i++) {
+                    if (i > 0) {
+                        sb.append(", ");
+                    }
+                    FieldInfo component = components.get(i);
+                    sb.append(component.getType()).append(" ").append(component.getValue());
+                }
+            }
+            sb.append(")");
         }
 
-        // 父类
-        if (classInfo.getSuperClass() != null) {
+        // 父类/接口：接口用 extends，类用 implements，注解与 record 不输出父类
+        if (!annotationType && !interfaceDecl && !recordType && classInfo.getSuperClass() != null) {
             String superName = getSimpleName(classInfo.getSuperClass().getName());
             sb.append(" extends ").append(superName);
         }
 
-        // 接口
         List<ClassInfo> interfaces = classInfo.getInterfaces();
-        if (interfaces != null && !interfaces.isEmpty()) {
+        if (!annotationType && interfaces != null && !interfaces.isEmpty()) {
             String ifaceNames = interfaces.stream()
                     .map(i -> getSimpleName(i.getName()))
                     .collect(Collectors.joining(", "));
-            sb.append(" implements ").append(ifaceNames);
+            sb.append(interfaceDecl ? " extends " : " implements ").append(ifaceNames);
         }
 
         sb.append(" {\n");
 
-        // 字段
+        // 字段（record 组件已声明在头部，不重复输出）
+        java.util.Set<String> componentNames = new java.util.HashSet<>();
+        if (recordType && classInfo.getRecordComponents() != null) {
+            for (FieldInfo component : classInfo.getRecordComponents()) {
+                if (component.getValue() != null) {
+                    componentNames.add(component.getValue());
+                }
+            }
+        }
         List<FieldInfo> fields = classInfo.getFields();
         if (fields != null) {
             for (FieldInfo field : fields) {
+                if (recordType && componentNames.contains(field.getValue())) {
+                    continue;
+                }
                 sb.append(indent).append("    ");
                 // 字段注解
                 if (field.getAnnotations() != null) {
@@ -110,6 +154,18 @@ public class JavaSourceGenerator {
         List<MethodInfo> methods = classInfo.getMethods();
         if (methods != null) {
             for (MethodInfo method : methods) {
+                String methodName = method.getMethodName();
+                List<String> statements = method.getStatements();
+                if ("<clinit>".equals(methodName)) {
+                    sb.append(indent).append("    static {\n");
+                    if (statements != null) {
+                        for (String stmt : statements) {
+                            sb.append(indent).append("        ").append(stmt).append("\n");
+                        }
+                    }
+                    sb.append(indent).append("    }\n\n");
+                    continue;
+                }
                 sb.append(indent).append("    ");
                 // 方法注解
                 if (method.getAnnotations() != null) {
@@ -117,9 +173,15 @@ public class JavaSourceGenerator {
                         sb.append(annotation.toString()).append(" ");
                     }
                 }
+                boolean constructor = "<init>".equals(methodName);
                 sb.append(modifiersToString(method.getModifier(), false));
-                sb.append(method.getReturnType()).append(" ");
-                sb.append(method.getMethodName()).append("(");
+                if (constructor) {
+                    sb.append(classInfo.getSimpleClassName());
+                } else {
+                    sb.append(method.getReturnType()).append(" ");
+                    sb.append(methodName);
+                }
+                sb.append("(");
 
                 // 参数
                 List<MethodParameterPair> params = method.getMethodParameterPairs();
@@ -132,8 +194,17 @@ public class JavaSourceGenerator {
 
                 sb.append(")");
 
+                if (annotationType) {
+                    if (statements != null && !statements.isEmpty()
+                            && statements.get(0) != null && statements.get(0).startsWith("default ")) {
+                        sb.append(" ").append(statements.get(0)).append(";\n\n");
+                    } else {
+                        sb.append(";\n\n");
+                    }
+                    continue;
+                }
+
                 // 方法体
-                List<String> statements = method.getStatements();
                 if (statements != null && !statements.isEmpty()) {
                     sb.append(" {\n");
                     for (String stmt : statements) {
@@ -187,7 +258,6 @@ public class JavaSourceGenerator {
         if (Modifier.isVolatile(mod)) sb.append("volatile ");
         if (Modifier.isTransient(mod)) sb.append("transient ");
         if (Modifier.isStrict(mod)) sb.append("strictfp ");
-        if (isInterface && !Modifier.isAbstract(mod)) sb.append("interface ");
         return sb.toString();
     }
 

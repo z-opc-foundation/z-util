@@ -1,11 +1,11 @@
 package com.zifang.util.xml;
 
+import com.zifang.util.xml.exception.XmlParseException;
 import com.zifang.util.xml.model.*;
 import com.zifang.util.xml.parser.XmlG4Parser;
 import com.zifang.util.xml.util.XPathQuery;
 import com.zifang.util.xml.util.XmlFormatter;
 
-import java.io.IOException;
 import java.util.List;
 
 /**
@@ -37,10 +37,12 @@ public class XmlUtil {
 
     /**
      * 将 XML 字符串解析为 XDocument。
+     * <p>
+     * 解析失败以运行时异常 {@link XmlParseException} 报告（参数为空时为
+     * {@link IllegalArgumentException}），不声明永不抛出的受检 IOException。
      *
      * @param xml XML 字符串
      * @return XDocument 对象
-     * @throws IOException 如果解析失败
      */
     /**
      * parse方法。
@@ -48,7 +50,7 @@ public class XmlUtil {
      *
      * @return static XDocument类型返回值
      */
-    public static XDocument parse(String xml) throws IOException {
+    public static XDocument parse(String xml) {
         if (xml == null || xml.trim().isEmpty()) {
             throw new IllegalArgumentException("XML string cannot be null or empty");
         }
@@ -56,7 +58,7 @@ public class XmlUtil {
     }
 
     /**
-     * 将 XML 字符串解析为 XDocument，解析失败返回 null。
+     * 将 XML 字符串解析为 XDocument，解析失败（语法错误或空输入）返回 null。
      */
     /**
      * parseQuietly方法。
@@ -67,7 +69,7 @@ public class XmlUtil {
     public static XDocument parseQuietly(String xml) {
         try {
             return parse(xml);
-        } catch (IOException e) {
+        } catch (RuntimeException e) {
             return null;
         }
     }
@@ -462,7 +464,7 @@ public class XmlUtil {
      *
      * @return static String类型返回值
      */
-    public static String beautify(String xml) throws IOException {
+    public static String beautify(String xml) {
         XDocument doc = parse(xml);
         return toXml(doc);
     }
@@ -476,7 +478,7 @@ public class XmlUtil {
      *
      * @return static String类型返回值
      */
-    public static String compact(String xml) throws IOException {
+    public static String compact(String xml) {
         XDocument doc = parse(xml);
         return toCompactXml(doc);
     }

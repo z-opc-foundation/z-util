@@ -60,7 +60,7 @@ public final class YamlEmitter {
                 if (!inlineFirstLine || !first) {
                     out.append(pad);
                 }
-                out.append(entry.getKey()).append(':');
+                out.append(YamlScalar.formatKey(entry.getKey() == null ? null : String.valueOf(entry.getKey()))).append(':');
                 emitValue(entry.getValue(), indent, out, inlineFirstLine && first);
                 first = false;
             }

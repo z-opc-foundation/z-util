@@ -49,6 +49,9 @@ final class OpcodeEffects {
         /** 描述符类型 → 校验类型 */
         VerificationType typeOf(String descriptor);
 
+        /** aaload：由数组引用类型推出组件类型并压栈 */
+        void pushArrayComponent(VerificationType array, int pc);
+
         /** ldc 的常量池项 → 栈上类型 */
         VerificationType constantType(int cpIndex, int pc);
 
@@ -228,12 +231,12 @@ final class OpcodeEffects {
                 ops.popValues(2, pc);
                 ops.push(VerificationType.doubleType());
                 return;
-            case Opcodes.AALOAD:
-                // 弹下标与数组引用；元素类型沿用数组的引用类型（精度由校验器按规则放宽）
+            case Opcodes.AALOAD: {
                 ops.popCat1(pc);
-                ops.popCat1(pc);
-                ops.push(VerificationType.top());
+                VerificationType array = ops.popCat1(pc);
+                ops.pushArrayComponent(array, pc);
                 return;
+            }
             case Opcodes.LASTORE:
             case Opcodes.DASTORE:
                 // 被存的值是 cat2，加上数组引用与下标共四个槽
@@ -273,11 +276,22 @@ final class OpcodeEffects {
                 return;
             }
             case Opcodes.DUP_X2: {
-                // cat1+cat1 与 cat2+cat1 两种栈型产出相同
-                List<VerificationType> v = ops.popValues(3, pc);
-                ops.push(v.get(1));
-                ops.push(v.get(0));
-                ops.push(v.get(1));
+                VerificationType v1 = ops.popCat1(pc);
+                if (ops.topIsWide()) {
+                    // ..., value2(cat2), value1(cat1) -> ..., value1, value2, value1
+                    VerificationType v2 = ops.pop(pc);
+                    ops.push(v1);
+                    ops.push(v2);
+                    ops.push(v1);
+                } else {
+                    // ..., value3, value2, value1 -> ..., value1, value3, value2, value1
+                    VerificationType v2 = ops.popCat1(pc);
+                    VerificationType v3 = ops.popCat1(pc);
+                    ops.push(v1);
+                    ops.push(v3);
+                    ops.push(v2);
+                    ops.push(v1);
+                }
                 return;
             }
             case Opcodes.DUP2: {
@@ -302,12 +316,15 @@ final class OpcodeEffects {
                     ops.push(v2);
                     ops.push(v1);
                 } else {
-                    List<VerificationType> v = ops.popValues(3, pc);
-                    ops.push(v.get(1));
-                    ops.push(v.get(0));
-                    ops.push(v.get(2));
-                    ops.push(v.get(1));
-                    ops.push(v.get(0));
+                    // ..., value3, value2, value1 -> ..., value2, value1, value3, value2, value1
+                    VerificationType v1 = ops.popCat1(pc);
+                    VerificationType v2 = ops.popCat1(pc);
+                    VerificationType v3 = ops.popCat1(pc);
+                    ops.push(v2);
+                    ops.push(v1);
+                    ops.push(v3);
+                    ops.push(v2);
+                    ops.push(v1);
                 }
                 return;
             }
@@ -537,44 +554,52 @@ final class OpcodeEffects {
         if (ops.stackDepth() < 2) {
             throw new ClassVerifyException("dup2_x2 操作数栈不足", pc);
         }
-        if (ops.topIsWide() && ops.secondIsWide()) {
-            VerificationType v1 = ops.pop(pc);
-            VerificationType v2 = ops.pop(pc);
-            ops.push(v1);
-            ops.push(v2);
-            ops.push(v1);
-            return;
-        }
         if (ops.topIsWide()) {
-            // ..., value2(cat1), value1(cat2)
             VerificationType v1 = ops.pop(pc);
-            VerificationType v2 = ops.popCat1(pc);
+            if (ops.topIsWide()) {
+                // form 4：..., value2(cat2), value1(cat2) -> ..., value1, value2, value1
+                VerificationType v2 = ops.pop(pc);
+                ops.push(v1);
+                ops.push(v2);
+                ops.push(v1);
+            } else {
+                // form 3：..., value3(cat1), value2(cat1), value1(cat2)
+                // -> ..., value1, value3, value2, value1
+                VerificationType v2 = ops.popCat1(pc);
+                VerificationType v3 = ops.popCat1(pc);
+                ops.push(v1);
+                ops.push(v3);
+                ops.push(v2);
+                ops.push(v1);
+            }
+            return;
+        }
+        VerificationType v1 = ops.popCat1(pc);
+        VerificationType v2 = ops.popCat1(pc);
+        if (ops.topIsWide()) {
+            // form 2：..., value3(cat2), value2(cat1), value1(cat1)
+            // -> ..., value2, value1, value3, value2, value1
+            VerificationType v3 = ops.pop(pc);
+            ops.push(v2);
             ops.push(v1);
+            ops.push(v3);
             ops.push(v2);
             ops.push(v1);
             return;
         }
-        if (ops.secondIsWide()) {
-            // ..., value3(cat2), value2(cat1), value1(cat1)
-            List<VerificationType> v = ops.popValues(3, pc);
-            ops.push(v.get(1));
-            ops.push(v.get(0));
-            ops.push(v.get(1));
-            ops.push(v.get(0));
-            ops.push(v.get(1));
-            return;
-        }
-        if (ops.stackDepth() < 4) {
+        if (ops.stackDepth() < 2) {
             throw new ClassVerifyException("dup2_x2 操作数栈不足（需要四个 cat1）", pc);
         }
-        // ..., value3, value2, value1, value4
-        List<VerificationType> v = ops.popValues(4, pc);
-        ops.push(v.get(2));
-        ops.push(v.get(1));
-        ops.push(v.get(3));
-        ops.push(v.get(2));
-        ops.push(v.get(1));
-        ops.push(v.get(0));
+        // form 1：..., value4, value3, value2, value1
+        // -> ..., value2, value1, value4, value3, value2, value1
+        VerificationType v3 = ops.popCat1(pc);
+        VerificationType v4 = ops.popCat1(pc);
+        ops.push(v2);
+        ops.push(v1);
+        ops.push(v4);
+        ops.push(v3);
+        ops.push(v2);
+        ops.push(v1);
     }
 
     /**

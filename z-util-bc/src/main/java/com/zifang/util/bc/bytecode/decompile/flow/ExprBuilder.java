@@ -35,12 +35,18 @@ public class ExprBuilder {
 
     private final ConstantPoolHelper pool;
     private final LocalVarNames locals;
+    private final String thisClassName;
     private final Deque<Expr> stack = new ArrayDeque<>();
     private final Set<Integer> declaredSlots = new HashSet<>();
 
     public ExprBuilder(ControlFlowGraph cfg, LocalVarNames locals) {
+        this(cfg, locals, null);
+    }
+
+    public ExprBuilder(ControlFlowGraph cfg, LocalVarNames locals, String thisClassName) {
         this.pool = new ConstantPoolHelper(cfg.getCode().getPoolList());
         this.locals = locals;
+        this.thisClassName = thisClassName == null ? null : thisClassName.replace('.', '/');
     }
 
     /**
@@ -370,12 +376,12 @@ public class ExprBuilder {
                         created.getArgs().add(arg);
                     }
                 }
+                // dup 出来的另一份引用已在栈上，invokespecial 本身不产出值
+                return true;
             }
-            if (owner == null) {
-                push(new Expr.Unknown("super(" + Stmt.joinExprs(args) + ")"));
-            } else {
-                push(owner);
-            }
+            String methodOwner = pool.methodOwner(insn.u2Operand());
+            boolean thisCall = thisClassName != null && thisClassName.equals(methodOwner);
+            out.add(new Stmt.ExprStmt(new Expr.Invoke(null, thisCall ? "this" : "super", args)));
             return true;
         }
         Expr call = new Expr.Invoke(staticCall ? staticOwner(insn.u2Operand()) : owner,

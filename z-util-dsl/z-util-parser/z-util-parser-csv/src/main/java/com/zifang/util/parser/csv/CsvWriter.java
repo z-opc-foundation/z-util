@@ -58,7 +58,7 @@ public class CsvWriter implements Closeable, Flushable {
      * @param trimFields boolean类型参数
      */
     public CsvWriter(OutputStream outputStream, char delimiter, boolean trimFields) {
-        this.writer = new OutputStreamWriter(outputStream);
+        this.writer = new OutputStreamWriter(outputStream, java.nio.charset.StandardCharsets.UTF_8);
         this.delimiter = delimiter;
         this.trimFields = trimFields;
     }

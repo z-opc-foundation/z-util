@@ -7,6 +7,9 @@ import com.zifang.util.dsl.g4.model.TokenDefinition;
 import com.zifang.util.dsl.token.SimpleToken;
 import com.zifang.util.dsl.token.Token;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -33,6 +36,8 @@ public class DynamicLexer implements Lexer {
     private final Map<String, Integer> tokenTypeMap;
     // Fragment规则（不直接产生Token）
     private final Map<String, String> fragmentRules;
+    // 全部词法规则（含非fragment），用于解析词法规则间引用
+    private final Map<String, String> lexerRules;
     // HIDDEN channel的token名称集合
     private final Set<String> hiddenTokenNames;
     private String input;
@@ -54,6 +59,7 @@ public class DynamicLexer implements Lexer {
         this.compiledPatterns = new LinkedHashMap<>();
         this.tokenTypeMap = new HashMap<>();
         this.fragmentRules = new HashMap<>();
+        this.lexerRules = new HashMap<>();
         this.hiddenTokenNames = new HashSet<>();
         this.nextTypeId = 1;
     }
@@ -62,11 +68,24 @@ public class DynamicLexer implements Lexer {
      * 加载G4文件并初始化
      */
     public void loadG4(String g4Content) {
+        // 重新加载时清空旧规则，避免多次 loadG4 叠加状态
+        tokenDefinitions.clear();
+        compiledPatterns.clear();
+        tokenTypeMap.clear();
+        fragmentRules.clear();
+        lexerRules.clear();
+        hiddenTokenNames.clear();
+        nextTypeId = 1;
+        tokens = null;
+
         // 解析G4文件
         List<G4Rule> rules = G4FileParser.extractRules(g4Content);
 
-        // 先收集所有fragment规则
+        // 先收集所有词法规则（fragment 与非 fragment 均可能被其他规则引用）
         for (G4Rule rule : rules) {
+            if (rule.isFragment() || rule.getType() == G4Rule.RuleType.LEXER) {
+                lexerRules.put(rule.getName(), rule.getBody());
+            }
             if (rule.isFragment()) {
                 fragmentRules.put(rule.getName(), rule.getBody());
             }
@@ -121,7 +140,7 @@ public class DynamicLexer implements Lexer {
      */
     public void loadG4File(String filePath) {
         try {
-            String content = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(filePath)));
+            String content = new String(Files.readAllBytes(Paths.get(filePath)), StandardCharsets.UTF_8);
             loadG4(content);
         } catch (Exception e) {
             throw new RuntimeException("Failed to load G4 file: " + filePath, e);
@@ -133,7 +152,7 @@ public class DynamicLexer implements Lexer {
      */
     private String convertToRegex(String body) {
         String regex = body.trim();
-        String result = convertExpr(regex).result;
+        String result = convertExpr(regex, 0, new LinkedHashSet<>()).result;
         // G4中 . 匹配任意字符包括\n，但Java regex的.默认不匹配\n
         // 用 ANY_CHAR 替换不在字符类内的 .
         result = replaceDotOutsideCharClass(result);
@@ -174,11 +193,7 @@ public class DynamicLexer implements Lexer {
     /**
      * 递归解析G4表达式
      */
-    private ConvertResult convertExpr(String s) {
-        return convertExpr(s, 0);
-    }
-
-    private ConvertResult convertExpr(String s, int start) {
+    private ConvertResult convertExpr(String s, int start, Set<String> activeRules) {
         StringBuilder result = new StringBuilder();
         int i = start;
 
@@ -211,7 +226,7 @@ public class DynamicLexer implements Lexer {
                 String suffix = s.substring(end + 1, suffixEnd);
 
                 result.append("(?:");
-                result.append(convertExpr(inner, 0).result);
+                result.append(convertExpr(inner, 0, activeRules).result);
                 result.append(")");
                 result.append(suffix);
                 i = suffixEnd;
@@ -245,12 +260,20 @@ public class DynamicLexer implements Lexer {
                     i++;
                 }
                 String ref = s.substring(start2, i);
-                if (fragmentRules.containsKey(ref)) {
-                    result.append("(?:");
-                    result.append(convertExpr(fragmentRules.get(ref), 0).result);
-                    result.append(")");
+                String ruleBody = lexerRules.get(ref);
+                if (ruleBody == null) {
+                    throw new RuntimeException("Unknown lexer rule reference: " + ref);
                 }
-                // else: unknown ref, pass through (might be parser token ref in combined grammar)
+                if (!activeRules.add(ref)) {
+                    throw new RuntimeException("Recursive lexer rule reference: " + ref);
+                }
+                try {
+                    result.append("(?:");
+                    result.append(convertExpr(ruleBody, 0, activeRules).result);
+                    result.append(")");
+                } finally {
+                    activeRules.remove(ref);
+                }
             } else if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') {
                 i++;
             } else {
@@ -504,9 +527,13 @@ public class DynamicLexer implements Lexer {
         column = 1;
 
         while (pos < chars.length) {
+            int before = pos;
             Token token = nextToken();
             if (token != null) {
                 tokens.add(token);
+            }
+            if (pos == before) {
+                throw new RuntimeException("词法分析未推进，位置: " + pos + ", 行: " + line + ", 列: " + column);
             }
         }
         // 输入末尾再调一次 nextToken，让它有机会发射 EOF 等哨兵令牌
@@ -557,30 +584,38 @@ public class DynamicLexer implements Lexer {
         }
 
         // 尝试所有Token定义，找最长匹配
-        String bestMatch = null;
         String bestTokenType = null;
         int bestEndPos = pos;
         int bestLine = line;
         int bestColumn = column;
+        int bestLength = -1;
+        int inputLength = input.length();
 
         for (Map.Entry<String, Pattern> entry : compiledPatterns.entrySet()) {
             String tokenType = entry.getKey();
             Pattern pattern = entry.getValue();
 
-            // 从当前位置匹配
-            Matcher matcher = pattern.matcher(input.substring(pos));
+            // 用 region 从当前位置匹配，避免每次 substring 造成 O(n^2) 拷贝
+            Matcher matcher = pattern.matcher(input);
+            matcher.region(pos, inputLength);
             if (matcher.lookingAt()) {
-                String matched = matcher.group();
+                int end = matcher.end();
+                int matchedLength = end - pos;
                 // 找最长匹配；长度相等时保留先出现的规则（保持keyword优先于同长度Identifier）
-                if (bestMatch == null || matched.length() > bestMatch.length()) {
-                    bestMatch = matched;
+                if (matchedLength > bestLength) {
+                    bestLength = matchedLength;
                     bestTokenType = tokenType;
-                    bestEndPos = pos + matched.length();
+                    bestEndPos = end;
                 }
             }
         }
 
-        if (bestMatch != null) {
+        if (bestTokenType != null) {
+            String bestMatch = input.substring(pos, bestEndPos);
+            if (bestMatch.isEmpty()) {
+                throw new RuntimeException("Token rule '" + bestTokenType + "' matched empty string at line "
+                        + line + ", column " + column);
+            }
             // 创建Token
             SimpleToken token = new SimpleToken();
             token.setType(tokenTypeMap.get(bestTokenType));

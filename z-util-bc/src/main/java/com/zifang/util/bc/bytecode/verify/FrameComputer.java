@@ -3,11 +3,15 @@ package com.zifang.util.bc.bytecode.verify;
 import com.zifang.util.bc.bytecode.model.ConstantPoolHelper;
 import com.zifang.util.bc.bytecode.model.attribute.Code;
 import com.zifang.util.bc.bytecode.model.constantpool.AbstractConstantPool;
+import com.zifang.util.bc.bytecode.model.constantpool.ClassInfo;
+import com.zifang.util.bc.bytecode.model.constantpool.ConstantDynamicInfo;
 import com.zifang.util.bc.bytecode.model.constantpool.ConstantDoubleInfo;
 import com.zifang.util.bc.bytecode.model.constantpool.ConstantFloatInfo;
 import com.zifang.util.bc.bytecode.model.constantpool.ConstantIntegerInfo;
 import com.zifang.util.bc.bytecode.model.constantpool.ConstantInvokeDynamicInfo;
 import com.zifang.util.bc.bytecode.model.constantpool.ConstantLongInfo;
+import com.zifang.util.bc.bytecode.model.constantpool.ConstantMethodHandleInfo;
+import com.zifang.util.bc.bytecode.model.constantpool.ConstantMethodTypeInfo;
 import com.zifang.util.bc.bytecode.model.constantpool.ConstantStringInfo;
 import com.zifang.util.bc.bytecode.model.instruction.Instruction;
 import com.zifang.util.bc.bytecode.model.instruction.InstructionSequence;
@@ -51,6 +55,8 @@ public class FrameComputer {
     private final ConstantPoolHelper helper;
     private final ConstantPoolBuilder poolBuilder;
     private final int thisClassIndex;
+    /** 帧计算期间向 poolBuilder 追加的 Class 项：helper 的 poolList 看不到它们，需要本地记住下标→内部名 */
+    private final Map<Integer, String> appendedClassNames = new HashMap<>();
 
     /** pc → 槽位表示的局部变量类型 */
     private final TreeMap<Integer, List<VerificationType>> frames = new TreeMap<>();
@@ -481,7 +487,15 @@ public class FrameComputer {
         if (poolBuilder == null) {
             throw new ClassVerifyException("常量池缺少类型项 " + internalOrArray + " 且没有可追加的构造器", -1);
         }
-        return poolBuilder.clazz(internalOrArray);
+        int index = poolBuilder.clazz(internalOrArray);
+        appendedClassNames.put(index, internalOrArray);
+        return index;
+    }
+
+    /** helper 的常量池快照拿不到帧计算追加的项时，回退到本地记录 */
+    private String classInternalNameOf(int classIndex) {
+        String name = helper.classInternalName(classIndex);
+        return name != null ? name : appendedClassNames.get(classIndex);
     }
 
     private int returnAddressClassIndex() {
@@ -516,6 +530,16 @@ public class FrameComputer {
             // 栈上类型是 java/lang/String 的引用，而不是字符串常量本身
             return VerificationType.object(classIndexOf("java/lang/String"));
         }
+        if (entry instanceof ClassInfo) {
+            // ldc Foo.class 压入的是 java.lang.Class 实例
+            return VerificationType.object(classIndexOf("java/lang/Class"));
+        }
+        if (entry instanceof ConstantMethodHandleInfo) {
+            return VerificationType.object(classIndexOf("java/lang/invoke/MethodHandle"));
+        }
+        if (entry instanceof ConstantMethodTypeInfo) {
+            return VerificationType.object(classIndexOf("java/lang/invoke/MethodType"));
+        }
         if (entry instanceof ConstantInvokeDynamicInfo) {
             com.zifang.util.bc.bytecode.model.constantpool.ConstantNameAndTypeInfo nat = helper
                     .nameAndType(((ConstantInvokeDynamicInfo) entry).getNameAndTypeIndex().intValue());
@@ -523,6 +547,18 @@ public class FrameComputer {
                 throw new ClassVerifyException("invokedynamic 常量的 NameAndType 无法解析: #" + cpIndex, pc);
             }
             return typeOf(helper.utf8(nat.getDescriptorIndex().intValue()));
+        }
+        if (entry instanceof ConstantDynamicInfo) {
+            com.zifang.util.bc.bytecode.model.constantpool.ConstantNameAndTypeInfo nat = helper
+                    .nameAndType(((ConstantDynamicInfo) entry).getNameAndTypeIndex().intValue());
+            if (nat == null) {
+                throw new ClassVerifyException("condy 常量的 NameAndType 无法解析: #" + cpIndex, pc);
+            }
+            String descriptor = helper.utf8(nat.getDescriptorIndex().intValue());
+            if (descriptor == null || descriptor.isEmpty()) {
+                throw new ClassVerifyException("condy 常量的描述符无法解析: #" + cpIndex, pc);
+            }
+            return typeOf(descriptor);
         }
         throw new ClassVerifyException("ldc 引用了无法确定类型的常量池项 #" + cpIndex, pc);
     }
@@ -621,6 +657,26 @@ public class FrameComputer {
         }
 
         @Override
+        public void pushArrayComponent(VerificationType array, int pc) {
+            if (array.getTag() == VerificationType.NULL) {
+                push(VerificationType.nullType());
+                return;
+            }
+            if (array.getTag() != VerificationType.OBJECT) {
+                throw new ClassVerifyException("aaload 需要数组引用，实际是 " + array, pc);
+            }
+            String descriptor = classInternalNameOf(array.getValue());
+            if (descriptor == null || descriptor.isEmpty() || descriptor.charAt(0) != '[') {
+                throw new ClassVerifyException("aaload 的数组类型无法解析: " + array, pc);
+            }
+            String component = descriptor.substring(1);
+            if (component.isEmpty()) {
+                throw new ClassVerifyException("aaload 的数组描述符缺少组件类型: " + descriptor, pc);
+            }
+            push(typeOf(component));
+        }
+
+        @Override
         public VerificationType arrayType(int atype) {
             return referenceType(ARRAY_DESCRIPTORS[atype] == null
                     ? throwUnknownArrayType(atype) : ARRAY_DESCRIPTORS[atype]);
@@ -628,7 +684,7 @@ public class FrameComputer {
 
         @Override
         public void pushArrayType(int componentClassIndex, int pc) {
-            String internal = helper.classInternalName(componentClassIndex);
+            String internal = classInternalNameOf(componentClassIndex);
             if (internal == null) {
                 throw new ClassVerifyException("无法解析 anewarray 组件类 #" + componentClassIndex, pc);
             }

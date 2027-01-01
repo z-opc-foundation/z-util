@@ -21,24 +21,27 @@ public class App {
      * @param outputDir 输出目录（可选，为 null 则只输出到控制台）
      */
     public static void decompile(String classPath, String outputDir) {
+        decompileFile(classPath, outputDir);
+    }
+
+    /**
+     * 反编译 class 文件并可选写文件，返回生成源码；失败统一抛 RuntimeException。
+     */
+    private static String decompileFile(String classPath, String outputDir) {
         try {
-            // 1. 使用 ByteCodeResolver 解析字节码
             ClassFile classFile = ByteCodeResolver.parseFromFile(classPath);
-
-            // 2. 使用 SrcCreator 直接生成 Java 源码
             String src = SrcCreator.createJavaFileSrc(classFile);
-            System.out.println(src);
-
-            // 3. 如果指定了输出目录，则写入文件
-            if (outputDir != null && !outputDir.isEmpty()) {
-                String className = extractClassName(classFile.getClassName());
-                FileCreator.createFile(className, src, outputDir);
-                System.out.println("已生成文件: " + outputDir + "/" + className + ".java");
-            }
-
+            writeIfRequested(classFile, src, outputDir);
+            return src;
         } catch (Exception e) {
-            System.err.println("反编译失败: " + e.getMessage());
-            e.printStackTrace();
+            throw new RuntimeException("反编译失败: " + e.getMessage(), e);
+        }
+    }
+
+    private static void writeIfRequested(ClassFile classFile, String src, String outputDir) {
+        if (outputDir != null && !outputDir.isEmpty()) {
+            String className = extractClassName(classFile.getClassName());
+            FileCreator.createFile(className, src, outputDir);
         }
     }
 
@@ -97,19 +100,16 @@ public class App {
      * @param classLoader 类加载器
      */
     public static void decompileByName(String className, ClassLoader classLoader) {
-        try {
-            String resourcePath = className.replace('.', '/') + ".class";
-            java.io.InputStream is = classLoader.getResourceAsStream(resourcePath);
+        String resourcePath = className.replace('.', '/') + ".class";
+        try (java.io.InputStream is = classLoader.getResourceAsStream(resourcePath)) {
             if (is == null) {
-                throw new RuntimeException("找不到类: " + className);
+                throw new IllegalArgumentException("找不到类: " + className);
             }
-
-            String src = decompile(is);
-            System.out.println(src);
-
+            decompile(is);
+        } catch (RuntimeException e) {
+            throw e;
         } catch (Exception e) {
-            System.err.println("反编译失败: " + e.getMessage());
-            e.printStackTrace();
+            throw new RuntimeException("反编译失败: " + e.getMessage(), e);
         }
     }
 
@@ -154,7 +154,20 @@ public class App {
         String classPath = args[0];
         String outputDir = args.length > 1 ? args[1] : null;
 
-        decompile(classPath, outputDir);
+        String src = decompileFile(classPath, outputDir);
+        System.out.println(src);
+        if (outputDir != null && !outputDir.isEmpty()) {
+            System.out.println("已生成文件: " + outputDir + "/" + extractClassName2(classPath) + ".java");
+        }
+    }
+
+    private static String extractClassName2(String classPath) {
+        int slash = Math.max(classPath.lastIndexOf('/'), classPath.lastIndexOf('\\'));
+        String name = slash >= 0 ? classPath.substring(slash + 1) : classPath;
+        if (name.endsWith(".class")) {
+            name = name.substring(0, name.length() - ".class".length());
+        }
+        return name;
     }
 
     /**

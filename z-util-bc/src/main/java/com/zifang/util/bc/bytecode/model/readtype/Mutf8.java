@@ -29,16 +29,33 @@ public final class Mutf8 {
         int n = 0;
         int i = offset;
         int end = offset + length;
+        if (offset < 0 || length < 0 || offset + length > bytes.length) {
+            throw new IllegalArgumentException("MUTF-8 解码范围越界: offset=" + offset + ", length=" + length
+                    + ", arrayLength=" + bytes.length);
+        }
         while (i < end) {
             int b1 = bytes[i++] & 0xFF;
             if (b1 < 0x80) {
                 out[n++] = (char) b1;
             } else if ((b1 & 0xE0) == 0xC0) {
+                if (i >= end) {
+                    throw new IllegalArgumentException("MUTF-8 两字节序列不完整");
+                }
                 int b2 = bytes[i++] & 0xFF;
+                if ((b2 & 0xC0) != 0x80) {
+                    throw new IllegalArgumentException("非法的 MUTF-8 续字节: 0x" + Integer.toHexString(b2));
+                }
                 out[n++] = (char) (((b1 & 0x1F) << 6) | (b2 & 0x3F));
             } else if ((b1 & 0xF0) == 0xE0) {
+                if (i + 1 >= end) {
+                    throw new IllegalArgumentException("MUTF-8 三字节序列不完整");
+                }
                 int b2 = bytes[i++] & 0xFF;
                 int b3 = bytes[i++] & 0xFF;
+                if ((b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80) {
+                    throw new IllegalArgumentException("非法的 MUTF-8 续字节: 0x"
+                            + Integer.toHexString(b2) + ", 0x" + Integer.toHexString(b3));
+                }
                 out[n++] = (char) (((b1 & 0x0F) << 12) | ((b2 & 0x3F) << 6) | (b3 & 0x3F));
             } else {
                 throw new IllegalArgumentException("非法的 MUTF-8 首字节: 0x" + Integer.toHexString(b1));

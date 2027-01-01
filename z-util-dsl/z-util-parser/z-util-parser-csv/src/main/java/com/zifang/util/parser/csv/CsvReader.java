@@ -1,6 +1,7 @@
 package com.zifang.util.parser.csv;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -24,6 +25,7 @@ public class CsvReader implements Iterator<String[]> {
     private String[] nextLine;
     private boolean hasNext;
     private boolean closed;
+    private boolean firstRecord = true;
 
     /**
      * Create a CsvReader from an InputStream with default settings
@@ -48,7 +50,7 @@ public class CsvReader implements Iterator<String[]> {
      * @param trimFields     boolean类型参数
      */
     public CsvReader(InputStream inputStream, char delimiter, boolean skipEmptyLines, boolean trimFields) {
-        this.reader = new BufferedReader(new InputStreamReader(inputStream));
+        this.reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
         this.delimiter = delimiter;
         this.skipEmptyLines = skipEmptyLines;
         this.trimFields = trimFields;
@@ -120,12 +122,17 @@ public class CsvReader implements Iterator<String[]> {
 
     private void advance() {
         try {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (skipEmptyLines && line.trim().isEmpty()) {
+            String record;
+            while ((record = readCsvRecord()) != null) {
+                // 去 UTF-8 BOM（仅首条记录可能出现）
+                if (firstRecord && !record.isEmpty() && record.charAt(0) == '\uFEFF') {
+                    record = record.substring(1);
+                }
+                firstRecord = false;
+                if (skipEmptyLines && record.trim().isEmpty()) {
                     continue;
                 }
-                nextLine = parseLine(line);
+                nextLine = parseLine(record);
                 hasNext = true;
                 return;
             }
@@ -134,6 +141,35 @@ public class CsvReader implements Iterator<String[]> {
         } catch (IOException e) {
             throw new CsvException("Error reading CSV", e);
         }
+    }
+
+    /**
+     * 按 RFC 4180 读取一条完整记录：引号内的换行属于字段内容，不截断记录；
+     * 引号对 "" 不改变内外状态（每遇到一个引号翻转进入/退出引号态）。
+     */
+    private String readCsvRecord() throws IOException {
+        StringBuilder record = new StringBuilder();
+        int quoteCount = 0;
+        int ch;
+        while ((ch = reader.read()) != -1) {
+            char c = (char) ch;
+            if (c == '"') {
+                quoteCount++;
+                record.append(c);
+            } else if ((c == '\n' || c == '\r') && quoteCount % 2 == 0) {
+                if (c == '\r') {
+                    reader.mark(1);
+                    int peek = reader.read();
+                    if (peek != '\n') {
+                        reader.reset();
+                    }
+                }
+                return record.toString();
+            } else {
+                record.append(c);
+            }
+        }
+        return record.length() > 0 ? record.toString() : null;
     }
 
     @Override

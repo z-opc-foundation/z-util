@@ -44,23 +44,14 @@ public class FileCreator {
 
         File file = new File(dir, name + ".java");
 
-        BufferedWriter bw = null;
-        try {
-            bw = new BufferedWriter(new FileWriter(file));
+        try (BufferedWriter bw = new BufferedWriter(
+                new OutputStreamWriter(new FileOutputStream(file), java.nio.charset.StandardCharsets.UTF_8))) {
             bw.write(src);
             bw.flush();
         } catch (FileNotFoundException e) {
             log.error("源文件写入失败，文件未找到: {}", file.getAbsolutePath(), e);
         } catch (IOException e) {
             log.error("源文件写入失败: {}", file.getAbsolutePath(), e);
-        } finally {
-            if (bw != null) {
-                try {
-                    bw.close();
-                } catch (IOException e) {
-                    log.warn("关闭源文件失败: {}", file.getAbsolutePath(), e);
-                }
-            }
         }
     }
 }

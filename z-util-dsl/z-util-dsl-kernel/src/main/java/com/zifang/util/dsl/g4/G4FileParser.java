@@ -362,7 +362,7 @@ public class G4FileParser {
     public static G4File parseFromFile(String filePath) {
         try {
             java.nio.file.Path path = java.nio.file.Paths.get(filePath);
-            String content = new String(java.nio.file.Files.readAllBytes(path));
+            String content = new String(java.nio.file.Files.readAllBytes(path), java.nio.charset.StandardCharsets.UTF_8);
             return parse(content);
         } catch (Exception e) {
             throw new RuntimeException("Failed to parse G4 file: " + filePath, e);

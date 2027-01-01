@@ -8,6 +8,7 @@ import com.zifang.util.bc.bytecode.model.attribute.AbstractAttribute;
 import com.zifang.util.bc.bytecode.model.attribute.Code;
 import com.zifang.util.bc.bytecode.model.attribute.ConstantValue;
 import com.zifang.util.bc.bytecode.model.attribute.LocalVariableTable;
+import com.zifang.util.bc.bytecode.model.attribute.RecordAttribute;
 import com.zifang.util.bc.bytecode.model.attribute.SignatureAttribute;
 import com.zifang.util.bc.bytecode.model.constantpool.AbstractConstantPool;
 import com.zifang.util.bc.bytecode.model.constantpool.ConstantDoubleInfo;
@@ -86,14 +87,18 @@ public class ByteCodeParserImpl implements ByteCodeParser {
         int access = classFile.getAccessFlag() == null ? 0 : classFile.getAccessFlag().value;
 
         ClassInfo info = new ClassInfo();
-        info.setInterfaceType((access & 0x0200) != 0);
+        boolean interfaceType = (access & 0x0200) != 0;
+        boolean annotationType = (access & 0x2000) != 0;
+        info.setInterfaceType(interfaceType);
+        info.setAnnotationType(annotationType);
+        info.setRecordType(findAttribute(RecordAttribute.class, classFile.getAttributes()) != null);
         info.setModifiers(access & ~0x0020); // ACC_SUPER 不是 Java 源码修饰符
         int slash = internalName.lastIndexOf('/');
         info.setPackageName(slash < 0 ? "" : internalName.substring(0, slash).replace('/', '.'));
         info.setSimpleClassName(slash < 0 ? internalName : internalName.substring(slash + 1));
 
         String superInternal = classFile.getSuperClassName();
-        if (superInternal != null) {
+        if (superInternal != null && !interfaceType && !annotationType) {
             info.setSuperClass(typeShell(superInternal));
         }
         List<ClassInfo> interfaces = new ArrayList<>();
@@ -110,9 +115,6 @@ public class ByteCodeParserImpl implements ByteCodeParser {
 
         List<com.zifang.util.bc.source.generator.info.MethodInfo> methods = new ArrayList<>();
         for (MethodInfo m : classFile.getMethods()) {
-            if ("<init>".equals(m.getName()) || "<clinit>".equals(m.getName())) {
-                continue;
-            }
             methods.add(toMethodInfo(m, classFile, helper, internalName));
         }
         info.setMethods(methods);
@@ -180,8 +182,8 @@ public class ByteCodeParserImpl implements ByteCodeParser {
             try {
                 type = com.zifang.util.bc.bytecode.decompile.core.SignatureRenderer.renderFieldType(
                         signature.getSignatureText(), type);
-            } catch (RuntimeException ignored) {
-                // 泛型签名畸形时保留 descriptor 推导出的类型
+            } catch (RuntimeException e) {
+                log.debug("字段 {} 的泛型签名无法解析，保留 descriptor 类型", field.getName(), e);
             }
         }
         com.zifang.util.bc.source.generator.info.FieldInfo out =
@@ -297,8 +299,8 @@ public class ByteCodeParserImpl implements ByteCodeParser {
                     statements.add(trimmed);
                 }
             }
-        } catch (RuntimeException ignored) {
-            // 控制流结构化失败时退回逐指令注释，保证方法至少可观察到字节码轮廓
+        } catch (RuntimeException e) {
+            log.warn("控制流结构化失败，退回逐指令注释: {}", thisInternalName, e);
         }
         if (statements.isEmpty()) {
             for (Instruction insn : new InstructionSequence(ClassWriter.codeBytes(code)).instructions()) {

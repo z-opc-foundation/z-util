@@ -62,6 +62,24 @@ public final class YamlScalar {
     }
 
     /**
+     * 映射 key 序列化为 YAML 文本；含 :、#、换行或 typed 文本时强制加引号，
+     * 避免键被重新解析成嵌套结构、注释或非字符串标量。
+     *
+     * @param key 映射键
+     * @return String类型返回值
+     */
+    public static String formatKey(String key) {
+        if (key == null) {
+            return "null";
+        }
+        if (needsQuote(key) || key.indexOf(':') >= 0 || key.indexOf('#') >= 0
+                || key.startsWith("- ") || key.startsWith("? ")) {
+            return quoteDouble(key);
+        }
+        return key;
+    }
+
+    /**
      * 标量对象序列化为 YAML 文本；字符串按需加引号
      *
      * @param value 标量值
