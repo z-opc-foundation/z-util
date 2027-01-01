@@ -8,14 +8,6 @@ public class Fft {
 
     private static final double TWO_PI = 2.0 * Math.PI;
 
-    private static double getDouble(NdArray a, int... indices) {
-        Object val = a.get(indices);
-        if (val instanceof Number) {
-            return ((Number) val).doubleValue();
-        }
-        throw new IllegalArgumentException("Expected numeric value");
-    }
-
     /**
      * 1D Discrete Fourier Transform.
      * Returns the FFT of the input array.
@@ -115,7 +107,7 @@ public class Fft {
         double[] resultIm = new double[n];
         for (int i = 0; i < n; i++) {
             resultRe[i] = fftConj.re(i) / n;
-            resultIm[i] = fftConj.im(i) / n;
+            resultIm[i] = -fftConj.im(i) / n;
         }
         return new ComplexNdArray(resultRe, resultIm);
     }
@@ -167,7 +159,10 @@ public class Fft {
      * @return static ComplexNdArray类型返回值
      */
     public static ComplexNdArray fft2(NdArray x) {
-        return fft2(toComplex(x));
+        if (x.ndim() == 1) {
+            return fft(toComplex(x));
+        }
+        return fft2(toComplexGrid(x));
     }
 
     /**
@@ -207,7 +202,10 @@ public class Fft {
      * @return static ComplexNdArray类型返回值
      */
     public static ComplexNdArray ifft2(NdArray x) {
-        return ifft2(toComplex(x));
+        if (x.ndim() == 1) {
+            return ifft(toComplex(x));
+        }
+        return ifft2(toComplexGrid(x));
     }
 
     /**
@@ -237,9 +235,16 @@ public class Fft {
      * Returns only the positive half of the frequency spectrum.
      */
     public static ComplexNdArray rfft(NdArray x) {
-        int cols = x.ndim() == 1 ? x.getShape().get(0) : x.getShape().get(1);
+        int transformLength = x.ndim() == 1
+                ? x.getShape().get(0)
+                : (x.ndim() == 2 && (x.getShape().get(0) == 1 || x.getShape().get(1) == 1)
+                        ? x.size()
+                        : -1);
+        if (transformLength < 0) {
+            throw new IllegalArgumentException("Input must be 1D array");
+        }
         ComplexNdArray fullFFT = fft(x);
-        int halfN = cols / 2 + 1;
+        int halfN = transformLength / 2 + 1;
 
         double[] resultRe = new double[halfN];
         double[] resultIm = new double[halfN];
@@ -266,11 +271,27 @@ public class Fft {
 
         double[] re = new double[len];
         double[] im = new double[len];
+        Object data = x.getData();
         for (int i = 0; i < len; i++) {
-            re[i] = x.ndim() == 1 ? getDouble(x, i) : getDouble(x, 0, i);
-            im[i] = 0;
+            re[i] = ((Number) Array.get(data, i)).doubleValue();
         }
         return new ComplexNdArray(re, im);
+    }
+
+    private static ComplexNdArray toComplexGrid(NdArray x) {
+        if (x.ndim() != 2) {
+            throw new IllegalArgumentException("Input must be 1D or 2D array");
+        }
+        int rows = x.getShape().get(0);
+        int cols = x.getShape().get(1);
+        ComplexNdArray grid = new ComplexNdArray(rows, cols);
+        Object data = x.getData();
+        for (int i = 0; i < rows; i++) {
+            for (int j = 0; j < cols; j++) {
+                grid.set(i, j, ((Number) Array.get(data, i * cols + j)).doubleValue(), 0.0);
+            }
+        }
+        return grid;
     }
 
     /**
@@ -421,7 +442,10 @@ public class Fft {
          * @return ComplexNdArray类型返回值
          */
         public ComplexNdArray copy() {
-            return new ComplexNdArray(re.clone(), im.clone());
+            ComplexNdArray out = new ComplexNdArray(rows, cols);
+            System.arraycopy(re, 0, out.re, 0, length);
+            System.arraycopy(im, 0, out.im, 0, length);
+            return out;
         }
 
         /**
@@ -430,12 +454,12 @@ public class Fft {
          * @return ComplexNdArray类型返回值
          */
         public ComplexNdArray conjugate() {
-            double[] conjRe = re.clone();
-            double[] conjIm = new double[length];
+            ComplexNdArray out = new ComplexNdArray(rows, cols);
+            System.arraycopy(re, 0, out.re, 0, length);
             for (int i = 0; i < length; i++) {
-                conjIm[i] = -im[i];
+                out.im[i] = -im[i];
             }
-            return new ComplexNdArray(conjRe, conjIm);
+            return out;
         }
 
         /**

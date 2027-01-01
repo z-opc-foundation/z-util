@@ -263,7 +263,7 @@ public class Linalg {
         return new NdArray[]{fromDoubleArray1D(values), fromDoubleArray(vectors)};
     }
 
-    /** Jacobi eigenvalue algorithm for symmetric matrices; vectors[row][col] = component row of eigenvector col. */
+    /** Jacobi eigenvalue algorithm for symmetric matrices; internally vectors[row][col] = component row of eigenvector col. */
     private static void jacobiEigen(double[][] a, double[] values, double[][] vectors) {
         int n = a.length;
         double maxAbs = 0;
@@ -317,7 +317,7 @@ public class Linalg {
         double[][] sortedVectors = new double[n][n];
         for (int j = 0; j < n; j++) {
             sortedValues[j] = a[idx[j]][idx[j]];
-            for (int i = 0; i < n; i++) sortedVectors[i][j] = vectors[i][idx[j]];
+            for (int i = 0; i < n; i++) sortedVectors[j][i] = vectors[i][idx[j]];
         }
         System.arraycopy(sortedValues, 0, values, 0, n);
         for (int i = 0; i < n; i++) System.arraycopy(sortedVectors[i], 0, vectors[i], 0, n);
@@ -781,7 +781,7 @@ public class Linalg {
         for (int i = 0; i < n; i++) {
             sortedS[i] = sv[order[i]];
             for (int r = 0; r < n; r++) {
-                v[r][i] = vecs[r][order[i]];
+                v[r][i] = vecs[order[i]][r];
             }
         }
         int k = Math.min(m, n);

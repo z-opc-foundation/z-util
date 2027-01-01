@@ -52,20 +52,22 @@ class DropoutTest {
         // With high probability, dropout should be applied
         assertTrue(dropoutApplied);
 
-        // Eval mode - should not apply dropout (just scale)
+        // Eval mode - inverted dropout is the identity
         dropout.eval();
         assertFalse(dropout.isTraining());
 
         NdArray evalOutput = dropout.forward(input);
 
-        // In eval mode, output should be input scaled by (1-p)
         Object evalData = evalOutput.getData();
         for (int i = 0; i < input.size(); i++) {
             double inVal = ((Number) com.zifang.util.numpy.Array.get(data, i)).doubleValue();
             double outVal = ((Number) com.zifang.util.numpy.Array.get(evalData, i)).doubleValue();
-            // In eval mode with p=0.5, output = input * 0.5
-            assertEquals(inVal * 0.5f, outVal, 0.001);
+            assertEquals(inVal, outVal, 0.0001);
         }
+        NdArray evalGrad = dropout.backward(NdArray.array(new float[]{1f, 2f}, DType.FLOAT32).reshape(1, 2));
+        assertArrayEquals(new double[]{1.0, 2.0}, new double[]{
+                ((Number) com.zifang.util.numpy.Array.get(evalGrad.getData(), 0)).doubleValue(),
+                ((Number) com.zifang.util.numpy.Array.get(evalGrad.getData(), 1)).doubleValue()}, 1e-6);
     }
 
     @Test
@@ -153,6 +155,41 @@ class DropoutTest {
             double inVal = ((Number) com.zifang.util.numpy.Array.get(data, i)).doubleValue();
             double outVal = ((Number) com.zifang.util.numpy.Array.get(outData, i)).doubleValue();
             assertEquals(inVal, outVal, 0.001);
+        }
+    }
+
+
+    @Test
+    void testKeptZeroInputStillPropagatesGradient() {
+        // p = 0 keeps every element; a zero-valued input must still propagate its gradient.
+        Dropout dropout = new Dropout(0.0f, new Random(1));
+        dropout.train();
+        NdArray input = NdArray.zeros(new Shape(1, 3), DType.FLOAT32);
+        com.zifang.util.numpy.Array.set(input.getData(), 1, 5.0f);
+        NdArray out = dropout.forward(input);
+        assertEquals(0.0, ((Number) com.zifang.util.numpy.Array.get(out.getData(), 0)).doubleValue(), 1e-6);
+        NdArray gradOut = NdArray.zeros(new Shape(1, 3), DType.FLOAT32);
+        for (int i = 0; i < 3; i++) {
+            com.zifang.util.numpy.Array.set(gradOut.getData(), i, 1.0f);
+        }
+        NdArray gradIn = dropout.backward(gradOut);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(1.0, ((Number) com.zifang.util.numpy.Array.get(gradIn.getData(), i)).doubleValue(), 1e-6);
+        }
+    }
+
+    @Test
+    void testDropoutPOneDropsEverythingAndScaleIsCorrect() {
+        Dropout dropout = new Dropout(1.0f, new Random(2));
+        dropout.train();
+        NdArray input = NdArray.array(new float[]{1f, 2f, 3f}, DType.FLOAT32);
+        NdArray out = dropout.forward(input);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(0.0, ((Number) com.zifang.util.numpy.Array.get(out.getData(), i)).doubleValue(), 1e-6);
+        }
+        NdArray gradIn = dropout.backward(NdArray.array(new float[]{1f, 1f, 1f}, DType.FLOAT32));
+        for (int i = 0; i < 3; i++) {
+            assertEquals(0.0, ((Number) com.zifang.util.numpy.Array.get(gradIn.getData(), i)).doubleValue(), 1e-6);
         }
     }
 }

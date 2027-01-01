@@ -178,4 +178,20 @@ class LinalgRegressionTest {
         assertEquals(1.0, get(x, 0), 1e-12);
         assertEquals(1.0, get(x, 1), 1e-12);
     }
+
+    @Test
+    void testSymmetricEigenNonDiagonalRowsAreEigenvectors() {
+        NdArray a = mat(new double[][]{{2, 1}, {1, 2}});
+        NdArray[] eig = Linalg.eig(a);
+        NdArray w = eig[0];
+        NdArray v = eig[1];
+        for (int i = 0; i < 2; i++) {
+            double lambda = get(w, i);
+            double av0 = get(a, 0, 0) * get(v, i, 0) + get(a, 0, 1) * get(v, i, 1);
+            double av1 = get(a, 1, 0) * get(v, i, 0) + get(a, 1, 1) * get(v, i, 1);
+            assertEquals(lambda * get(v, i, 0), av0, 1e-8);
+            assertEquals(lambda * get(v, i, 1), av1, 1e-8);
+            assertEquals(1.0, get(v, i, 0) * get(v, i, 0) + get(v, i, 1) * get(v, i, 1), 1e-8);
+        }
+    }
 }

@@ -187,4 +187,34 @@ class LossTest {
         assertEquals(batchSize, ceGradient.getShape().get(0));
         assertEquals(numClasses, ceGradient.getShape().get(1));
     }
+
+
+    @Test
+    void testCrossEntropyBatchedNumericalValues() {
+        CrossEntropyLoss loss = new CrossEntropyLoss();
+        NdArray pred = NdArray.array(new double[]{2.0, 1.0, 0.5, 0.5, 2.0, 1.0}, DType.FLOAT64)
+                .reshape(2, 3);
+        NdArray target = NdArray.array(new double[]{1.0, 0.0, 0.0, 0.0, 1.0, 0.0}, DType.FLOAT64)
+                .reshape(2, 3);
+
+        // Per-row log-softmax: row0 logsumexp = log(e^2+e^1+e^0.5), row1 symmetric.
+        double lse0 = Math.log(Math.exp(2.0) + Math.exp(1.0) + Math.exp(0.5));
+        double lse1 = Math.log(Math.exp(0.5) + Math.exp(2.0) + Math.exp(1.0));
+        double expectedLoss = ((lse0 - 2.0) + (lse1 - 2.0)) / 2.0;
+        assertEquals(expectedLoss, ((Number) com.zifang.util.numpy.Array.get(loss.compute(pred, target).getData(), 0)).doubleValue(), 1e-9);
+
+        NdArray grad = loss.gradient(pred, target);
+        // Row 0: softmax([2,1,0.5]) - [1,0,0], divided by batch size 2.
+        double e0 = Math.exp(0.0), e1 = Math.exp(-1.0), e2 = Math.exp(-1.5);
+        double s = e0 + e1 + e2;
+        assertEquals((e0 / s - 1.0) / 2.0, ((Number) com.zifang.util.numpy.Array.get(grad.getData(), 0)).doubleValue(), 1e-9);
+        assertEquals((e1 / s) / 2.0, ((Number) com.zifang.util.numpy.Array.get(grad.getData(), 1)).doubleValue(), 1e-9);
+        // Row 1: softmax([0.5,2,1]) - [0,1,0] over 2.
+        double f0 = Math.exp(-1.5), f1 = Math.exp(0.0), f2 = Math.exp(-1.0);
+        double t = f0 + f1 + f2;
+        assertEquals((f0 / t) / 2.0, ((Number) com.zifang.util.numpy.Array.get(grad.getData(), 3)).doubleValue(), 1e-9);
+        assertEquals((f1 / t - 1.0) / 2.0, ((Number) com.zifang.util.numpy.Array.get(grad.getData(), 4)).doubleValue(), 1e-9);
+        assertEquals(2, grad.getShape().get(0));
+        assertEquals(3, grad.getShape().get(1));
+    }
 }

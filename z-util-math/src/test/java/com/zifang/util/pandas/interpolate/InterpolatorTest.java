@@ -148,4 +148,43 @@ public class InterpolatorTest {
         assertEquals(4.0, colA.toArray()[3], 0.001);
         assertEquals(4.0, colA.toArray()[4], 0.001); // 前向填充
     }
+
+    @Test
+    public void testPolynomialFitsQuadratic() {
+        // y = x^2 at x=0,1,3,4 with gaps at 2 and 5 (interior gap at 2 only for 0..4)
+        double[] data = {0.0, 1.0, Double.NaN, 9.0, 16.0};
+        Series series = new Series(data);
+        Series result = Interpolator.polynomial(series, 2);
+        assertEquals(4.0, result.toArray()[2], 1e-6);
+        assertEquals(16.0, result.toArray()[4], 1e-9);
+    }
+
+    @Test
+    public void testPolynomialLinearOrderMatchesLine() {
+        double[] data = {1.0, Double.NaN, 3.0, Double.NaN, 5.0};
+        Series series = new Series(data);
+        Series result = Interpolator.polynomial(series, 1);
+        assertEquals(2.0, result.toArray()[1], 1e-6);
+        assertEquals(4.0, result.toArray()[3], 1e-6);
+    }
+
+    @Test
+    public void testSplineMatchesLinearDataAndCubic() {
+        double[] linearData = {1.0, Double.NaN, 3.0, Double.NaN, 5.0};
+        Series linearResult = Interpolator.spline(new Series(linearData));
+        assertEquals(2.0, linearResult.toArray()[1], 1e-9);
+        assertEquals(4.0, linearResult.toArray()[3], 1e-9);
+
+        // Known natural cubic spline values for points (0,0), (2,1), (4,4)
+        double[] curved = {0.0, Double.NaN, 1.0, Double.NaN, 4.0};
+        Series splineResult = Interpolator.spline(new Series(curved));
+        assertEquals(0.3125, splineResult.toArray()[1], 1e-9);
+        assertEquals(2.3125, splineResult.toArray()[3], 1e-9);
+    }
+
+    @Test
+    public void testPolynomialNegativeOrderRejected() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Interpolator.polynomial(new Series(new double[]{1, 2, 3}), -1));
+    }
 }
