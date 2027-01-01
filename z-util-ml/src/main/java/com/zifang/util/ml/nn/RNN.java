@@ -24,9 +24,11 @@ public class RNN extends Module {
     private NdArray[] weightHh;  // Hidden to hidden weights
     private NdArray[] biasH;     // Hidden biases
 
-    private List<NdArray> savedHiddenStates;  // For BPTT
-    private List<NdArray> savedInputs;         // For BPTT
-    private List<NdArray> savedOutputs;        // For BPTT
+    private List<NdArray> savedHiddenStates;
+    private List<NdArray> savedInputs;
+    private List<NdArray> savedOutputs;
+    private List<NdArray> savedLayerInputs;
+    private List<NdArray> savedLayerOutputs;
 
     /**
      * RNN方法。
@@ -36,6 +38,9 @@ public class RNN extends Module {
      * @param numLayers  int类型参数
      */
     public RNN(int inputSize, int hiddenSize, int numLayers) {
+        if (inputSize <= 0 || hiddenSize <= 0 || numLayers <= 0) {
+            throw new IllegalArgumentException("RNN dimensions must be positive");
+        }
         this.inputSize = inputSize;
         this.hiddenSize = hiddenSize;
         this.numLayers = numLayers;
@@ -69,13 +74,21 @@ public class RNN extends Module {
      * @return NdArray类型返回值
      */
     public NdArray forward(NdArray input) {
-        // Input shape: [seqLen, batch, inputSize]
+        if (input.ndim() != 3) {
+            throw new IllegalArgumentException("Input must be 3D: [seqLen, batch, inputSize]");
+        }
         int seqLen = input.getShape().get(0);
         int batchSize = input.getShape().get(1);
+        if (input.getShape().get(2) != inputSize) {
+            throw new IllegalArgumentException(
+                    "Input feature mismatch: expected " + inputSize + ", got " + input.getShape().get(2));
+        }
 
         savedHiddenStates = new ArrayList<>();
         savedInputs = new ArrayList<>();
         savedOutputs = new ArrayList<>();
+        savedLayerInputs = new ArrayList<>();
+        savedLayerOutputs = new ArrayList<>();
 
         // Initialize hidden state to zeros
         NdArray[] h_prev = new NdArray[numLayers];
@@ -96,6 +109,7 @@ public class RNN extends Module {
 
             for (int layer = 0; layer < numLayers; layer++) {
                 savedHiddenStates.add(h_prev[layer].copy());
+                savedLayerInputs.add(currentInput.copy());
 
                 // Compute: h_t = tanh(W_ih @ x + W_hh @ h_{t-1} + b_h)
                 int inFeatures = (layer == 0) ? inputSize : hiddenSize;
@@ -112,6 +126,7 @@ public class RNN extends Module {
 
                 // tanh activation
                 h_current[layer] = tanh(preact);
+                savedLayerOutputs.add(h_current[layer].copy());
 
                 currentInput = h_current[layer];
             }
@@ -128,86 +143,80 @@ public class RNN extends Module {
     }
 
     @Override
-    /**
-     * backward方法。
-     *      * @param gradOutput NdArray类型参数
-     * @return NdArray类型返回值
-     */
     public NdArray backward(NdArray gradOutput) {
-        // gradOutput: [seqLen, batch, hiddenSize]
+        if (savedHiddenStates == null || savedLayerInputs == null || savedLayerOutputs == null) {
+            throw new IllegalStateException("forward must be called before backward");
+        }
+        if (gradOutput.ndim() != 3
+                || gradOutput.getShape().get(0) != savedOutputs.size()
+                || gradOutput.getShape().get(1) != savedHiddenStates.get(0).getShape().get(0)
+                || gradOutput.getShape().get(2) != hiddenSize) {
+            throw new IllegalArgumentException("gradOutput shape must match RNN output");
+        }
         int seqLen = gradOutput.getShape().get(0);
         int batchSize = gradOutput.getShape().get(1);
 
-        // Initialize gradient of input
         NdArray gradInput = NdArray.zeros(new Shape(seqLen, batchSize, inputSize), DType.FLOAT32);
 
-        // Gradient for each layer's weights
-        NdArray[][] gradWeightIh = new NdArray[numLayers][seqLen];
-        NdArray[][] gradWeightHh = new NdArray[numLayers][seqLen];
-        NdArray[][] gradBiasH = new NdArray[numLayers][seqLen];
-
+        NdArray[] totalWeightIhGrad = new NdArray[numLayers];
+        NdArray[] totalWeightHhGrad = new NdArray[numLayers];
+        NdArray[] totalBiasGrad = new NdArray[numLayers];
         for (int layer = 0; layer < numLayers; layer++) {
-            for (int t = 0; t < seqLen; t++) {
-                gradWeightIh[layer][t] = NdArray.zeros(weightIh[layer].getShape(), DType.FLOAT32);
-                gradWeightHh[layer][t] = NdArray.zeros(weightHh[layer].getShape(), DType.FLOAT32);
-                gradBiasH[layer][t] = NdArray.zeros(biasH[layer].getShape(), DType.FLOAT32);
-            }
+            totalWeightIhGrad[layer] = NdArray.zeros(weightIh[layer].getShape(), DType.FLOAT32);
+            totalWeightHhGrad[layer] = NdArray.zeros(weightHh[layer].getShape(), DType.FLOAT32);
+            totalBiasGrad[layer] = NdArray.zeros(biasH[layer].getShape(), DType.FLOAT32);
         }
 
-        // Backward pass through time (BPTT)
-        NdArray[] dh_next = new NdArray[numLayers];
+        NdArray[] dhNext = new NdArray[numLayers];
         for (int layer = 0; layer < numLayers; layer++) {
-            dh_next[layer] = NdArray.zeros(new Shape(batchSize, hiddenSize), DType.FLOAT32);
+            dhNext[layer] = NdArray.zeros(new Shape(batchSize, hiddenSize), DType.FLOAT32);
         }
 
         for (int t = seqLen - 1; t >= 0; t--) {
-            // Get gradient from output at time t
             NdArray gradOut_t = sliceTimeStep(gradOutput, t, batchSize);
-
+            NdArray dhUpper = gradOut_t; // for the top layer, gradient comes from output
             for (int layer = numLayers - 1; layer >= 0; layer--) {
-                // Gradient w.r.t. hidden state at t for this layer
-                NdArray dh = add(gradOut_t.copy(), dh_next[layer]);
+                int stateIdx = t * numLayers + layer;
+                NdArray dh = add(dhUpper, dhNext[layer]);
+                NdArray hOut = savedLayerOutputs.get(stateIdx);
+                NdArray dpreact = elementwiseMul(dh, tanhDerivative(hOut));
+                NdArray xLayer = savedLayerInputs.get(stateIdx);
+                NdArray hPrev = savedHiddenStates.get(stateIdx);
 
-                // Get saved hidden state at t-1 (or zeros if t=0)
-                NdArray h_prev;
-                if (t > 0 && savedHiddenStates.size() > (t - 1) * numLayers + layer) {
-                    h_prev = savedHiddenStates.get((t - 1) * numLayers + layer);
+                NdArray gwIh = matmul(dpreact.transpose(), xLayer);
+                NdArray gwHh = matmul(dpreact.transpose(), hPrev);
+                NdArray gb = sum(dpreact, 0);
+                addInto(totalWeightIhGrad[layer], gwIh);
+                addInto(totalWeightHhGrad[layer], gwHh);
+                addInto(totalBiasGrad[layer], gb);
+
+                dhNext[layer] = matmul(dpreact, weightHh[layer]);
+                if (layer > 0) {
+                    dhUpper = matmul(dpreact, weightIh[layer]);
                 } else {
-                    h_prev = NdArray.zeros(new Shape(batchSize, hiddenSize), DType.FLOAT32);
-                }
-
-                // Get saved input
-                NdArray x_t = savedInputs.get(t);
-
-                // Gradient w.r.t. pre-activation (through tanh)
-                // tanh'(x) = 1 - tanh^2(x)
-                NdArray savedOutput = savedOutputs.get(t);
-                NdArray dtanh = tanhDerivative(savedOutput);
-                NdArray dpreact = elementwiseMul(dh, dtanh);
-
-                // Gradient w.r.t. weights
-                NdArray x_layer = (layer == 0) ? x_t : (t > 0 ? savedInputs.get(Math.max(0, t - 1)) : x_t);
-
-                gradWeightIh[layer][t] = matmul(dpreact.transpose(), x_layer);
-                gradWeightHh[layer][t] = matmul(dpreact.transpose(), h_prev);
-
-                // Gradient w.r.t. bias
-                gradBiasH[layer][t] = sum(dpreact, 0);
-
-                // Gradient w.r.t. input (for passing to previous layer)
-                NdArray din = matmul(dpreact, weightIh[layer]);
-
-                // Gradient w.r.t. previous hidden state (for next time step)
-                dh_next[layer] = matmul(dpreact, weightHh[layer]);
-
-                // Store gradient for input (only for first layer)
-                if (layer == 0) {
+                    NdArray din = matmul(dpreact, weightIh[0]);
                     gradInput = setSliceTimeStep(gradInput, din, t);
                 }
             }
         }
 
+        for (int layer = 0; layer < numLayers; layer++) {
+            storeGradient("weight_ih_l" + layer, totalWeightIhGrad[layer]);
+            storeGradient("weight_hh_l" + layer, totalWeightHhGrad[layer]);
+            storeGradient("bias_h_l" + layer, totalBiasGrad[layer]);
+        }
         return gradInput;
+    }
+
+    private void addInto(NdArray dst, NdArray src) {
+        Object dd = dst.getData();
+        Object sd = src.getData();
+        int n = dst.size();
+        for (int i = 0; i < n; i++) {
+            double a = ((Number) com.zifang.util.numpy.Array.get(dd, i)).doubleValue();
+            double b = ((Number) com.zifang.util.numpy.Array.get(sd, i)).doubleValue();
+            com.zifang.util.numpy.Array.set(dd, i, (float) (a + b));
+        }
     }
 
     // Slice input at time t: returns [batch, inputSize]
@@ -270,17 +279,15 @@ public class RNN extends Module {
         return result;
     }
 
-    // Tanh derivative: tanh'(x) = 1 - tanh^2(x)
-    private NdArray tanhDerivative(NdArray input) {
-        NdArray output = NdArray.zeros(input.getShape(), DType.FLOAT32);
-        Object inData = input.getData();
+    // Tanh derivative given tanh output h: 1 - h^2
+    private NdArray tanhDerivative(NdArray tanhOutput) {
+        NdArray output = NdArray.zeros(tanhOutput.getShape(), DType.FLOAT32);
+        Object inData = tanhOutput.getData();
         Object outData = output.getData();
-        int size = input.size();
-
+        int size = tanhOutput.size();
         for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            float th = (float) Math.tanh(val);
-            com.zifang.util.numpy.Array.set(outData, i, 1.0f - th * th);
+            double h = ((Number) com.zifang.util.numpy.Array.get(inData, i)).doubleValue();
+            com.zifang.util.numpy.Array.set(outData, i, (float) (1.0 - h * h));
         }
         return output;
     }

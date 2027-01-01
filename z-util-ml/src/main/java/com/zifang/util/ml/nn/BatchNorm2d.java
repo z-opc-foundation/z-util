@@ -24,6 +24,8 @@ public class BatchNorm2d extends Module {
     private NdArray savedMean;
     private NdArray savedVar;
     private NdArray savedInput;
+    private NdArray gammaGrad;
+    private NdArray betaGrad;
 
     /**
      * BatchNorm2d方法。
@@ -41,6 +43,9 @@ public class BatchNorm2d extends Module {
      * @param momentum float类型参数
      */
     public BatchNorm2d(int numFeatures, float eps, float momentum) {
+        if (numFeatures <= 0) {
+            throw new IllegalArgumentException("numFeatures must be positive");
+        }
         this.numFeatures = numFeatures;
         this.eps = eps;
         this.momentum = momentum;
@@ -67,9 +72,15 @@ public class BatchNorm2d extends Module {
 
         int batchSize = input.getShape().get(0);
         int channels = input.getShape().get(1);
+        if (channels != numFeatures) {
+            throw new IllegalArgumentException(
+                    "Channel mismatch: expected " + numFeatures + ", got " + channels);
+        }
         int height = input.getShape().get(2);
         int width = input.getShape().get(3);
-        int size = batchSize * channels * height * width;
+        if (batchSize <= 0 || height <= 0 || width <= 0) {
+            throw new IllegalArgumentException("Input dimensions must be positive");
+        }
 
         savedInput = input.copy();
 
@@ -147,6 +158,8 @@ public class BatchNorm2d extends Module {
             }
         } else {
             // Inference mode: use running statistics
+            savedMean = runningMean.copy();
+            savedVar = runningVar.copy();
             for (int c = 0; c < channels; c++) {
                 float g = ((Number) com.zifang.util.numpy.Array.get(gData, c)).floatValue();
                 float b = ((Number) com.zifang.util.numpy.Array.get(bData, c)).floatValue();
@@ -172,12 +185,14 @@ public class BatchNorm2d extends Module {
     }
 
     @Override
-    /**
-     * backward方法。
-     *      * @param gradOutput NdArray类型参数
-     * @return NdArray类型返回值
-     */
     public NdArray backward(NdArray gradOutput) {
+        if (savedInput == null || savedMean == null || savedVar == null) {
+            throw new IllegalStateException("forward must be called before backward");
+        }
+        if (gradOutput.ndim() != 4 || gradOutput.size() != savedInput.size()
+                || gradOutput.getShape().get(1) != numFeatures) {
+            throw new IllegalArgumentException("gradOutput shape does not match BatchNorm2d input");
+        }
         int batchSize = gradOutput.getShape().get(0);
         int channels = gradOutput.getShape().get(1);
         int height = gradOutput.getShape().get(2);
@@ -185,94 +200,75 @@ public class BatchNorm2d extends Module {
 
         Object gOutData = gradOutput.getData();
         Object inData = savedInput.getData();
-
-        float[] mean = new float[savedMean.size()];
         Object mData = savedMean.getData();
-        for (int i = 0; i < mean.length; i++) {
-            mean[i] = ((Number) com.zifang.util.numpy.Array.get(mData, i)).floatValue();
-        }
-
-        float[] var = new float[savedVar.size()];
         Object vData = savedVar.getData();
-        for (int i = 0; i < var.length; i++) {
-            var[i] = ((Number) com.zifang.util.numpy.Array.get(vData, i)).floatValue();
-        }
+        Object gammaData = gamma.getData();
 
-        // Gradient w.r.t. gamma and beta
-        Object gData = gamma.getData();
-        Object bData = beta.getData();
-
-        float[] gammaGrad = new float[channels];
-        float[] betaGrad = new float[channels];
-
-        for (int c = 0; c < channels; c++) {
-            float gg = 0.0f;
-            float bg = 0.0f;
-            float std = (float) Math.sqrt(var[c] + eps);
-
-            for (int b = 0; b < batchSize; b++) {
-                for (int h = 0; h < height; h++) {
-                    for (int w = 0; w < width; w++) {
-                        int idx = ((b * channels + c) * height + h) * width + w;
-                        float xNorm = (((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue() - mean[c]) / std;
-                        float dOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).floatValue();
-                        gg += dOut * xNorm;
-                        bg += dOut;
-                    }
-                }
-            }
-            gammaGrad[c] = gg;
-            betaGrad[c] = bg;
-        }
-
-        // Gradient w.r.t. input
         NdArray gradInput = NdArray.zeros(savedInput.getShape(), DType.FLOAT32);
         Object gInData = gradInput.getData();
-        Object gmData = gamma.getData();
+        NdArray localGammaGrad = NdArray.zeros(gamma.getShape(), DType.FLOAT32);
+        NdArray localBetaGrad = NdArray.zeros(beta.getShape(), DType.FLOAT32);
+        Object ggData = localGammaGrad.getData();
+        Object bgData = localBetaGrad.getData();
 
+        int spatial = batchSize * height * width;
         for (int c = 0; c < channels; c++) {
-            float g = ((Number) com.zifang.util.numpy.Array.get(gmData, c)).floatValue();
-            float std = (float) Math.sqrt(var[c] + eps);
-            float varGrad = 0.0f;
-            float meanGrad = 0.0f;
+            double mean = ((Number) com.zifang.util.numpy.Array.get(mData, c)).doubleValue();
+            double var = ((Number) com.zifang.util.numpy.Array.get(vData, c)).doubleValue();
+            double std = Math.sqrt(var + eps);
+            double gammaVal = ((Number) com.zifang.util.numpy.Array.get(gammaData, c)).doubleValue();
 
-            // Compute gradient w.r.t. variance and mean
+            double sumDy = 0.0;
+            double sumDyXNorm = 0.0;
+            double gammaG = 0.0;
+            double betaG = 0.0;
             for (int b = 0; b < batchSize; b++) {
                 for (int h = 0; h < height; h++) {
                     for (int w = 0; w < width; w++) {
                         int idx = ((b * channels + c) * height + h) * width + w;
-                        float x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                        float xCentered = x - mean[c];
-                        float dOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).floatValue();
-                        meanGrad -= dOut * g / std;
-                        varGrad -= dOut * g * xCentered / (std * std * std);
+                        double x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).doubleValue();
+                        double xNorm = (x - mean) / std;
+                        double dOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).doubleValue();
+                        double dy = dOut * gammaVal;
+                        sumDy += dy;
+                        sumDyXNorm += dy * xNorm;
+                        gammaG += dOut * xNorm;
+                        betaG += dOut;
                     }
                 }
             }
+            double meanDy = sumDy / spatial;
+            double meanDyXNorm = sumDyXNorm / spatial;
+            com.zifang.util.numpy.Array.set(ggData, c, (float) gammaG);
+            com.zifang.util.numpy.Array.set(bgData, c, (float) betaG);
 
-            meanGrad /= 2 * std;
-
-            // Apply gradient
-            int n = batchSize * height * width;
             for (int b = 0; b < batchSize; b++) {
                 for (int h = 0; h < height; h++) {
                     for (int w = 0; w < width; w++) {
                         int idx = ((b * channels + c) * height + h) * width + w;
-                        float x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                        float xCentered = x - mean[c];
-                        float dOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).floatValue();
-                        float dXNorm = dOut * g / std;
-                        float dVar = varGrad * xCentered;
-                        float dMean = meanGrad / n;
-
-                        float grad = dXNorm + (dVar * 2 * xCentered / n) + dMean;
-                        com.zifang.util.numpy.Array.set(gInData, idx, grad);
+                        double x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).doubleValue();
+                        double xNorm = (x - mean) / std;
+                        double dOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).doubleValue();
+                        double dy = dOut * gammaVal;
+                        double dx = (dy - meanDy - xNorm * meanDyXNorm) / std;
+                        com.zifang.util.numpy.Array.set(gInData, idx, (float) dx);
                     }
                 }
             }
         }
-
+        gammaGrad = localGammaGrad;
+        betaGrad = localBetaGrad;
+        storeGradient("gamma", gammaGrad);
+        storeGradient("beta", betaGrad);
         return gradInput;
+    }
+
+    public NdArray getGammaGrad() {
+        return gammaGrad;
+    }
+
+    public NdArray getBetaGrad() {
+        return betaGrad;
     }
 
     /**

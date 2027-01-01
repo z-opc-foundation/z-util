@@ -16,6 +16,7 @@ import java.util.Random;
  * 5. Use SGD for dual optimization with one-class objective
  */
 public class OneClassSVM {
+    private static final long DEFAULT_SEED = 42L;
 
     private double nu;
     private String kernel;
@@ -30,6 +31,7 @@ public class OneClassSVM {
     private double[][] supportVectors;
     private double[] dualCoefficients;
     private int nSupportVectors;
+    private Random random;
 
     /**
      * Create a new One-Class SVM.
@@ -44,6 +46,11 @@ public class OneClassSVM {
         this.gamma = gamma;
         this.maxIterations = 1000;
         this.learningRate = 0.01;
+        this.random = new Random(DEFAULT_SEED);
+    }
+
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
     }
 
     /**
@@ -55,7 +62,6 @@ public class OneClassSVM {
         this.trainingSize = Xdata.length;
 
         // Initialize weights randomly
-        Random random = new Random();
         this.weights = new double[nFeatures];
         for (int i = 0; i < nFeatures; i++) {
             weights[i] = (random.nextDouble() - 0.5) * 0.1;

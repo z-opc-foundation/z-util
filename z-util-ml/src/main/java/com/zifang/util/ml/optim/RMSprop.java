@@ -52,76 +52,72 @@ public class RMSprop extends Optimizer {
     }
 
     @Override
-    /**
-     * step方法。
-     */
     public void step() {
         for (String name : parameters.keySet()) {
             NdArray param = parameters.get(name);
             NdArray grad = gradients.get(name);
-
             if (grad == null) {
                 continue;
             }
+            requireSameShape(param, grad, "RMSprop");
+            Object pd = param.getData();
+            Object gd = grad.getData();
+            int n = param.size();
 
             String squareAvgKey = "square_avg_" + name;
             String momentumKey = "momentum_buffer_" + name;
-            String gradAvgKey = "grad_avg_" + name;  // for centered version
+            String gradAvgKey = "grad_avg_" + name;
 
             NdArray squareAvg = state.get(squareAvgKey);
-
             if (squareAvg == null) {
-                squareAvg = NdArray.zeros(param.getShape(), DType.FLOAT64);
+                squareAvg = NdArray.zeros(param.getShape(), param.getDtype());
                 state.put(squareAvgKey, squareAvg);
             }
+            Object sqData = squareAvg.getData();
 
-            // Apply weight decay if specified
-            NdArray effectiveGrad = grad;
-            if (weightDecay > 0) {
-                effectiveGrad = add(scalarOp(param, weightDecay), grad);
-            }
-
-            // v = rho * v + (1 - rho) * grad^2
-            NdArray gradSquared = multiply(effectiveGrad, effectiveGrad);
-            NdArray oneMinusRhoTimesGradSq = scalarOp(gradSquared, 1.0 - rho);
-            NdArray newSquareAvg = add(scalarOp(squareAvg, rho), oneMinusRhoTimesGradSq);
-            state.put(squareAvgKey, newSquareAvg);
-
-            NdArray avg = newSquareAvg;
+            NdArray gradAvg = null;
+            Object gaData = null;
             if (centered) {
-                // Compute centered RMSprop
-                NdArray gradAvg = state.get(gradAvgKey);
+                gradAvg = state.get(gradAvgKey);
                 if (gradAvg == null) {
-                    gradAvg = NdArray.zeros(param.getShape(), DType.FLOAT64);
+                    gradAvg = NdArray.zeros(param.getShape(), param.getDtype());
                     state.put(gradAvgKey, gradAvg);
                 }
-                // grad_avg = rho * grad_avg + (1 - rho) * grad
-                NdArray newGradAvg = add(scalarOp(gradAvg, rho), scalarOp(effectiveGrad, 1.0 - rho));
-                state.put(gradAvgKey, newGradAvg);
-                // avg = square_avg - grad_avg^2
-                NdArray gradAvgSquared = multiply(newGradAvg, newGradAvg);
-                avg = subtract(newSquareAvg, gradAvgSquared);
+                gaData = gradAvg.getData();
             }
 
-            // Compute update: grad / (sqrt(avg) + eps)
-            NdArray avgSqrt = sqrt(addScalar(sqrt(max(avg, eps)), eps));
-            NdArray update = divide(effectiveGrad, avgSqrt);
-
+            NdArray momentumBuf = null;
+            Object mbData = null;
             if (momentum > 0) {
-                NdArray momentumBuffer = state.get(momentumKey);
-                if (momentumBuffer == null) {
-                    momentumBuffer = NdArray.zeros(param.getShape(), DType.FLOAT64);
-                    state.put(momentumKey, momentumBuffer);
+                momentumBuf = state.get(momentumKey);
+                if (momentumBuf == null) {
+                    momentumBuf = NdArray.zeros(param.getShape(), param.getDtype());
+                    state.put(momentumKey, momentumBuf);
                 }
-                // m = momentum * m + lr * update
-                NdArray newMomentum = add(scalarOp(momentumBuffer, momentum), scalarOp(update, learningRate));
-                state.put(momentumKey, newMomentum);
-                param = subtract(param, newMomentum);
-            } else {
-                param = subtract(param, scalarOp(update, learningRate));
+                mbData = momentumBuf.getData();
             }
 
-            parameters.put(name, param);
+            for (int i = 0; i < n; i++) {
+                double p = elem(pd, i);
+                double eg = elem(gd, i) + weightDecay * p;
+                double sq = rho * elem(sqData, i) + (1.0 - rho) * eg * eg;
+                setElem(sqData, i, sq);
+                double avg = sq;
+                if (centered) {
+                    double ga = rho * elem(gaData, i) + (1.0 - rho) * eg;
+                    setElem(gaData, i, ga);
+                    avg = sq - ga * ga;
+                }
+                double denom = Math.sqrt(Math.max(avg, 0.0)) + eps;
+                double update = eg / denom;
+                if (momentum > 0) {
+                    double m = momentum * elem(mbData, i) + learningRate * update;
+                    setElem(mbData, i, m);
+                    setElem(pd, i, p - m);
+                } else {
+                    setElem(pd, i, p - learningRate * update);
+                }
+            }
         }
     }
 

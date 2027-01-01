@@ -1,13 +1,15 @@
 package com.zifang.util.ml.ga;
 
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 二进制基因型 - 染色体每个基因是0或1
  */
 public class BinaryGenotype extends Individual {
 
-    private static final Random RANDOM = new Random();
+    private static final AtomicLong SEED_COUNTER = new AtomicLong(42L);
+    private Random random = new Random(SEED_COUNTER.getAndIncrement());
 
     /**
      * 构造一个具有指定染色体长度的二进制基因型个体
@@ -27,6 +29,10 @@ public class BinaryGenotype extends Individual {
         super(chromosome);
     }
 
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
+    }
+
     /**
      * 随机初始化染色体的每个基因
      */
@@ -36,7 +42,7 @@ public class BinaryGenotype extends Individual {
      */
     public void randomize() {
         for (int i = 0; i < length(); i++) {
-            setGene(i, RANDOM.nextBoolean() ? 1 : 0);
+            setGene(i, random.nextBoolean() ? 1 : 0);
         }
     }
 

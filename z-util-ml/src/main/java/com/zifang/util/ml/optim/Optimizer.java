@@ -54,12 +54,79 @@ public abstract class Optimizer {
     }
 
     /**
+     * Get the gradient for a parameter, or null if not set.
+     */
+    public NdArray getGradient(String name) {
+        return gradients.get(name);
+    }
+
+    /**
      * Zero the gradients for all parameters.
      */
     public void zeroGrad() {
         for (String key : gradients.keySet()) {
             gradients.put(key, null);
         }
+    }
+
+
+    // ==================== Shared element-wise helpers ====================
+
+    /** Reads element i from either float[] or double[] backing data. */
+    protected static double elem(Object data, int i) {
+        if (data instanceof double[]) return ((double[]) data)[i];
+        if (data instanceof float[]) return ((float[]) data)[i];
+        if (data instanceof int[]) return ((int[]) data)[i];
+        if (data instanceof long[]) return ((long[]) data)[i];
+        throw new IllegalArgumentException("Unsupported numeric array type");
+    }
+
+    /** Writes value (cast to backing dtype) at element i. */
+    protected static void setElem(Object data, int i, double value) {
+        if (data instanceof double[]) {
+            ((double[]) data)[i] = value;
+        } else if (data instanceof float[]) {
+            ((float[]) data)[i] = (float) value;
+        } else if (data instanceof int[]) {
+            ((int[]) data)[i] = (int) value;
+        } else if (data instanceof long[]) {
+            ((long[]) data)[i] = (long) value;
+        } else {
+            throw new IllegalArgumentException("Unsupported numeric array type");
+        }
+    }
+
+    protected static void requireSameShape(NdArray a, NdArray b, String context) {
+        if (a.size() != b.size()) {
+            throw new IllegalArgumentException(context + ": shape mismatch " + a.getShape() + " vs " + b.getShape());
+        }
+    }
+
+    /** Copies src values into dst (element-wise), preserving dst dtype. */
+    protected static void copyInto(NdArray dst, NdArray src) {
+        requireSameShape(dst, src, "copyInto");
+        Object dd = dst.getData();
+        Object sd = src.getData();
+        int n = dst.size();
+        for (int i = 0; i < n; i++) setElem(dd, i, elem(sd, i));
+    }
+
+    /** dst = scale * dst + alpha * src */
+    protected static void scaleAndAddInPlace(NdArray dst, double scale, NdArray src, double alpha) {
+        requireSameShape(dst, src, "scaleAndAddInPlace");
+        Object dd = dst.getData();
+        Object sd = src.getData();
+        int n = dst.size();
+        for (int i = 0; i < n; i++) {
+            setElem(dd, i, scale * elem(dd, i) + alpha * elem(sd, i));
+        }
+    }
+
+    /** dst = scale * dst */
+    protected static void scaleInPlace(NdArray dst, double scale) {
+        Object dd = dst.getData();
+        int n = dst.size();
+        for (int i = 0; i < n; i++) setElem(dd, i, scale * elem(dd, i));
     }
 
     /**

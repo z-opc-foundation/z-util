@@ -22,7 +22,7 @@ public class Random {
      * 使用默认种子构造随机数生成器
      */
     public Random() {
-        this.random = new java.util.Random();
+        this(42L);
     }
 
     /**

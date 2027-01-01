@@ -76,30 +76,28 @@ public class Adam extends Optimizer {
     }
 
     @Override
-    /**
-     * step方法。
-     */
     public void step() {
         timeStep++;
         double biasCorrection1 = 1.0 - Math.pow(beta1, timeStep);
         double biasCorrection2 = 1.0 - Math.pow(beta2, timeStep);
-        double biasCorrection1Root = Math.sqrt(biasCorrection2) / biasCorrection2;
-        double lr = learningRate * Math.sqrt(biasCorrection2) / biasCorrection1;
+        if (biasCorrection1 <= 0) biasCorrection1 = 1.0;
+        if (biasCorrection2 <= 0) biasCorrection2 = 1.0;
 
         for (String name : parameters.keySet()) {
             NdArray param = parameters.get(name);
             NdArray grad = gradients.get(name);
-
             if (grad == null) {
                 continue;
             }
+            requireSameShape(param, grad, "Adam");
+            Object pd = param.getData();
+            Object gd = grad.getData();
+            int n = param.size();
 
             String mKey = "exp_avg_" + name;
             String vKey = "exp_avg_sq_" + name;
-
             NdArray m = state.get(mKey);
             NdArray v = state.get(vKey);
-
             if (m == null) {
                 m = NdArray.zeros(param.getShape(), param.getDtype());
                 state.put(mKey, m);
@@ -108,31 +106,33 @@ public class Adam extends Optimizer {
                 v = NdArray.zeros(param.getShape(), param.getDtype());
                 state.put(vKey, v);
             }
+            Object md = m.getData();
+            Object vd = v.getData();
 
-            // m = beta1 * m + (1-beta1) * grad  (in-place on m)
-            multiplyInPlace(m, beta1);
-            // gradCopy = (1-beta1) * grad  (temporary)
-            NdArray gradCopy = scalarOp(grad, 1.0 - beta1);
-            addInPlace(m, gradCopy);
+            double beta1Power = Math.pow(beta1, timeStep);
+            double beta2Power = Math.pow(beta2, timeStep);
+            double bc1 = 1.0 - beta1Power;
+            double bc2 = 1.0 - beta2Power;
 
-            // v = beta2 * v + (1-beta2) * grad^2  (in-place on v)
-            multiplyInPlace(v, beta2);
-            squareInPlace(gradCopy);
-            multiplyInPlace(gradCopy, 1.0 - beta2);
-            addInPlace(v, gradCopy);
-
-            // bias-corrected estimates: m_hat = m / biasCorrection1, v_hat = v / biasCorrection2
-            NdArray mHat = scalarOp(m, 1.0 / biasCorrection1);
-            NdArray vHat = scalarOp(v, 1.0 / biasCorrection2);
-
-            // update = lr * m_hat / (sqrt(v_hat) + eps)
-            sqrtInPlace(vHat);
-            addScalarInPlace(vHat, eps);
-            divideInPlace(mHat, vHat);
-            multiplyInPlace(mHat, lr);
-
-            // param = param - update
-            subtractInPlace(param, mHat);
+            for (int i = 0; i < n; i++) {
+                double p = elem(pd, i);
+                double g = elem(gd, i);
+                double eg = g;
+                if (!adamw && weightDecay > 0.0) {
+                    eg += weightDecay * p;
+                }
+                if (adamw && weightDecay > 0.0) {
+                    p *= (1.0 - learningRate * weightDecay);
+                }
+                double mt = beta1 * elem(md, i) + (1.0 - beta1) * eg;
+                double vt = beta2 * elem(vd, i) + (1.0 - beta2) * eg * eg;
+                setElem(md, i, mt);
+                setElem(vd, i, vt);
+                double mHat = mt / bc1;
+                double vHat = vt / bc2;
+                double update = mHat / (Math.sqrt(vHat) + eps);
+                setElem(pd, i, p - learningRate * update);
+            }
         }
     }
 

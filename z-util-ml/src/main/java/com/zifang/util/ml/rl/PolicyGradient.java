@@ -7,6 +7,8 @@ import com.zifang.util.ml.optim.Adam;
 import com.zifang.util.numpy.DType;
 import com.zifang.util.numpy.NdArray;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Random;
 
 /**
@@ -21,6 +23,7 @@ import java.util.Random;
  * based on complete episode trajectories.
  */
 public class PolicyGradient {
+    private static final long DEFAULT_SEED = 42L;
 
     private int stateDim;
     private int actionCount;
@@ -29,6 +32,8 @@ public class PolicyGradient {
 
     private double learningRate;
     private double gamma;
+    private Random random;
+    private Map<NdArray, String> optimizerParameterNames;
 
     /**
      * Creates a new Policy Gradient (REINFORCE) agent.
@@ -45,6 +50,8 @@ public class PolicyGradient {
         this.actionCount = actionCount;
         this.learningRate = learningRate;
         this.gamma = gamma;
+        this.random = new Random(DEFAULT_SEED);
+        this.optimizerParameterNames = new IdentityHashMap<>();
 
         // Build policy network: state -> Q-values -> softmax -> action probabilities
         this.policyNetwork = buildPolicyNetwork(stateDim, actionCount, hiddenLayers);
@@ -52,8 +59,14 @@ public class PolicyGradient {
         // Setup optimizer for policy network parameters
         this.optimizer = new Adam(learningRate);
         for (NdArray param : policyNetwork.parameters()) {
-            optimizer.addParameter("param_" + optimizer.numParameters(), param);
+            String name = "param_" + optimizer.numParameters();
+            optimizer.addParameter(name, param);
+            optimizerParameterNames.put(param, name);
         }
+    }
+
+    public void setSeed(long seed) {
+        this.random.setSeed(seed);
     }
 
     /**
@@ -104,7 +117,6 @@ public class PolicyGradient {
         NdArray actionProbs = softmax(actionScores);
 
         // Sample from the distribution
-        Random random = new Random();
         double r = random.nextDouble();
         double cumulative = 0.0;
 
@@ -127,34 +139,33 @@ public class PolicyGradient {
     private NdArray softmax(NdArray input) {
         int size = input.size();
         NdArray output = NdArray.zeros(input.getShape(), DType.FLOAT32);
-
         Object inData = input.getData();
         Object outData = output.getData();
-
-        // Find max for numerical stability
-        float maxVal = Float.NEGATIVE_INFINITY;
-        for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            if (val > maxVal) {
-                maxVal = val;
+        int rowWidth = input.ndim() > 1 ? input.getShape().get(input.ndim() - 1) : size;
+        if (rowWidth <= 0) {
+            rowWidth = size;
+        }
+        int rows = size / rowWidth;
+        for (int row = 0; row < rows; row++) {
+            int base = row * rowWidth;
+            double maxVal = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < rowWidth; i++) {
+                double val = ((Number) com.zifang.util.numpy.Array.get(inData, base + i)).doubleValue();
+                if (val > maxVal) {
+                    maxVal = val;
+                }
+            }
+            double sum = 0.0;
+            double[] expVals = new double[rowWidth];
+            for (int i = 0; i < rowWidth; i++) {
+                double val = ((Number) com.zifang.util.numpy.Array.get(inData, base + i)).doubleValue();
+                expVals[i] = Math.exp(val - maxVal);
+                sum += expVals[i];
+            }
+            for (int i = 0; i < rowWidth; i++) {
+                com.zifang.util.numpy.Array.set(outData, base + i, (float) (expVals[i] / sum));
             }
         }
-
-        // Compute exp and sum
-        float sum = 0.0f;
-        float[] expVals = new float[size];
-        for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            float expVal = (float) Math.exp(val - maxVal);
-            expVals[i] = expVal;
-            sum += expVal;
-        }
-
-        // Normalize
-        for (int i = 0; i < size; i++) {
-            com.zifang.util.numpy.Array.set(outData, i, expVals[i] / sum);
-        }
-
         return output;
     }
 
@@ -182,121 +193,91 @@ public class PolicyGradient {
      */
     public void update(NdArray[] trajectoryStates, int[] trajectoryActions, double[] trajectoryRewards) {
         int trajectoryLength = trajectoryStates.length;
-
-        // Compute discounted returns (G_t) for each time step
+        if (trajectoryLength == 0) {
+            return;
+        }
         double[] discountedReturns = new double[trajectoryLength];
         double cumulativeReturn = 0.0;
-
         for (int t = trajectoryLength - 1; t >= 0; t--) {
             cumulativeReturn = trajectoryRewards[t] + gamma * cumulativeReturn;
             discountedReturns[t] = cumulativeReturn;
         }
-
-        // Normalize returns (optional, can help stabilize training)
         double meanReturn = 0.0;
-        double sqDiffSum = 0.0;
         for (int t = 0; t < trajectoryLength; t++) {
             meanReturn += discountedReturns[t];
         }
         meanReturn /= trajectoryLength;
+        double sqDiffSum = 0.0;
         for (int t = 0; t < trajectoryLength; t++) {
             double diff = discountedReturns[t] - meanReturn;
             sqDiffSum += diff * diff;
         }
         double stdReturn = Math.sqrt(sqDiffSum / trajectoryLength);
-
-        // Normalize if standard deviation is not zero
         if (stdReturn > 1e-8) {
             for (int t = 0; t < trajectoryLength; t++) {
                 discountedReturns[t] = (discountedReturns[t] - meanReturn) / stdReturn;
             }
         }
-
-        // Compute policy gradient loss
-        // Loss = -sum_t [log π(a_t|s_t;θ) * G_t]
-        optimizer.zeroGrad();
-
-        double totalLoss = 0.0;
-        for (int t = 0; t < trajectoryLength; t++) {
-            NdArray state = trajectoryStates[t];
-            int action = trajectoryActions[t];
-            double return_t = discountedReturns[t];
-
-            // Get action probability
-            double actionProb = getActionProbability(state, action);
-            actionProb = Math.max(actionProb, 1e-8); // Clamp for numerical stability
-
-            // Compute log probability
-            double logProb = Math.log(actionProb);
-
-            // Accumulate loss (negative because we want to maximize)
-            totalLoss -= logProb * return_t;
-        }
-
-        // Note: This is a simplified policy gradient update.
-        // A full implementation would compute gradients through the network
-        // and apply them using the optimizer.
-
-        // For demonstration, we perform a basic gradient descent step
-        // In practice, you would compute proper gradients via backpropagation
         applyPolicyGradientUpdate(trajectoryStates, trajectoryActions, discountedReturns);
     }
 
     /**
-     * Applies a policy gradient update to the network parameters.
-     * <p>
-     * This simplified implementation performs a basic update using
-     * numerical gradients.
+     * Applies the REINFORCE policy gradient update via backpropagation.
+     * For loss = -sum_t log pi(a_t|s_t) * G_t and softmax policy pi,
+     * dL/dlogits_t = G_t * (pi - onehot(a_t)).
      */
     private void applyPolicyGradientUpdate(NdArray[] states, int[] actions, double[] returns) {
-        // Simplified gradient update
-        // In a full implementation, this would use proper backpropagation
-
-        double learningRate = this.learningRate;
-
-        for (NdArray param : policyNetwork.parameters()) {
-            Object data = param.getData();
-            int size = param.size();
-
-            for (int i = 0; i < size; i++) {
-                // Approximate gradient using finite differences
-                double originalValue = ((Number) com.zifang.util.numpy.Array.get(data, i)).doubleValue();
-
-                // Compute numerical gradient
-                double eps = 1e-4;
-                com.zifang.util.numpy.Array.set(data, i, originalValue + eps);
-
-                double lossPlus = computeLoss(states, actions, returns);
-
-                com.zifang.util.numpy.Array.set(data, i, originalValue - eps);
-                double lossMinus = computeLoss(states, actions, returns);
-
-                double gradient = (lossPlus - lossMinus) / (2 * eps);
-
-                // Restore original value
-                com.zifang.util.numpy.Array.set(data, i, originalValue);
-
-                // Apply gradient descent (negative because we minimize loss)
-                double newValue = originalValue - learningRate * gradient;
-                com.zifang.util.numpy.Array.set(data, i, newValue);
+        int trajectoryLength = states.length;
+        if (trajectoryLength == 0) {
+            return;
+        }
+        float[] flatStates = new float[trajectoryLength * stateDim];
+        for (int t = 0; t < trajectoryLength; t++) {
+            NdArray state = states[t];
+            if (state.size() != stateDim) {
+                throw new IllegalArgumentException("State size mismatch: expected " + stateDim + ", got " + state.size());
+            }
+            Object data = state.getData();
+            for (int i = 0; i < stateDim; i++) {
+                flatStates[t * stateDim + i] = ((Number) com.zifang.util.numpy.Array.get(data, i)).floatValue();
             }
         }
-    }
+        NdArray stackedStates = NdArray.array(flatStates, DType.FLOAT32).reshape(trajectoryLength, stateDim);
+        policyNetwork.train();
+        NdArray actionScores = policyNetwork.forward(stackedStates);
+        NdArray actionProbs = softmax(actionScores);
 
-    /**
-     * Computes the policy loss for a trajectory.
-     */
-    private double computeLoss(NdArray[] states, int[] actions, double[] returns) {
-        double loss = 0.0;
-
-        for (int t = 0; t < states.length; t++) {
-            double actionProb = getActionProbability(states[t], actions[t]);
-            actionProb = Math.max(actionProb, 1e-8);
-            double logProb = Math.log(actionProb);
-            loss -= logProb * returns[t];
+        NdArray gradOutput = NdArray.zeros(actionScores.getShape(), DType.FLOAT32);
+        Object probData = actionProbs.getData();
+        Object gradData = gradOutput.getData();
+        for (int t = 0; t < trajectoryLength; t++) {
+            int action = actions[t];
+            double ret = returns[t] / trajectoryLength;
+            for (int a = 0; a < actionCount; a++) {
+                double prob = ((Number) com.zifang.util.numpy.Array.get(probData, t * actionCount + a)).doubleValue();
+                double grad = ret * ((a == action) ? (prob - 1.0) : prob);
+                com.zifang.util.numpy.Array.set(gradData, t * actionCount + a, (float) grad);
+            }
         }
 
-        return loss;
+        policyNetwork.backward(gradOutput);
+
+        optimizer.zeroGrad();
+        for (int i = 0; i < policyNetwork.size(); i++) {
+            com.zifang.util.ml.nn.Module module = policyNetwork.get(i);
+            if (module instanceof Dense) {
+                Dense dense = (Dense) module;
+                NdArray weightGrad = dense.getGradient("weight");
+                NdArray biasGrad = dense.getGradient("bias");
+                if (weightGrad != null) {
+                    optimizer.setGradient(optimizerParameterNames.get(dense.getWeight()), weightGrad);
+                }
+                if (biasGrad != null) {
+                    optimizer.setGradient(optimizerParameterNames.get(dense.getBias()), biasGrad);
+                }
+            }
+        }
+        optimizer.step();
     }
 
     /**
@@ -307,25 +288,6 @@ public class PolicyGradient {
      * @param discountedRewards Array to fill with discounted rewards
      */
     public void fit(NdArray[] states, int[] actions, double[] discountedRewards) {
-        // Compute policy gradient update for the batch
-        int batchSize = states.length;
-
-        optimizer.zeroGrad();
-
-        double totalLoss = 0.0;
-        for (int i = 0; i < batchSize; i++) {
-            NdArray state = states[i];
-            int action = actions[i];
-            double return_t = discountedRewards[i];
-
-            double actionProb = getActionProbability(state, action);
-            actionProb = Math.max(actionProb, 1e-8);
-            double logProb = Math.log(actionProb);
-
-            totalLoss -= logProb * return_t;
-        }
-
-        // Apply simplified gradient update
         applyPolicyGradientUpdate(states, actions, discountedRewards);
     }
 

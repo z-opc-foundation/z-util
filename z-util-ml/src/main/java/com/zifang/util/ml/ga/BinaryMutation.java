@@ -7,7 +7,11 @@ import java.util.Random;
  */
 public class BinaryMutation implements MutationOperator {
 
-    private final Random random = new Random();
+    private final Random random = new Random(42L);
+
+    public void setSeed(long seed) {
+        this.random.setSeed(seed);
+    }
 
     /**
      * 对二进制基因型个体进行翻转变异

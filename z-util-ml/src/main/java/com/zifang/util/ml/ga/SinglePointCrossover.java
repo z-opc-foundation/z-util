@@ -7,7 +7,11 @@ import java.util.Random;
  */
 public class SinglePointCrossover implements CrossoverOperator {
 
-    private final Random random = new Random();
+    private final Random random = new Random(42L);
+
+    public void setSeed(long seed) {
+        this.random.setSeed(seed);
+    }
 
     /**
      * 对两个父代进行单点交叉，产生两个子代

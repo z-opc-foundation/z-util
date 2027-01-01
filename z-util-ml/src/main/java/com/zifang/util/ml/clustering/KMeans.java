@@ -3,6 +3,8 @@ package com.zifang.util.ml.clustering;
 import com.zifang.util.numpy.DType;
 import com.zifang.util.numpy.NdArray;
 
+import java.util.Random;
+
 /**
  * K-Means clustering algorithm using Lloyd's method.
  * <p>
@@ -13,11 +15,13 @@ import com.zifang.util.numpy.NdArray;
  * 4. Repeat until convergence or maxIterations
  */
 public class KMeans {
+    private static final long DEFAULT_SEED = 42L;
     private int k;
     private int maxIterations;
     private double tolerance;
     private NdArray centroids;
     private int[] labels;
+    private Random random;
 
     /**
      * KMeans方法。
@@ -30,6 +34,11 @@ public class KMeans {
         this.k = k;
         this.maxIterations = maxIterations;
         this.tolerance = tolerance;
+        this.random = new Random(DEFAULT_SEED);
+    }
+
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
     }
 
     /**
@@ -37,41 +46,34 @@ public class KMeans {
      * * @param X NdArray类型参数
      */
     public void fit(NdArray X) {
+        if (X.ndim() != 2) {
+            throw new IllegalArgumentException("X must be 2D");
+        }
         int nSamples = X.getShape().get(0);
         int nFeatures = X.getShape().get(1);
+        if (k <= 0 || nSamples <= 0 || nFeatures <= 0) {
+            throw new IllegalArgumentException("k and data dimensions must be positive");
+        }
+        if (k > nSamples) {
+            throw new IllegalArgumentException("Number of clusters k=" + k + " cannot exceed nSamples=" + nSamples);
+        }
         double[][] Xdata = toDouble2D(X);
 
-        // Initialize centroids using k-means++ method
         this.centroids = initializeCentroids(Xdata, nSamples, nFeatures);
         double[][] centroidsData = toDouble2D(centroids);
-
         this.labels = new int[nSamples];
 
         for (int iteration = 0; iteration < maxIterations; iteration++) {
-            // Assign each point to nearest centroid
+            // Assignment step
             int[] newLabels = new int[nSamples];
             for (int i = 0; i < nSamples; i++) {
                 newLabels[i] = findNearestCentroid(Xdata[i], centroidsData);
             }
-
-            // Check for convergence
-            boolean converged = true;
-            for (int i = 0; i < nSamples; i++) {
-                if (newLabels[i] != labels[i]) {
-                    converged = false;
-                    break;
-                }
-            }
             this.labels = newLabels;
 
-            if (converged) {
-                break;
-            }
-
-            // Update centroids
+            // Update step
             double[][] newCentroids = new double[k][nFeatures];
             int[] counts = new int[k];
-
             for (int i = 0; i < nSamples; i++) {
                 int cluster = labels[i];
                 for (int j = 0; j < nFeatures; j++) {
@@ -79,41 +81,33 @@ public class KMeans {
                 }
                 counts[cluster]++;
             }
-
-            // Compute mean and check convergence
-            double maxChange = 0.0;
             for (int c = 0; c < k; c++) {
                 if (counts[c] > 0) {
                     for (int j = 0; j < nFeatures; j++) {
                         newCentroids[c][j] /= counts[c];
                     }
                 } else {
-                    // Reinitialize empty cluster with random data point
-                    int randomIdx = (int) (Math.random() * nSamples);
+                    int randomIdx = random.nextInt(nSamples);
                     for (int j = 0; j < nFeatures; j++) {
                         newCentroids[c][j] = Xdata[randomIdx][j];
                     }
                 }
             }
 
-            // Calculate max centroid change for convergence check
+            double maxChange = 0.0;
             for (int c = 0; c < k; c++) {
                 double change = euclideanDistance(centroidsData[c], newCentroids[c]);
                 if (change > maxChange) {
                     maxChange = change;
                 }
             }
-
             centroidsData = newCentroids;
-
             if (maxChange < tolerance) {
                 break;
             }
         }
 
-        // Store final centroids
-        this.centroids = NdArray.array(flatten2D(centroidsData), DType.FLOAT64);
-        this.centroids = this.centroids.reshape(k, nFeatures);
+        this.centroids = NdArray.array(flatten2D(centroidsData), DType.FLOAT64).reshape(k, nFeatures);
     }
 
     /**
@@ -153,7 +147,7 @@ public class KMeans {
         double[][] centroids = new double[k][nFeatures];
 
         // Choose first centroid randomly
-        int firstIdx = (int) (Math.random() * nSamples);
+        int firstIdx = random.nextInt(nSamples);
         for (int j = 0; j < nFeatures; j++) {
             centroids[0][j] = X[firstIdx][j];
         }
@@ -170,7 +164,7 @@ public class KMeans {
             }
 
             // Choose next centroid with probability proportional to distance squared
-            double threshold = Math.random() * totalDistance;
+            double threshold = random.nextDouble() * totalDistance;
             double cumulative = 0.0;
             for (int i = 0; i < nSamples; i++) {
                 cumulative += distances[i];

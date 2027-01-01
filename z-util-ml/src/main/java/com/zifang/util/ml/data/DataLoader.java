@@ -39,7 +39,7 @@ public class DataLoader implements Iterable<DataLoader.Batch> {
         this.batchSize = batchSize;
         this.shuffle = shuffle;
         this.dropLast = dropLast;
-        this.random = new Random();
+        this.random = new Random(42L);
     }
 
     /**
@@ -50,6 +50,17 @@ public class DataLoader implements Iterable<DataLoader.Batch> {
      */
     public DataLoader(Dataset dataset, int batchSize) {
         this(dataset, batchSize, false, false);
+    }
+
+    public DataLoader(Dataset dataset, int batchSize, boolean shuffle, boolean dropLast, long seed) {
+        if (batchSize <= 0) {
+            throw new IllegalArgumentException("Batch size must be positive: " + batchSize);
+        }
+        this.dataset = dataset;
+        this.batchSize = batchSize;
+        this.shuffle = shuffle;
+        this.dropLast = dropLast;
+        this.random = new Random(seed);
     }
 
     /**

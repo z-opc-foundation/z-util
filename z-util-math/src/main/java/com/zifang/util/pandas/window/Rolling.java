@@ -15,164 +15,118 @@ public class Rolling {
     private final int minPeriods;
     private final boolean center;
 
-    /**
-     * Rolling方法。
-     * * @param series Series类型参数
-     *
-     * @param window int类型参数
-     */
     public Rolling(Series series, int window) {
         this(series, window, window, false);
     }
 
-    /**
-     * Rolling方法。
-     * * @param series Series类型参数
-     *
-     * @param window     int类型参数
-     * @param minPeriods int类型参数
-     * @param center     boolean类型参数
-     */
     public Rolling(Series series, int window, int minPeriods, boolean center) {
+        if (window <= 0) {
+            throw new IllegalArgumentException("window must be >= 1");
+        }
+        if (minPeriods < 0) {
+            throw new IllegalArgumentException("minPeriods must be >= 0");
+        }
         this.series = series;
         this.window = window;
         this.minPeriods = minPeriods;
         this.center = center;
     }
 
-    /**
-     * 计算窗口内的均值
-     */
     public Series mean() {
         return applyWindow(values -> {
+            if (values.length == 0) return Double.NaN;
             double sum = 0;
-            for (double v : values) {
-                sum += v;
-            }
+            for (double v : values) sum += v;
             return sum / values.length;
         });
     }
 
-    /**
-     * 计算窗口内的和
-     */
     public Series sum() {
         return applyWindow(values -> {
             double sum = 0;
-            for (double v : values) {
-                sum += v;
-            }
+            for (double v : values) sum += v;
             return sum;
         });
     }
 
-    /**
-     * 计算窗口内的最大值
-     */
     public Series max() {
         return applyWindow(values -> {
+            if (values.length == 0) return Double.NaN;
             double max = Double.NEGATIVE_INFINITY;
-            for (double v : values) {
-                if (v > max) max = v;
-            }
+            for (double v : values) if (v > max) max = v;
             return max;
         });
     }
 
-    /**
-     * 计算窗口内的最小值
-     */
     public Series min() {
         return applyWindow(values -> {
+            if (values.length == 0) return Double.NaN;
             double min = Double.POSITIVE_INFINITY;
-            for (double v : values) {
-                if (v < min) min = v;
-            }
+            for (double v : values) if (v < min) min = v;
             return min;
         });
     }
 
-    /**
-     * 计算窗口内的标准差
-     */
+    /** 标准差，pandas 默认 ddof=1。 */
     public Series std() {
-        return applyWindow(values -> {
-            double mean = 0;
-            for (double v : values) {
-                mean += v;
-            }
-            mean /= values.length;
+        return std(1);
+    }
 
-            double sumSquares = 0;
-            for (double v : values) {
-                sumSquares += Math.pow(v - mean, 2);
-            }
-            return Math.sqrt(sumSquares / values.length);
+    public Series std(int ddof) {
+        return applyWindow(values -> {
+            if (values.length == 0 || values.length <= ddof) return Double.NaN;
+            double mean = 0;
+            for (double v : values) mean += v;
+            mean /= values.length;
+            double sumSq = 0;
+            for (double v : values) sumSq += (v - mean) * (v - mean);
+            return Math.sqrt(sumSq / (values.length - ddof));
         });
     }
 
-    /**
-     * 计算窗口内的方差
-     */
+    /** 方差，pandas 默认 ddof=1。 */
     public Series var() {
-        return applyWindow(values -> {
-            double mean = 0;
-            for (double v : values) {
-                mean += v;
-            }
-            mean /= values.length;
+        return var(1);
+    }
 
-            double sumSquares = 0;
-            for (double v : values) {
-                sumSquares += Math.pow(v - mean, 2);
-            }
-            return sumSquares / values.length;
+    public Series var(int ddof) {
+        return applyWindow(values -> {
+            if (values.length == 0 || values.length <= ddof) return Double.NaN;
+            double mean = 0;
+            for (double v : values) mean += v;
+            mean /= values.length;
+            double sumSq = 0;
+            for (double v : values) sumSq += (v - mean) * (v - mean);
+            return sumSq / (values.length - ddof);
         });
     }
 
-    /**
-     * 计算窗口内非空值的数量
-     */
     public Series count() {
         double[] data = series.toArray();
         double[] result = new double[data.length];
-
         for (int i = 0; i < data.length; i++) {
-            int start = center ? Math.max(0, i - window / 2) : Math.max(0, i - window + 1);
-            int end = center ? Math.min(data.length, i + window / 2 + 1) : Math.min(data.length, i + 1);
-
+            int[] bounds = windowBounds(i, data.length);
             int count = 0;
-            for (int j = start; j < end; j++) {
-                if (!Double.isNaN(data[j])) {
-                    count++;
-                }
+            for (int j = bounds[0]; j < bounds[1]; j++) {
+                if (!Double.isNaN(data[j])) count++;
             }
             result[i] = count >= minPeriods ? count : Double.NaN;
         }
-
         return new Series(result, series.index(), series.name(), null);
     }
 
-    /**
-     * 应用自定义聚合函数
-     */
     public Series apply(Function<Series, Double> func) {
         double[] data = series.toArray();
         double[] result = new double[data.length];
-
         for (int i = 0; i < data.length; i++) {
-            int start = center ? Math.max(0, i - window / 2) : Math.max(0, i - window + 1);
-            int end = center ? Math.min(data.length, i + window / 2 + 1) : Math.min(data.length, i + 1);
-
+            int[] bounds = windowBounds(i, data.length);
+            int start = bounds[0], end = bounds[1];
             double[] windowData = new double[end - start];
             int validCount = 0;
             for (int j = start; j < end; j++) {
-                if (!Double.isNaN(data[j])) {
-                    windowData[validCount++] = data[j];
-                }
+                if (!Double.isNaN(data[j])) windowData[validCount++] = data[j];
             }
-
-            if (validCount >= minPeriods) {
+            if (validCount >= minPeriods && validCount > 0) {
                 double[] validData = new double[validCount];
                 System.arraycopy(windowData, 0, validData, 0, validCount);
                 result[i] = func.apply(new Series(validData));
@@ -180,28 +134,32 @@ public class Rolling {
                 result[i] = Double.NaN;
             }
         }
-
         return new Series(result, series.index(), series.name(), null);
     }
 
-    // ==================== 私有方法 ====================
+    private int[] windowBounds(int i, int n) {
+        if (center) {
+            int offset = (window - 1) / 2;
+            int start = Math.max(0, i - window + 1 + offset);
+            int end = Math.min(n, i + offset + 1);
+            return new int[]{start, end};
+        }
+        int start = Math.max(0, i - window + 1);
+        int end = Math.min(n, i + 1);
+        return new int[]{start, end};
+    }
 
     private Series applyWindow(Function<double[], Double> aggregator) {
         double[] data = series.toArray();
         double[] result = new double[data.length];
-
         for (int i = 0; i < data.length; i++) {
-            int start = center ? Math.max(0, i - window / 2) : Math.max(0, i - window + 1);
-            int end = center ? Math.min(data.length, i + window / 2 + 1) : Math.min(data.length, i + 1);
-
+            int[] bounds = windowBounds(i, data.length);
+            int start = bounds[0], end = bounds[1];
             double[] windowData = new double[end - start];
             int validCount = 0;
             for (int j = start; j < end; j++) {
-                if (!Double.isNaN(data[j])) {
-                    windowData[validCount++] = data[j];
-                }
+                if (!Double.isNaN(data[j])) windowData[validCount++] = data[j];
             }
-
             if (validCount >= minPeriods) {
                 double[] validData = new double[validCount];
                 System.arraycopy(windowData, 0, validData, 0, validCount);
@@ -210,7 +168,6 @@ public class Rolling {
                 result[i] = Double.NaN;
             }
         }
-
         return new Series(result, series.index(), series.name(), null);
     }
 }

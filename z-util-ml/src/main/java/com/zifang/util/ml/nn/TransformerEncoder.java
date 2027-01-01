@@ -13,7 +13,7 @@ import java.util.List;
  * Architecture:
  * - Multi-head self-attention
  * - Feed-forward network
- * - Add & Norm after each sublayer
+ * - Add &amp; Norm after each sublayer
  * - Positional encoding
  * <p>
  * Input shape: [seqLen, batch, dModel]
@@ -27,49 +27,56 @@ public class TransformerEncoder extends Module {
     private int numLayers;
     private double dropout;
 
-    // Multi-head attention parameters
-    private NdArray[] Wq;  // Query weights per layer
-    private NdArray[] Wk;  // Key weights per layer
-    private NdArray[] Wv;  // Value weights per layer
-    private NdArray[] Wo;  // Output weights per layer
+    private NdArray[] Wq;
+    private NdArray[] Wk;
+    private NdArray[] Wv;
+    private NdArray[] Wo;
 
-    // Feed-forward network parameters
-    private NdArray[] ffLinear1Weight;  // First linear layer weights
+    private NdArray[] ffLinear1Weight;
     private NdArray[] ffLinear1Bias;
-    private NdArray[] ffLinear2Weight;  // Second linear layer weights
+    private NdArray[] ffLinear2Weight;
     private NdArray[] ffLinear2Bias;
 
-    // Layer norm parameters
-    private NdArray[] gamma1;  // Scale for attention norm
-    private NdArray[] beta1;   // Shift for attention norm
-    private NdArray[] gamma2;  // Scale for FFN norm
-    private NdArray[] beta2;    // Shift for FFN norm
+    private NdArray[] gamma1;
+    private NdArray[] beta1;
+    private NdArray[] gamma2;
+    private NdArray[] beta2;
 
-    private int dK;  // Dimension per head
+    private int dK;
+    private int attDim;
 
-    // Saved states for backward pass
-    private List<NdArray> savedAttentionInputs;
-    private List<NdArray> savedAttentionOutputs;
-    private List<NdArray> savedFFNInputs;
+    private static class LayerCache {
+        NdArray xIn;
+        NdArray q;
+        NdArray k;
+        NdArray v;
+        NdArray attProbs;
+        NdArray attConcat;
+        NdArray preNorm1;
+        NdArray norm1;
+        NdArray hiddenPreRelu;
+        NdArray hidden;
+        NdArray ffnOut;
+        NdArray preNorm2;
+    }
 
-    /**
-     * TransformerEncoder方法。
-     * * @param dModel int类型参数
-     *
-     * @param nhead          int类型参数
-     * @param dimFeedforward int类型参数
-     * @param numLayers      int类型参数
-     * @param dropout        double类型参数
-     */
+    private List<LayerCache> caches;
+
     public TransformerEncoder(int dModel, int nhead, int dimFeedforward, int numLayers, double dropout) {
+        if (dModel <= 0 || nhead <= 0 || dimFeedforward <= 0 || numLayers <= 0) {
+            throw new IllegalArgumentException("Transformer dimensions must be positive");
+        }
+        if (dModel % nhead != 0) {
+            throw new IllegalArgumentException("dModel must be divisible by nhead");
+        }
         this.dModel = dModel;
         this.nhead = nhead;
         this.dimFeedforward = dimFeedforward;
         this.numLayers = numLayers;
         this.dropout = dropout;
         this.dK = dModel / nhead;
+        this.attDim = dK * nhead;
 
-        // Initialize parameters for each layer
         Wq = new NdArray[numLayers];
         Wk = new NdArray[numLayers];
         Wv = new NdArray[numLayers];
@@ -86,26 +93,22 @@ public class TransformerEncoder extends Module {
         beta2 = new NdArray[numLayers];
 
         for (int layer = 0; layer < numLayers; layer++) {
-            // Q, K, V projection weights: [dModel, dK * nhead]
-            Wq[layer] = NdArray.zeros(new Shape(dModel, dK * nhead), DType.FLOAT32);
-            initXavierUniform(Wq[layer], dModel, dK * nhead);
+            Wq[layer] = NdArray.zeros(new Shape(dModel, attDim), DType.FLOAT32);
+            initXavierUniform(Wq[layer], dModel, attDim);
             registerParameter("Wq_" + layer, Wq[layer]);
 
-            Wk[layer] = NdArray.zeros(new Shape(dModel, dK * nhead), DType.FLOAT32);
-            initXavierUniform(Wk[layer], dModel, dK * nhead);
+            Wk[layer] = NdArray.zeros(new Shape(dModel, attDim), DType.FLOAT32);
+            initXavierUniform(Wk[layer], dModel, attDim);
             registerParameter("Wk_" + layer, Wk[layer]);
 
-            Wv[layer] = NdArray.zeros(new Shape(dModel, dK * nhead), DType.FLOAT32);
-            initXavierUniform(Wv[layer], dModel, dK * nhead);
+            Wv[layer] = NdArray.zeros(new Shape(dModel, attDim), DType.FLOAT32);
+            initXavierUniform(Wv[layer], dModel, attDim);
             registerParameter("Wv_" + layer, Wv[layer]);
 
-            // Output projection: [dK * nhead, dModel]
-            Wo[layer] = NdArray.zeros(new Shape(dK * nhead, dModel), DType.FLOAT32);
-            initXavierUniform(Wo[layer], dK * nhead, dModel);
+            Wo[layer] = NdArray.zeros(new Shape(attDim, dModel), DType.FLOAT32);
+            initXavierUniform(Wo[layer], attDim, dModel);
             registerParameter("Wo_" + layer, Wo[layer]);
 
-            // FFN weights - standard matrix multiplication: W @ x where W is (out_features, in_features)
-            // Linear(dModel, dimFeedforward): W1 maps dModel -> dimFeedforward, so W1 shape (dModel, dimFeedforward)
             ffLinear1Weight[layer] = NdArray.zeros(new Shape(dModel, dimFeedforward), DType.FLOAT32);
             initXavierUniform(ffLinear1Weight[layer], dModel, dimFeedforward);
             registerParameter("ff1_w_" + layer, ffLinear1Weight[layer]);
@@ -113,7 +116,6 @@ public class TransformerEncoder extends Module {
             ffLinear1Bias[layer] = NdArray.zeros(new Shape(dimFeedforward), DType.FLOAT32);
             registerParameter("ff1_b_" + layer, ffLinear1Bias[layer]);
 
-            // Linear(dimFeedforward, dModel): W2 maps dimFeedforward -> dModel, so W2 shape (dimFeedforward, dModel)
             ffLinear2Weight[layer] = NdArray.zeros(new Shape(dimFeedforward, dModel), DType.FLOAT32);
             initXavierUniform(ffLinear2Weight[layer], dimFeedforward, dModel);
             registerParameter("ff2_w_" + layer, ffLinear2Weight[layer]);
@@ -121,7 +123,6 @@ public class TransformerEncoder extends Module {
             ffLinear2Bias[layer] = NdArray.zeros(new Shape(dModel), DType.FLOAT32);
             registerParameter("ff2_b_" + layer, ffLinear2Bias[layer]);
 
-            // Layer norm parameters
             gamma1[layer] = NdArray.ones(new Shape(dModel), DType.FLOAT32);
             registerParameter("gamma1_" + layer, gamma1[layer]);
 
@@ -137,422 +138,623 @@ public class TransformerEncoder extends Module {
     }
 
     @Override
-    /**
-     * forward方法。
-     *      * @param src NdArray类型参数
-     * @return NdArray类型返回值
-     */
     public NdArray forward(NdArray src) {
-        // Input shape: [seqLen, batch, dModel]
+        if (src.ndim() != 3 || src.getShape().get(2) != dModel) {
+            throw new IllegalArgumentException("Expected input shape [seqLen, batch, " + dModel + "], got " + src.getShape());
+        }
         int seqLen = src.getShape().get(0);
         int batchSize = src.getShape().get(1);
+        if (seqLen <= 0 || batchSize <= 0) {
+            throw new IllegalArgumentException("seqLen and batch must be positive");
+        }
 
-        savedAttentionInputs = new ArrayList<>();
-        savedAttentionOutputs = new ArrayList<>();
-        savedFFNInputs = new ArrayList<>();
-
-        // Add positional encoding
+        caches = new ArrayList<>();
         NdArray x = addPositionalEncoding(src);
 
         for (int layer = 0; layer < numLayers; layer++) {
-            // Multi-head self-attention sublayer
-            NdArray Q = matmul(x, Wq[layer]);
-            NdArray K = matmul(x, Wk[layer]);
-            NdArray V = matmul(x, Wv[layer]);
+            LayerCache cache = new LayerCache();
+            cache.xIn = x.copy();
 
-            // Save for backward pass
-            if (layer == 0) {
-                savedAttentionInputs.add(Q.copy());
-                savedAttentionInputs.add(K.copy());
-                savedAttentionInputs.add(V.copy());
-            }
+            NdArray qRaw = matmul(x, Wq[layer]);
+            NdArray kRaw = matmul(x, Wk[layer]);
+            NdArray vRaw = matmul(x, Wv[layer]);
 
-            // Reshape for multi-head attention: [seqLen, batch, nhead, dK]
-            Q = reshapeToMultiHead(Q, seqLen, batchSize);
-            K = reshapeToMultiHead(K, seqLen, batchSize);
-            V = reshapeToMultiHead(V, seqLen, batchSize);
+            NdArray q = reshapeToMultiHead(qRaw, seqLen, batchSize);
+            NdArray k = reshapeToMultiHead(kRaw, seqLen, batchSize);
+            NdArray v = reshapeToMultiHead(vRaw, seqLen, batchSize);
 
-            // Scaled dot-product attention for each head and concatenate
-            NdArray attention = scaledDotProductAttention(Q, K, V);
+            NdArray probs = attentionWeights(q, k);
+            NdArray attConcat = attentionApply(probs, v);
 
-            // Save attention output
-            if (layer == 0) {
-                savedAttentionOutputs.add(attention.copy());
-            }
+            NdArray concatOutput = matmul(attConcat, Wo[layer]);
+            NdArray preNorm1 = add(concatOutput, x);
+            NdArray attentionNorm = layerNorm(preNorm1, gamma1[layer], beta1[layer]);
 
-            // Output projection
-            NdArray concatOutput = matmul(attention, Wo[layer]);
+            NdArray hiddenPreRelu = add(matmul(attentionNorm, ffLinear1Weight[layer]), ffLinear1Bias[layer]);
+            NdArray hidden = relu(hiddenPreRelu);
+            NdArray ffnOutput = add(matmul(hidden, ffLinear2Weight[layer]), ffLinear2Bias[layer]);
 
-            // Add & Norm (attention)
-            NdArray attentionNorm = layerNorm(add(concatOutput, x), gamma1[layer], beta1[layer]);
+            NdArray preNorm2 = add(ffnOutput, attentionNorm);
+            x = layerNorm(preNorm2, gamma2[layer], beta2[layer]);
 
-            // Feed-forward sublayer
-            NdArray ffnOutput = feedForward(attentionNorm, layer);
-
-            // Save FFN input
-            if (layer == 0) {
-                savedFFNInputs.add(attentionNorm.copy());
-            }
-
-            // Add & Norm (FFN)
-            x = layerNorm(add(ffnOutput, attentionNorm), gamma2[layer], beta2[layer]);
+            cache.q = q;
+            cache.k = k;
+            cache.v = v;
+            cache.attProbs = probs;
+            cache.attConcat = attConcat;
+            cache.preNorm1 = preNorm1;
+            cache.norm1 = attentionNorm;
+            cache.hiddenPreRelu = hiddenPreRelu;
+            cache.hidden = hidden;
+            cache.ffnOut = ffnOutput;
+            cache.preNorm2 = preNorm2;
+            caches.add(cache);
         }
 
         return x;
     }
 
     @Override
-    /**
-     * backward方法。
-     *      * @param gradOutput NdArray类型参数
-     * @return NdArray类型返回值
-     */
     public NdArray backward(NdArray gradOutput) {
-        // Simplified backward pass
+        if (caches == null || caches.size() != numLayers) {
+            throw new IllegalStateException("backward called before forward");
+        }
+        if (gradOutput.ndim() != 3 || gradOutput.getShape().get(2) != dModel) {
+            throw new IllegalArgumentException("Expected gradOutput shape [seqLen, batch, " + dModel + "], got " + gradOutput.getShape());
+        }
         int seqLen = gradOutput.getShape().get(0);
         int batchSize = gradOutput.getShape().get(1);
+        int m = seqLen * batchSize;
 
-        NdArray gradInput = NdArray.zeros(new Shape(seqLen, batchSize, dModel), DType.FLOAT32);
-        Object gradOutData = gradOutput.getData();
-        Object gradInData = gradInput.getData();
-        int size = gradOutput.size();
+        NdArray dX = gradOutput.copy();
+        for (int layer = numLayers - 1; layer >= 0; layer--) {
+            LayerCache c = caches.get(layer);
 
-        for (int i = 0; i < size; i++) {
-            Object val = com.zifang.util.numpy.Array.get(gradOutData, i);
-            com.zifang.util.numpy.Array.set(gradInData, i, val);
+            // Add & Norm (FFN)
+            NdArray dGamma2 = zeros1D(dModel);
+            NdArray dBeta2 = zeros1D(dModel);
+            NdArray dPreNorm2 = layerNormBackward(c.preNorm2, dX, gamma2[layer], dGamma2, dBeta2);
+            NdArray dFfnOut = dPreNorm2;
+            NdArray dNorm1 = dPreNorm2.copy();
+
+            // FFN: ffnOut = hidden @ W2 + b2, hidden = relu(norm1 @ W1 + b1)
+            NdArray dW2 = zerosShape(dimFeedforward, dModel);
+            NdArray db2 = zeros1D(dModel);
+            NdArray dHiddenPre = zerosShape(seqLen, batchSize, dimFeedforward);
+            NdArray dW1 = zerosShape(dModel, dimFeedforward);
+            NdArray db1 = zeros1D(dimFeedforward);
+            NdArray dNorm1FromFfn = zerosShape(seqLen, batchSize, dModel);
+
+            for (int row = 0; row < m; row++) {
+                for (int i = 0; i < dimFeedforward; i++) {
+                    double h = getD(c.hidden.getData(), row * dimFeedforward + i);
+                    if (h != 0.0) {
+                        for (int j = 0; j < dModel; j++) {
+                            addTo(dW2, i * dModel + j, h * getD(dFfnOut.getData(), row * dModel + j));
+                        }
+                    }
+                }
+            }
+            for (int row = 0; row < m; row++) {
+                for (int j = 0; j < dModel; j++) {
+                    addTo(db2, j, getD(dFfnOut.getData(), row * dModel + j));
+                }
+                for (int i = 0; i < dimFeedforward; i++) {
+                    double sum = 0.0;
+                    for (int j = 0; j < dModel; j++) {
+                        sum += getD(dFfnOut.getData(), row * dModel + j)
+                                * getD(ffLinear2Weight[layer].getData(), i * dModel + j);
+                    }
+                    if (getD(c.hiddenPreRelu.getData(), row * dimFeedforward + i) > 0.0) {
+                        setD(dHiddenPre.getData(), row * dimFeedforward + i, sum);
+                    }
+                }
+            }
+            for (int row = 0; row < m; row++) {
+                for (int i = 0; i < dimFeedforward; i++) {
+                    double v = getD(dHiddenPre.getData(), row * dimFeedforward + i);
+                    if (v != 0.0) {
+                        addTo(db1, i, v);
+                        for (int k = 0; k < dModel; k++) {
+                            addTo(dW1, k * dimFeedforward + i,
+                                    getD(c.norm1.getData(), row * dModel + k) * v);
+                        }
+                    }
+                }
+            }
+            for (int row = 0; row < m; row++) {
+                for (int k = 0; k < dModel; k++) {
+                    double sum = 0.0;
+                    for (int i = 0; i < dimFeedforward; i++) {
+                        sum += getD(dHiddenPre.getData(), row * dimFeedforward + i)
+                                * getD(ffLinear1Weight[layer].getData(), k * dimFeedforward + i);
+                    }
+                    setD(dNorm1FromFfn.getData(), row * dModel + k, sum);
+                }
+            }
+            addInPlace(dNorm1, dNorm1FromFfn);
+
+            // Add & Norm (attention)
+            NdArray dGamma1 = zeros1D(dModel);
+            NdArray dBeta1 = zeros1D(dModel);
+            NdArray dPreNorm1 = layerNormBackward(c.preNorm1, dNorm1, gamma1[layer], dGamma1, dBeta1);
+            NdArray dConcatOut = dPreNorm1;
+            NdArray dXResidual = dPreNorm1.copy();
+
+            // Output projection Wo
+            NdArray dWo = zerosShape(attDim, dModel);
+            NdArray dAttConcat = zerosShape(seqLen, batchSize, attDim);
+            for (int row = 0; row < m; row++) {
+                for (int i = 0; i < attDim; i++) {
+                    double a = getD(c.attConcat.getData(), row * attDim + i);
+                    if (a != 0.0) {
+                        for (int j = 0; j < dModel; j++) {
+                            addTo(dWo, i * dModel + j, a * getD(dConcatOut.getData(), row * dModel + j));
+                        }
+                    }
+                }
+                for (int i = 0; i < attDim; i++) {
+                    double sum = 0.0;
+                    for (int j = 0; j < dModel; j++) {
+                        sum += getD(dConcatOut.getData(), row * dModel + j)
+                                * getD(Wo[layer].getData(), i * dModel + j);
+                    }
+                    setD(dAttConcat.getData(), row * attDim + i, sum);
+                }
+            }
+
+            // Multi-head attention backward
+            NdArray[] dQKV = attentionBackward(c.q, c.k, c.v, c.attProbs, dAttConcat, seqLen, batchSize);
+            NdArray dQProj = dQKV[0];
+            NdArray dKProj = dQKV[1];
+            NdArray dVProj = dQKV[2];
+
+            // Q/K/V projections
+            NdArray dWq = zerosShape(dModel, attDim);
+            NdArray dWk = zerosShape(dModel, attDim);
+            NdArray dWv = zerosShape(dModel, attDim);
+            NdArray dXProj = zerosShape(seqLen, batchSize, dModel);
+            projectionBackward(c.xIn, dQProj, Wq[layer], dWq, dXProj);
+            projectionBackward(c.xIn, dKProj, Wk[layer], dWk, dXProj);
+            projectionBackward(c.xIn, dVProj, Wv[layer], dWv, dXProj);
+
+            NdArray dXLayer = dXResidual;
+            addInPlace(dXLayer, dXProj);
+            dX = dXLayer;
+
+            // Store gradients
+            storeGradient("Wq_" + layer, dWq);
+            storeGradient("Wk_" + layer, dWk);
+            storeGradient("Wv_" + layer, dWv);
+            storeGradient("Wo_" + layer, dWo);
+            storeGradient("ff1_w_" + layer, dW1);
+            storeGradient("ff1_b_" + layer, db1);
+            storeGradient("ff2_w_" + layer, dW2);
+            storeGradient("ff2_b_" + layer, db2);
+            storeGradient("gamma1_" + layer, dGamma1);
+            storeGradient("beta1_" + layer, dBeta1);
+            storeGradient("gamma2_" + layer, dGamma2);
+            storeGradient("beta2_" + layer, dBeta2);
         }
-
-        return gradInput;
+        // Positional encoding is an additive constant, so its derivative is identity.
+        return dX;
     }
 
-    // Reshape to multi-head format
-    private NdArray reshapeToMultiHead(NdArray input, int seqLen, int batchSize) {
-        // Input: [seqLen, batch, dK * nhead]
-        // Output: [seqLen, batch, nhead, dK]
-        NdArray output = NdArray.zeros(new Shape(seqLen, batchSize, nhead, dK), DType.FLOAT32);
-        Object inData = input.getData();
-        Object outData = output.getData();
+    private NdArray[] attentionBackward(NdArray q, NdArray k, NdArray v, NdArray probs,
+                                       NdArray dAttConcat, int seqLen, int batchSize) {
+        NdArray dProbs = NdArray.zeros(probs.getShape(), DType.FLOAT32);
+        NdArray dV = NdArray.zeros(v.getShape(), DType.FLOAT32);
+        Object qData = q.getData();
+        Object kData = k.getData();
+        Object vData = v.getData();
+        Object pData = probs.getData();
+        Object dpData = dProbs.getData();
+        Object dvData = dV.getData();
+        Object dOutData = dAttConcat.getData();
 
         for (int i = 0; i < seqLen; i++) {
             for (int b = 0; b < batchSize; b++) {
                 for (int h = 0; h < nhead; h++) {
-                    for (int k = 0; k < dK; k++) {
-                        int inIdx = (i * batchSize + b) * dK * nhead + h * dK + k;
-                        int outIdx = ((i * batchSize + b) * nhead + h) * dK + k;
-                        float val = ((Number) com.zifang.util.numpy.Array.get(inData, inIdx)).floatValue();
-                        com.zifang.util.numpy.Array.set(outData, outIdx, val);
+                    for (int kk = 0; kk < dK; kk++) {
+                        int outIdx = (i * batchSize + b) * attDim + h * dK + kk;
+                        double dOut = getD(dOutData, outIdx);
+                        if (dOut == 0.0) {
+                            continue;
+                        }
+                        for (int j = 0; j < seqLen; j++) {
+                            int pIdx = ((i * seqLen + j) * batchSize + b) * nhead + h;
+                            int vIdx = ((j * batchSize + b) * nhead + h) * dK + kk;
+                            addTo(dProbs, pIdx, dOut * getD(vData, vIdx));
+                            addTo(dV, vIdx, getD(pData, pIdx) * dOut);
+                        }
                     }
                 }
             }
         }
-        return output;
-    }
 
-    // Scaled dot-product attention
-    private NdArray scaledDotProductAttention(NdArray Q, NdArray K, NdArray V) {
-        // Q, K, V: [seqLen, batch, nhead, dK]
-        int seqLen = Q.getShape().get(0);
-        int batchSize = Q.getShape().get(1);
+        // Softmax backward over key dimension j
+        NdArray dScores = NdArray.zeros(probs.getShape(), DType.FLOAT32);
+        Object dsData = dScores.getData();
+        double invSqrtDk = 1.0 / Math.sqrt(dK);
+        for (int i = 0; i < seqLen; i++) {
+            for (int b = 0; b < batchSize; b++) {
+                for (int h = 0; h < nhead; h++) {
+                    double dot = 0.0;
+                    for (int j = 0; j < seqLen; j++) {
+                        int pIdx = ((i * seqLen + j) * batchSize + b) * nhead + h;
+                        dot += getD(pData, pIdx) * getD(dpData, pIdx);
+                    }
+                    for (int j = 0; j < seqLen; j++) {
+                        int pIdx = ((i * seqLen + j) * batchSize + b) * nhead + h;
+                        double p = getD(pData, pIdx);
+                        double ds = p * (getD(dpData, pIdx) - dot) * invSqrtDk;
+                        setD(dsData, pIdx, ds);
+                    }
+                }
+            }
+        }
 
-        // Compute QK^T / sqrt(dK)
-        // Result: [seqLen, seqLen, batch, nhead]
-        NdArray scores = NdArray.zeros(new Shape(seqLen, seqLen, batchSize, nhead), DType.FLOAT32);
-
-        Object qData = Q.getData();
-        Object kData = K.getData();
-        Object sData = scores.getData();
-
+        NdArray dQraw = NdArray.zeros(q.getShape(), DType.FLOAT32);
+        NdArray dKraw = NdArray.zeros(k.getShape(), DType.FLOAT32);
+        Object dqData = dQraw.getData();
+        Object dkData = dKraw.getData();
         for (int i = 0; i < seqLen; i++) {
             for (int j = 0; j < seqLen; j++) {
                 for (int b = 0; b < batchSize; b++) {
                     for (int h = 0; h < nhead; h++) {
-                        float sum = 0.0f;
-                        for (int k = 0; k < dK; k++) {
-                            int qIdx = ((i * batchSize + b) * nhead + h) * dK + k;
-                            int kIdx = ((j * batchSize + b) * nhead + h) * dK + k;
-                            float qVal = ((Number) com.zifang.util.numpy.Array.get(qData, qIdx)).floatValue();
-                            float kVal = ((Number) com.zifang.util.numpy.Array.get(kData, kIdx)).floatValue();
-                            sum += qVal * kVal;
-                        }
-                        float scaledScore = sum / (float) Math.sqrt(dK);
                         int sIdx = ((i * seqLen + j) * batchSize + b) * nhead + h;
-                        com.zifang.util.numpy.Array.set(sData, sIdx, scaledScore);
-                    }
-                }
-            }
-        }
-
-        // Softmax over key dimension (j)
-        NdArray attention = softmax(scores);
-
-        // Multiply by V: [seqLen, seqLen, batch, nhead] @ [seqLen, batch, nhead, dK] -> [seqLen, batch, nhead, dK]
-        NdArray output = NdArray.zeros(new Shape(seqLen, batchSize, nhead, dK), DType.FLOAT32);
-        Object aData = attention.getData();
-        Object vData = V.getData();
-        Object outData = output.getData();
-
-        for (int i = 0; i < seqLen; i++) {
-            for (int b = 0; b < batchSize; b++) {
-                for (int h = 0; h < nhead; h++) {
-                    for (int k = 0; k < dK; k++) {
-                        float sum = 0.0f;
-                        for (int j = 0; j < seqLen; j++) {
-                            int aIdx = ((i * seqLen + j) * batchSize + b) * nhead + h;
-                            int vIdx = ((j * batchSize + b) * nhead + h) * dK + k;
-                            float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, aIdx)).floatValue();
-                            float vVal = ((Number) com.zifang.util.numpy.Array.get(vData, vIdx)).floatValue();
-                            sum += aVal * vVal;
+                        double ds = getD(dsData, sIdx);
+                        if (ds == 0.0) {
+                            continue;
                         }
-                        int outIdx = ((i * batchSize + b) * nhead + h) * dK + k;
-                        com.zifang.util.numpy.Array.set(outData, outIdx, sum);
+                        for (int kk = 0; kk < dK; kk++) {
+                            int qIdx = ((i * batchSize + b) * nhead + h) * dK + kk;
+                            int kIdx = ((j * batchSize + b) * nhead + h) * dK + kk;
+                            addTo(dQraw, qIdx, ds * getD(kData, kIdx));
+                            addTo(dKraw, kIdx, ds * getD(qData, qIdx));
+                        }
                     }
                 }
             }
         }
 
-        // Reshape back: [seqLen, batch, nhead, dK] -> [seqLen, batch, dK * nhead]
-        NdArray result = NdArray.zeros(new Shape(seqLen, batchSize, dK * nhead), DType.FLOAT32);
-        Object resData = result.getData();
+        return new NdArray[]{flattenHeads(dQraw, seqLen, batchSize), flattenHeads(dKraw, seqLen, batchSize),
+                flattenHeads(dV, seqLen, batchSize)};
+    }
 
-        for (int i = 0; i < seqLen; i++) {
-            for (int b = 0; b < batchSize; b++) {
-                for (int h = 0; h < nhead; h++) {
-                    for (int k = 0; k < dK; k++) {
-                        int srcIdx = ((i * batchSize + b) * nhead + h) * dK + k;
-                        int dstIdx = (i * batchSize + b) * dK * nhead + h * dK + k;
-                        float val = ((Number) com.zifang.util.numpy.Array.get(outData, srcIdx)).floatValue();
-                        com.zifang.util.numpy.Array.set(resData, dstIdx, val);
-                    }
-                }
-            }
+    private NdArray flattenHeads(NdArray multiHead, int seqLen, int batchSize) {
+        // [seqLen, batch, nhead, dK] flat layout is identical to [seqLen, batch, attDim]
+        NdArray result = NdArray.zeros(new Shape(seqLen, batchSize, attDim), DType.FLOAT32);
+        Object src = multiHead.getData();
+        Object dst = result.getData();
+        int size = result.size();
+        for (int i = 0; i < size; i++) {
+            setD(dst, i, getD(src, i));
         }
-
         return result;
     }
 
-    // Softmax over the key dimension (axis 1, which is the seqLen dimension)
+    private NdArray layerNormBackward(NdArray input, NdArray gradOut, NdArray gamma,
+                                     NdArray gammaGrad, NdArray betaGrad) {
+        Shape shape = input.getShape();
+        int seqLen = shape.get(0);
+        int batchSize = shape.get(1);
+        int dim = shape.get(2);
+        NdArray dx = NdArray.zeros(input.getShape(), DType.FLOAT32);
+        Object inData = input.getData();
+        Object gData = gradOut.getData();
+        Object gammaData = gamma.getData();
+        Object dxData = dx.getData();
+
+        for (int b = 0; b < batchSize; b++) {
+            for (int i = 0; i < seqLen; i++) {
+                int base = (i * batchSize + b) * dim;
+                double mean = 0.0;
+                for (int j = 0; j < dim; j++) {
+                    mean += getD(inData, base + j);
+                }
+                mean /= dim;
+                double variance = 0.0;
+                for (int j = 0; j < dim; j++) {
+                    double d = getD(inData, base + j) - mean;
+                    variance += d * d;
+                }
+                variance /= dim;
+                double std = Math.sqrt(variance + 1e-8);
+
+                double meanDy = 0.0;
+                double meanDyX = 0.0;
+                for (int j = 0; j < dim; j++) {
+                    double xNorm = (getD(inData, base + j) - mean) / std;
+                    double dy = getD(gData, base + j) * getD(gammaData, j);
+                    meanDy += dy;
+                    meanDyX += dy * xNorm;
+                }
+                meanDy /= dim;
+                meanDyX /= dim;
+
+                for (int j = 0; j < dim; j++) {
+                    double xNorm = (getD(inData, base + j) - mean) / std;
+                    double go = getD(gData, base + j);
+                    double dy = go * getD(gammaData, j);
+                    double val = (dy - meanDy - xNorm * meanDyX) / std;
+                    setD(dxData, base + j, val);
+                    addTo(gammaGrad, j, go * xNorm);
+                    addTo(betaGrad, j, go);
+                }
+            }
+        }
+        return dx;
+    }
+
+    private void projectionBackward(NdArray x, NdArray dProj, NdArray weight, NdArray dWeight, NdArray dX) {
+        int seqLen = x.getShape().get(0);
+        int batchSize = x.getShape().get(1);
+        int m = seqLen * batchSize;
+        Object xData = x.getData();
+        Object dpData = dProj.getData();
+        Object wData = weight.getData();
+
+        for (int row = 0; row < m; row++) {
+            for (int i = 0; i < dModel; i++) {
+                double xv = getD(xData, row * dModel + i);
+                if (xv == 0.0) {
+                    continue;
+                }
+                for (int j = 0; j < attDim; j++) {
+                    addTo(dWeight, i * attDim + j, xv * getD(dpData, row * attDim + j));
+                }
+            }
+        }
+        for (int row = 0; row < m; row++) {
+            for (int i = 0; i < dModel; i++) {
+                double sum = 0.0;
+                for (int j = 0; j < attDim; j++) {
+                    sum += getD(dpData, row * attDim + j) * getD(wData, i * attDim + j);
+                }
+                addTo(dX, row * dModel + i, sum);
+            }
+        }
+    }
+
+    private static double getD(Object data, int idx) {
+        return ((Number) com.zifang.util.numpy.Array.get(data, idx)).doubleValue();
+    }
+
+    private static void setD(Object data, int idx, double value) {
+        com.zifang.util.numpy.Array.set(data, idx, (float) value);
+    }
+
+    private static void addTo(NdArray arr, int idx, double delta) {
+        Object data = arr.getData();
+        setD(data, idx, getD(data, idx) + delta);
+    }
+
+    private void addInPlace(NdArray target, NdArray other) {
+        Object td = target.getData();
+        Object od = other.getData();
+        int size = target.size();
+        for (int i = 0; i < size; i++) {
+            setD(td, i, getD(td, i) + getD(od, i));
+        }
+    }
+
+    private NdArray zerosShape(int... dims) {
+        int[] shape = new int[dims.length];
+        System.arraycopy(dims, 0, shape, 0, dims.length);
+        return NdArray.zeros(new Shape(shape), DType.FLOAT32);
+    }
+
+    private NdArray zeros1D(int n) {
+        return NdArray.zeros(new Shape(n), DType.FLOAT32);
+    }
+
+    private NdArray reshapeToMultiHead(NdArray input, int seqLen, int batchSize) {
+        NdArray output = NdArray.zeros(new Shape(seqLen, batchSize, nhead, dK), DType.FLOAT32);
+        Object inData = input.getData();
+        Object outData = output.getData();
+        for (int i = 0; i < seqLen; i++) {
+            for (int b = 0; b < batchSize; b++) {
+                for (int h = 0; h < nhead; h++) {
+                    for (int k = 0; k < dK; k++) {
+                        int inIdx = (i * batchSize + b) * attDim + h * dK + k;
+                        int outIdx = ((i * batchSize + b) * nhead + h) * dK + k;
+                        setD(outData, outIdx, getD(inData, inIdx));
+                    }
+                }
+            }
+        }
+        return output;
+    }
+
+    private NdArray attentionWeights(NdArray q, NdArray k) {
+        int seqLen = q.getShape().get(0);
+        int batchSize = q.getShape().get(1);
+        NdArray scores = NdArray.zeros(new Shape(seqLen, seqLen, batchSize, nhead), DType.FLOAT32);
+        Object qData = q.getData();
+        Object kData = k.getData();
+        Object sData = scores.getData();
+        double scale = 1.0 / Math.sqrt(dK);
+        for (int i = 0; i < seqLen; i++) {
+            for (int j = 0; j < seqLen; j++) {
+                for (int b = 0; b < batchSize; b++) {
+                    for (int h = 0; h < nhead; h++) {
+                        double sum = 0.0;
+                        for (int kk = 0; kk < dK; kk++) {
+                            int qIdx = ((i * batchSize + b) * nhead + h) * dK + kk;
+                            int kIdx = ((j * batchSize + b) * nhead + h) * dK + kk;
+                            sum += getD(qData, qIdx) * getD(kData, kIdx);
+                        }
+                        int sIdx = ((i * seqLen + j) * batchSize + b) * nhead + h;
+                        setD(sData, sIdx, sum * scale);
+                    }
+                }
+            }
+        }
+        return softmax(scores);
+    }
+
+    private NdArray attentionApply(NdArray probs, NdArray v) {
+        int seqLen = v.getShape().get(0);
+        int batchSize = v.getShape().get(1);
+        NdArray output = NdArray.zeros(new Shape(seqLen, batchSize, nhead, dK), DType.FLOAT32);
+        Object pData = probs.getData();
+        Object vData = v.getData();
+        Object outData = output.getData();
+        for (int i = 0; i < seqLen; i++) {
+            for (int b = 0; b < batchSize; b++) {
+                for (int h = 0; h < nhead; h++) {
+                    for (int kk = 0; kk < dK; kk++) {
+                        double sum = 0.0;
+                        for (int j = 0; j < seqLen; j++) {
+                            int aIdx = ((i * seqLen + j) * batchSize + b) * nhead + h;
+                            int vIdx = ((j * batchSize + b) * nhead + h) * dK + kk;
+                            sum += getD(pData, aIdx) * getD(vData, vIdx);
+                        }
+                        int outIdx = ((i * batchSize + b) * nhead + h) * dK + kk;
+                        setD(outData, outIdx, sum);
+                    }
+                }
+            }
+        }
+        return flattenHeads(output, seqLen, batchSize);
+    }
+
     private NdArray softmax(NdArray input) {
         int seqLen = input.getShape().get(0);
         int keyDim = input.getShape().get(1);
         int batchSize = input.getShape().get(2);
-        int nhead = input.getShape().get(3);
-
+        int heads = input.getShape().get(3);
         NdArray output = NdArray.zeros(input.getShape(), DType.FLOAT32);
         Object inData = input.getData();
         Object outData = output.getData();
-
         for (int i = 0; i < seqLen; i++) {
             for (int b = 0; b < batchSize; b++) {
-                for (int h = 0; h < nhead; h++) {
-                    // Find max
-                    float maxVal = Float.NEGATIVE_INFINITY;
+                for (int h = 0; h < heads; h++) {
+                    double maxVal = Double.NEGATIVE_INFINITY;
                     for (int j = 0; j < keyDim; j++) {
-                        int idx = ((i * keyDim + j) * batchSize + b) * nhead + h;
-                        float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                        if (val > maxVal) maxVal = val;
+                        int idx = ((i * keyDim + j) * batchSize + b) * heads + h;
+                        maxVal = Math.max(maxVal, getD(inData, idx));
                     }
-
-                    // Compute exp and sum
-                    float sum = 0.0f;
-                    float[] expVals = new float[keyDim];
+                    double sum = 0.0;
+                    double[] expVals = new double[keyDim];
                     for (int j = 0; j < keyDim; j++) {
-                        int idx = ((i * keyDim + j) * batchSize + b) * nhead + h;
-                        float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                        float expVal = (float) Math.exp(val - maxVal);
-                        expVals[j] = expVal;
-                        sum += expVal;
+                        int idx = ((i * keyDim + j) * batchSize + b) * heads + h;
+                        expVals[j] = Math.exp(getD(inData, idx) - maxVal);
+                        sum += expVals[j];
                     }
-
-                    // Normalize
                     for (int j = 0; j < keyDim; j++) {
-                        int idx = ((i * keyDim + j) * batchSize + b) * nhead + h;
-                        com.zifang.util.numpy.Array.set(outData, idx, expVals[j] / sum);
+                        int idx = ((i * keyDim + j) * batchSize + b) * heads + h;
+                        setD(outData, idx, expVals[j] / sum);
                     }
                 }
             }
         }
-
         return output;
     }
 
-    // Feed-forward network: Linear(ReLU(Linear(x)))
-    private NdArray feedForward(NdArray input, int layer) {
-        // First linear + ReLU
-        // weight is already (dimFeedforward, dModel), no transpose needed
-        NdArray hidden = relu(add(matmul(input, ffLinear1Weight[layer]), ffLinear1Bias[layer]));
-
-        // Second linear
-        // weight is already (dModel, dimFeedforward), no transpose needed
-        NdArray output = add(matmul(hidden, ffLinear2Weight[layer]), ffLinear2Bias[layer]);
-
-        return output;
-    }
-
-    // ReLU activation
     private NdArray relu(NdArray input) {
         NdArray output = NdArray.zeros(input.getShape(), DType.FLOAT32);
         Object inData = input.getData();
         Object outData = output.getData();
         int size = input.size();
-
         for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            com.zifang.util.numpy.Array.set(outData, i, Math.max(0, val));
+            double val = getD(inData, i);
+            setD(outData, i, Math.max(0.0, val));
         }
         return output;
     }
 
-    // Layer normalization
     private NdArray layerNorm(NdArray input, NdArray gamma, NdArray beta) {
         Shape shape = input.getShape();
         int seqLen = shape.get(0);
         int batchSize = shape.get(1);
-        int dModel = shape.get(2);
-
+        int dim = shape.get(2);
         NdArray output = NdArray.zeros(shape, DType.FLOAT32);
         Object inData = input.getData();
         Object outData = output.getData();
         Object gammaData = gamma.getData();
         Object betaData = beta.getData();
-
         for (int b = 0; b < batchSize; b++) {
             for (int i = 0; i < seqLen; i++) {
-                // Compute mean
-                float mean = 0.0f;
-                for (int j = 0; j < dModel; j++) {
-                    int idx = (i * batchSize + b) * dModel + j;
-                    mean += ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                int base = (i * batchSize + b) * dim;
+                double mean = 0.0;
+                for (int j = 0; j < dim; j++) {
+                    mean += getD(inData, base + j);
                 }
-                mean /= dModel;
-
-                // Compute variance
-                float variance = 0.0f;
-                for (int j = 0; j < dModel; j++) {
-                    int idx = (i * batchSize + b) * dModel + j;
-                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                    variance += (val - mean) * (val - mean);
+                mean /= dim;
+                double variance = 0.0;
+                for (int j = 0; j < dim; j++) {
+                    double d = getD(inData, base + j) - mean;
+                    variance += d * d;
                 }
-                variance /= dModel;
-
-                // Normalize and scale
-                float std = (float) Math.sqrt(variance + 1e-8);
-                for (int j = 0; j < dModel; j++) {
-                    int idx = (i * batchSize + b) * dModel + j;
-                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                    float normalized = (val - mean) / std;
-                    float g = ((Number) com.zifang.util.numpy.Array.get(gammaData, j)).floatValue();
-                    float b_val = ((Number) com.zifang.util.numpy.Array.get(betaData, j)).floatValue();
-                    com.zifang.util.numpy.Array.set(outData, idx, g * normalized + b_val);
+                variance /= dim;
+                double std = Math.sqrt(variance + 1e-8);
+                for (int j = 0; j < dim; j++) {
+                    double normalized = (getD(inData, base + j) - mean) / std;
+                    double val = getD(gammaData, j) * normalized + getD(betaData, j);
+                    setD(outData, base + j, val);
                 }
             }
         }
-
         return output;
     }
 
-    // Add positional encoding
     private NdArray addPositionalEncoding(NdArray input) {
         int seqLen = input.getShape().get(0);
         int batchSize = input.getShape().get(1);
-
         NdArray output = input.copy();
         Object inData = input.getData();
         Object outData = output.getData();
-
         for (int pos = 0; pos < seqLen; pos++) {
             for (int i = 0; i < dModel; i++) {
-                float angle = pos / (float) Math.pow(10000, (2 * (i / 2)) / dModel);
-                float pe = (i % 2 == 0) ? (float) Math.sin(angle) : (float) Math.cos(angle);
-
+                double angle = pos / Math.pow(10000, (2.0 * (i / 2)) / dModel);
+                double pe = (i % 2 == 0) ? Math.sin(angle) : Math.cos(angle);
                 for (int b = 0; b < batchSize; b++) {
                     int idx = (pos * batchSize + b) * dModel + i;
-                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                    com.zifang.util.numpy.Array.set(outData, idx, val + pe);
+                    setD(outData, idx, getD(inData, idx) + pe);
                 }
             }
         }
-
         return output;
     }
 
-    // Matrix multiplication (supports 2D and 3D batched)
     private NdArray matmul(NdArray a, NdArray b) {
         if (a.ndim() == 2 && b.ndim() == 2) {
             int m = a.getShape().get(0);
             int k = a.getShape().get(1);
             int n = b.getShape().get(1);
-
             NdArray result = NdArray.zeros(new Shape(m, n), DType.FLOAT32);
             Object aData = a.getData();
             Object bData = b.getData();
             Object cData = result.getData();
-
             for (int i = 0; i < m; i++) {
                 for (int j = 0; j < n; j++) {
-                    float sum = 0.0f;
+                    double sum = 0.0;
                     for (int l = 0; l < k; l++) {
-                        float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i * k + l)).floatValue();
-                        float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, l * n + j)).floatValue();
-                        sum += aVal * bVal;
+                        sum += getD(aData, i * k + l) * getD(bData, l * n + j);
                     }
-                    com.zifang.util.numpy.Array.set(cData, i * n + j, sum);
+                    setD(cData, i * n + j, sum);
                 }
             }
             return result;
         } else if (a.ndim() == 3 && b.ndim() == 2) {
-            // 3D input [seqLen, batch, dModel] @ 2D weight [dModel, outDim]
-            // Treat as batched matmul: flatten first two dims, multiply, reshape back
             int seqLen = a.getShape().get(0);
             int batch = a.getShape().get(1);
             int k = a.getShape().get(2);
             int n = b.getShape().get(1);
-
             int m = seqLen * batch;
-
-            // Flatten a to [m, k]
-            NdArray aFlat = NdArray.zeros(new Shape(m, k), DType.FLOAT32);
-            Object aData = a.getData();
-            Object aFlatData = aFlat.getData();
-            for (int i = 0; i < seqLen; i++) {
-                for (int j = 0; j < batch; j++) {
-                    for (int l = 0; l < k; l++) {
-                        int srcIdx = (i * batch + j) * k + l;
-                        int dstIdx = (i * batch + j) * k + l;
-                        float val = ((Number) com.zifang.util.numpy.Array.get(aData, srcIdx)).floatValue();
-                        com.zifang.util.numpy.Array.set(aFlatData, dstIdx, val);
-                    }
-                }
-            }
-
-            // Multiply: [m, k] @ [k, n] -> [m, n]
-            NdArray resultFlat = NdArray.zeros(new Shape(m, n), DType.FLOAT32);
-            Object bData = b.getData();
-            Object cFlatData = resultFlat.getData();
-
-            for (int i = 0; i < m; i++) {
-                for (int j = 0; j < n; j++) {
-                    float sum = 0.0f;
-                    for (int l = 0; l < k; l++) {
-                        float aVal = ((Number) com.zifang.util.numpy.Array.get(aFlatData, i * k + l)).floatValue();
-                        float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, l * n + j)).floatValue();
-                        sum += aVal * bVal;
-                    }
-                    com.zifang.util.numpy.Array.set(cFlatData, i * n + j, sum);
-                }
-            }
-
-            // Reshape back to [seqLen, batch, n]
             NdArray result = NdArray.zeros(new Shape(seqLen, batch, n), DType.FLOAT32);
-            Object resultData = result.getData();
-            Object resFlatData = resultFlat.getData();
-            for (int i = 0; i < seqLen; i++) {
-                for (int j = 0; j < batch; j++) {
-                    for (int l = 0; l < n; l++) {
-                        int srcIdx = (i * batch + j) * n + l;
-                        int dstIdx = (i * batch + j) * n + l;
-                        float val = ((Number) com.zifang.util.numpy.Array.get(resFlatData, srcIdx)).floatValue();
-                        com.zifang.util.numpy.Array.set(resultData, dstIdx, val);
+            Object aData = a.getData();
+            Object bData = b.getData();
+            Object cData = result.getData();
+            for (int row = 0; row < m; row++) {
+                for (int j = 0; j < n; j++) {
+                    double sum = 0.0;
+                    for (int l = 0; l < k; l++) {
+                        sum += getD(aData, row * k + l) * getD(bData, l * n + j);
                     }
+                    setD(cData, row * n + j, sum);
                 }
             }
             return result;
@@ -560,57 +762,62 @@ public class TransformerEncoder extends Module {
         throw new IllegalArgumentException("matmul only supports 2D or 3D@2D matrices, got a.ndim=" + a.ndim() + ", b.ndim=" + b.ndim());
     }
 
-    // Addition
     private NdArray add(NdArray a, NdArray b) {
         Shape shapeA = a.getShape();
         Shape shapeB = b.getShape();
-
         if (shapeA.equals(shapeB)) {
             return addNoBroadcast(a, b);
         }
-
-        // Broadcasting: b's trailing dimsB dimensions are broadcast across a's last dimsB dimensions
-        int dimsA = shapeA.ndim();
-        int dimsB = shapeB.ndim();
-
-        // Verify broadcast compatibility: for trailing dims, each dimA must equal dimB or be 1, or dimB must equal dimA
-        for (int i = 0; i < dimsB; i++) {
-            int dimA = shapeA.get(dimsA - dimsB + i);
-            int dimB = shapeB.get(i);
-            // Valid if: dimB==1 OR dimA==dimB OR dimA==1
-            boolean valid = (dimB == 1) || (dimA == dimB) || (dimA == 1);
-            if (!valid) {
+        int da = shapeA.ndim();
+        int db = shapeB.ndim();
+        int nd = Math.max(da, db);
+        int[] outDims = new int[nd];
+        int[] stridesA = new int[nd];
+        int[] stridesB = new int[nd];
+        int sA = 1;
+        int sB = 1;
+        for (int d = nd - 1; d >= 0; d--) {
+            int ia = d - (nd - da);
+            int ib = d - (nd - db);
+            int va = ia >= 0 ? shapeA.get(ia) : 1;
+            int vb = ib >= 0 ? shapeB.get(ib) : 1;
+            if (va != vb && va != 1 && vb != 1) {
                 throw new IllegalArgumentException("Cannot broadcast shapes " + shapeA + " and " + shapeB);
             }
+            outDims[d] = Math.max(va, vb);
+            stridesA[d] = va == 1 ? 0 : sA;
+            stridesB[d] = vb == 1 ? 0 : sB;
+            sA *= va;
+            sB *= vb;
         }
-
-        NdArray result = NdArray.zeros(shapeA, DType.FLOAT32);
+        NdArray result = NdArray.zeros(new Shape(outDims), DType.FLOAT32);
         Object aData = a.getData();
         Object bData = b.getData();
         Object cData = result.getData();
-        int size = result.size();
-        int bSize = b.size();
-
-        for (int i = 0; i < size; i++) {
-            float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i)).floatValue();
-            int bIdx = (bSize == 1) ? 0 : i % bSize;
-            float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, bIdx)).floatValue();
-            com.zifang.util.numpy.Array.set(cData, i, aVal + bVal);
+        int total = result.size();
+        for (int idx = 0; idx < total; idx++) {
+            int rem = idx;
+            int idxA = 0;
+            int idxB = 0;
+            for (int d = nd - 1; d >= 0; d--) {
+                int coord = rem % outDims[d];
+                rem /= outDims[d];
+                idxA += coord * stridesA[d];
+                idxB += coord * stridesB[d];
+            }
+            setD(cData, idx, getD(aData, idxA) + getD(bData, idxB));
         }
         return result;
     }
 
     private NdArray addNoBroadcast(NdArray a, NdArray b) {
-        Shape shapeA = a.getShape();
-        NdArray result = NdArray.zeros(shapeA, DType.FLOAT32);
+        NdArray result = NdArray.zeros(a.getShape(), DType.FLOAT32);
         Object aData = a.getData();
         Object bData = b.getData();
         Object cData = result.getData();
         int size = a.size();
         for (int i = 0; i < size; i++) {
-            float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i)).floatValue();
-            float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, i)).floatValue();
-            com.zifang.util.numpy.Array.set(cData, i, aVal + bVal);
+            setD(cData, i, getD(aData, i) + getD(bData, i));
         }
         return result;
     }

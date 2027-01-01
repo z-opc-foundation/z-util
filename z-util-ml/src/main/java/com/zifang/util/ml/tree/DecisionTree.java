@@ -3,7 +3,7 @@ package com.zifang.util.ml.tree;
 import com.zifang.util.numpy.DType;
 import com.zifang.util.numpy.NdArray;
 
-import java.util.Random;
+import java.util.TreeSet;
 
 /**
  * CART Decision Tree for Classification
@@ -16,7 +16,7 @@ public class DecisionTree {
     private int minSamplesLeaf;
     private TreeNode root;
     private int nClasses;
-    private Random random;
+    private int[] classLabels;
 
     /**
      * DecisionTree方法。
@@ -29,7 +29,6 @@ public class DecisionTree {
         this.maxDepth = maxDepth;
         this.minSamplesSplit = minSamplesSplit;
         this.minSamplesLeaf = minSamplesLeaf;
-        this.random = new Random();
     }
 
     /**
@@ -39,9 +38,38 @@ public class DecisionTree {
      * @param y int[]类型参数
      */
     public void fit(NdArray X, int[] y) {
-        this.nClasses = findMaxValue(y) + 1;
+        if (X.ndim() != 2) {
+            throw new IllegalArgumentException("X must be 2D");
+        }
+        int nSamples = X.getShape().get(0);
+        if (nSamples == 0 || nSamples != y.length) {
+            throw new IllegalArgumentException("X and y must be non-empty and have matching sample counts");
+        }
+        TreeSet<Integer> uniqueLabels = new TreeSet<>();
+        for (int label : y) {
+            uniqueLabels.add(label);
+        }
+        this.classLabels = new int[uniqueLabels.size()];
+        int idx = 0;
+        for (int label : uniqueLabels) {
+            classLabels[idx++] = label;
+        }
+        this.nClasses = classLabels.length;
+        int[] yInternal = new int[nSamples];
+        for (int i = 0; i < nSamples; i++) {
+            yInternal[i] = labelIndex(y[i]);
+        }
         double[][] Xdata = toDouble2D(X);
-        this.root = buildTree(Xdata, y, 0);
+        this.root = buildTree(Xdata, yInternal, 0);
+    }
+
+    private int labelIndex(int label) {
+        for (int i = 0; i < classLabels.length; i++) {
+            if (classLabels[i] == label) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -54,7 +82,8 @@ public class DecisionTree {
         double[][] Xdata = toDouble2D(X);
         int[] predictions = new int[Xdata.length];
         for (int i = 0; i < Xdata.length; i++) {
-            predictions[i] = predictSingle(Xdata[i], root);
+            int internal = predictSingle(Xdata[i], root);
+            predictions[i] = classLabels != null ? classLabels[internal] : internal;
         }
         return predictions;
     }
@@ -329,6 +358,10 @@ public class DecisionTree {
      */
     public int getNClasses() {
         return nClasses;
+    }
+
+    public int[] getClassLabels() {
+        return classLabels;
     }
 
     /**

@@ -12,6 +12,7 @@ import java.util.Random;
  * Final prediction via weighted majority vote
  */
 public class AdaBoost {
+    private static final long DEFAULT_SEED = 42L;
     private int nEstimators;
     private double learningRate;
     private DecisionStump[] stumps;
@@ -28,7 +29,11 @@ public class AdaBoost {
     public AdaBoost(int nEstimators, double learningRate) {
         this.nEstimators = nEstimators;
         this.learningRate = learningRate;
-        this.random = new Random();
+        this.random = new Random(DEFAULT_SEED);
+    }
+
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
     }
 
     /**
@@ -70,8 +75,9 @@ public class AdaBoost {
             // Avoid division by zero
             error = Math.max(1e-10, Math.min(1 - 1e-10, error));
 
-            // Compute stump weight (alpha)
-            alphas[t] = learningRate * 0.5 * Math.log((1 - error) / error);
+            // Standard AdaBoost stump weight; learningRate acts as shrinkage.
+            double rawAlpha = 0.5 * Math.log((1 - error) / error);
+            alphas[t] = learningRate * rawAlpha;
 
             // Update sample weights
             double weightSum = 0;
@@ -122,8 +128,8 @@ public class AdaBoost {
             double[] classWeights = new double[nClasses];
             for (int t = 0; t < nEstimators; t++) {
                 int predicted = stumps[t].predict(Xdata[i]);
-                // Use exp(-alpha) weighting
-                double weight = Math.exp(-alphas[t]);
+                // Standard AdaBoost vote weight is alpha (proportional to accuracy).
+                double weight = alphas[t];
                 classWeights[predicted] += weight;
             }
 
@@ -152,8 +158,8 @@ public class AdaBoost {
 
         for (int t = 0; t < nEstimators; t++) {
             int predicted = stumps[t].predict(x);
-            // Use exp(-alpha) weighting
-            double weight = Math.exp(-alphas[t]);
+            // Standard AdaBoost vote weight is alpha (proportional to accuracy).
+            double weight = alphas[t];
             classWeights[predicted] += weight;
         }
 

@@ -48,7 +48,7 @@ public class GAN {
         this.latentDim = latentDim;
         this.genOptimizer = genOptimizer;
         this.discOptimizer = discOptimizer;
-        this.random = new Random();
+        this.random = new Random(42L);
 
         // Register generator parameters
         int paramIdx = 0;
@@ -146,7 +146,7 @@ public class GAN {
         Object noiseData = noise.getData();
 
         for (int i = 0; i < nSamples * latentDim; i++) {
-            double u1 = random.nextDouble();
+            double u1 = Math.max(random.nextDouble(), Double.MIN_VALUE);
             double u2 = random.nextDouble();
             double z = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
             com.zifang.util.numpy.Array.set(noiseData, i, (float) z);

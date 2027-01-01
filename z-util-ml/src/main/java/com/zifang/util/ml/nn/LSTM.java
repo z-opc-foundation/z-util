@@ -54,6 +54,8 @@ public class LSTM extends Module {
     private List<NdArray> savedCellStates;
     private List<NdArray> savedInputs;
     private List<NdArray[]> savedGates;  // For each time step: [i, f, o, g]
+    private List<NdArray> savedCellCurrents;
+    private List<NdArray> savedLayerInputs;
 
     /**
      * LSTM方法。
@@ -63,6 +65,9 @@ public class LSTM extends Module {
      * @param numLayers  int类型参数
      */
     public LSTM(int inputSize, int hiddenSize, int numLayers) {
+        if (inputSize <= 0 || hiddenSize <= 0 || numLayers <= 0) {
+            throw new IllegalArgumentException("LSTM dimensions must be positive");
+        }
         this.inputSize = inputSize;
         this.hiddenSize = hiddenSize;
         this.numLayers = numLayers;
@@ -144,14 +149,22 @@ public class LSTM extends Module {
      * @return NdArray类型返回值
      */
     public NdArray forward(NdArray input) {
-        // Input shape: [seqLen, batch, inputSize]
+        if (input.ndim() != 3) {
+            throw new IllegalArgumentException("Input must be 3D: [seqLen, batch, inputSize]");
+        }
         int seqLen = input.getShape().get(0);
         int batchSize = input.getShape().get(1);
+        if (input.getShape().get(2) != inputSize) {
+            throw new IllegalArgumentException(
+                    "Input feature mismatch: expected " + inputSize + ", got " + input.getShape().get(2));
+        }
 
         savedHiddenStates = new ArrayList<>();
         savedCellStates = new ArrayList<>();
         savedInputs = new ArrayList<>();
         savedGates = new ArrayList<>();
+        savedCellCurrents = new ArrayList<>();
+        savedLayerInputs = new ArrayList<>();
 
         // Initialize hidden state and cell state to zeros
         NdArray[] h_prev = new NdArray[numLayers];
@@ -174,6 +187,7 @@ public class LSTM extends Module {
             NdArray currentInput = x_t;
 
             for (int layer = 0; layer < numLayers; layer++) {
+                savedLayerInputs.add(currentInput.copy());
                 // Compute gates
                 // i = σ(W_ii @ x + W_hi @ h + b_i)
                 NdArray wx_i = matmul(currentInput, weightIi[layer].transpose());
@@ -213,6 +227,7 @@ public class LSTM extends Module {
                 savedGates.add(new NdArray[]{i, f, o, g});
                 savedHiddenStates.add(h_prev[layer].copy());
                 savedCellStates.add(c_prev[layer].copy());
+                savedCellCurrents.add(c.copy());
 
                 layerHidden[layer] = h;
                 layerCell[layer] = c;
@@ -232,85 +247,167 @@ public class LSTM extends Module {
     }
 
     @Override
-    /**
-     * backward方法。
-     *      * @param gradOutput NdArray类型参数
-     * @return NdArray类型返回值
-     */
     public NdArray backward(NdArray gradOutput) {
-        // gradOutput: [seqLen, batch, hiddenSize]
+        if (savedGates == null || savedCellCurrents == null || savedLayerInputs == null) {
+            throw new IllegalStateException("forward must be called before backward");
+        }
+        if (gradOutput.ndim() != 3 || gradOutput.getShape().get(2) != hiddenSize
+                || gradOutput.getShape().get(0) != savedInputs.size()) {
+            throw new IllegalArgumentException("gradOutput shape must match LSTM output");
+        }
         int seqLen = gradOutput.getShape().get(0);
         int batchSize = gradOutput.getShape().get(1);
 
-        // Initialize gradient of input
         NdArray gradInput = NdArray.zeros(new Shape(seqLen, batchSize, inputSize), DType.FLOAT32);
 
-        // Gradient for hidden and cell states at each time step
-        NdArray[][] gradH = new NdArray[numLayers][seqLen + 1];
-        NdArray[][] gradC = new NdArray[numLayers][seqLen + 1];
+        NdArray[] gWIi = zerosArray(numLayers, weightIi);
+        NdArray[] gWHi = zerosArray(numLayers, weightHi);
+        NdArray[] gBIi = zerosArray(numLayers, biasIi);
+        NdArray[] gWIf = zerosArray(numLayers, weightIf);
+        NdArray[] gWHf = zerosArray(numLayers, weightHf);
+        NdArray[] gBIf = zerosArray(numLayers, biasIf);
+        NdArray[] gWIo = zerosArray(numLayers, weightIo);
+        NdArray[] gWHo = zerosArray(numLayers, weightHo);
+        NdArray[] gBIo = zerosArray(numLayers, biasIo);
+        NdArray[] gWIg = zerosArray(numLayers, weightIg);
+        NdArray[] gWHg = zerosArray(numLayers, weightHg);
+        NdArray[] gBIg = zerosArray(numLayers, biasIg);
+
+        NdArray[] dhNext = new NdArray[numLayers];
+        NdArray[] dcNext = new NdArray[numLayers];
         for (int layer = 0; layer < numLayers; layer++) {
-            for (int t = 0; t <= seqLen; t++) {
-                gradH[layer][t] = NdArray.zeros(new Shape(batchSize, hiddenSize), DType.FLOAT32);
-                gradC[layer][t] = NdArray.zeros(new Shape(batchSize, hiddenSize), DType.FLOAT32);
-            }
+            dhNext[layer] = NdArray.zeros(new Shape(batchSize, hiddenSize), DType.FLOAT32);
+            dcNext[layer] = NdArray.zeros(new Shape(batchSize, hiddenSize), DType.FLOAT32);
         }
 
-        // Backward pass through time
         for (int t = seqLen - 1; t >= 0; t--) {
-            // Get gradient from output at time t
             NdArray gradOut_t = sliceTimeStep(gradOutput, t, batchSize);
-
+            NdArray dhUpper = gradOut_t;
             for (int layer = numLayers - 1; layer >= 0; layer--) {
-                // Add gradient from output
-                NdArray dh = add(gradOut_t.copy(), gradH[layer][t + 1]);
+                int idx = t * numLayers + layer;
+                NdArray[] gates = savedGates.get(idx);
+                NdArray i = gates[0];
+                NdArray f = gates[1];
+                NdArray o = gates[2];
+                NdArray g = gates[3];
+                NdArray cPrev = savedCellStates.get(idx);
+                NdArray cCur = savedCellCurrents.get(idx);
+                NdArray xLayer = savedLayerInputs.get(idx);
+                NdArray hPrev = savedHiddenStates.get(idx);
 
-                // Get saved gates
-                int gateIdx = t * numLayers + layer;
-                if (gateIdx < savedGates.size()) {
-                    NdArray[] gates = savedGates.get(gateIdx);
-                    NdArray i = gates[0];
-                    NdArray f = gates[1];
-                    NdArray o = gates[2];
-                    NdArray g = gates[3];
+                NdArray dh = add(dhUpper, dhNext[layer]);
+                NdArray tanhC = tanh(cCur);
+                NdArray doGrad = elementwiseMul(dh, tanhC);
+                NdArray tanhCDeriv = oneMinusSquare(tanhC);
+                NdArray dc = add(elementwiseMul(elementwiseMul(dh, o), tanhCDeriv), dcNext[layer]);
 
-                    // Get saved cell state
-                    NdArray c_prev_saved = (t > 0) ? savedCellStates.get((t - 1) * numLayers + layer)
-                            : NdArray.zeros(new Shape(batchSize, hiddenSize), DType.FLOAT32);
+                NdArray di = elementwiseMul(dc, g);
+                NdArray df = elementwiseMul(dc, cPrev);
+                NdArray dg = elementwiseMul(dc, i);
 
-                    // Gradient through h = o * tanh(c)
-                    NdArray tanh_c = tanh(c_prev_saved);
-                    NdArray do_grad = elementwiseMul(dh, tanh_c);
-                    NdArray pre_o_grad = elementwiseMul(do_grad, sigmoidDerivative(o));
+                NdArray dPreI = elementwiseMul(di, sigmoidDerivative(i));
+                NdArray dPreF = elementwiseMul(df, sigmoidDerivative(f));
+                NdArray dPreO = elementwiseMul(doGrad, sigmoidDerivative(o));
+                NdArray dPreG = elementwiseMul(dg, oneMinusSquare(g));
 
-                    // Gradient through c = f * c_prev + i * g
-                    NdArray dc = elementwiseMul(dh, elementwiseMul(o, tanhDerivative(tanh_c)));
-                    dc = add(dc, gradC[layer][t + 1]);
+                addInto(gWIi[layer], matmul(dPreI.transpose(), xLayer));
+                addInto(gWHi[layer], matmul(dPreI.transpose(), hPrev));
+                addInto(gBIi[layer], sumRows(dPreI));
+                addInto(gWIf[layer], matmul(dPreF.transpose(), xLayer));
+                addInto(gWHf[layer], matmul(dPreF.transpose(), hPrev));
+                addInto(gBIf[layer], sumRows(dPreF));
+                addInto(gWIo[layer], matmul(dPreO.transpose(), xLayer));
+                addInto(gWHo[layer], matmul(dPreO.transpose(), hPrev));
+                addInto(gBIo[layer], sumRows(dPreO));
+                addInto(gWIg[layer], matmul(dPreG.transpose(), xLayer));
+                addInto(gWHg[layer], matmul(dPreG.transpose(), hPrev));
+                addInto(gBIg[layer], sumRows(dPreG));
 
-                    NdArray df = elementwiseMul(dc, c_prev_saved);
-                    NdArray di = elementwiseMul(dc, g);
-                    NdArray dg = elementwiseMul(dc, i);
+                NdArray dhPrev = matmul(dPreI, weightHi[layer]);
+                dhPrev = add(dhPrev, matmul(dPreF, weightHf[layer]));
+                dhPrev = add(dhPrev, matmul(dPreO, weightHo[layer]));
+                dhPrev = add(dhPrev, matmul(dPreG, weightHg[layer]));
+                dhNext[layer] = dhPrev;
+                dcNext[layer] = elementwiseMul(dc, f);
 
-                    NdArray pre_f_grad = elementwiseMul(df, sigmoidDerivative(f));
-                    NdArray pre_i_grad = elementwiseMul(di, sigmoidDerivative(i));
-                    NdArray pre_g_grad = elementwiseMul(dg, tanhDerivative(g));
-
-                    // Gradient for next time step
-                    gradH[layer][t] = matmul(pre_i_grad, weightHi[layer]);
-                    gradH[layer][t] = add(gradH[layer][t], matmul(pre_f_grad, weightHf[layer]));
-                    gradH[layer][t] = add(gradH[layer][t], matmul(pre_o_grad, weightHo[layer]));
-                    gradH[layer][t] = add(gradH[layer][t], matmul(pre_g_grad, weightHg[layer]));
-
-                    gradC[layer][t] = elementwiseMul(dc, f);
-
-                    // Input for first layer
-                    if (layer == 0) {
-                        gradInput = setSliceTimeStep(gradInput, savedInputs.get(t), t);
-                    }
+                if (layer > 0) {
+                    NdArray dx = matmul(dPreI, weightIi[layer]);
+                    dx = add(dx, matmul(dPreF, weightIf[layer]));
+                    dx = add(dx, matmul(dPreO, weightIo[layer]));
+                    dx = add(dx, matmul(dPreG, weightIg[layer]));
+                    dhUpper = dx;
+                } else {
+                    NdArray din = matmul(dPreI, weightIi[0]);
+                    din = add(din, matmul(dPreF, weightIf[0]));
+                    din = add(din, matmul(dPreO, weightIo[0]));
+                    din = add(din, matmul(dPreG, weightIg[0]));
+                    gradInput = setSliceTimeStep(gradInput, din, t);
                 }
             }
         }
 
+        for (int layer = 0; layer < numLayers; layer++) {
+            storeGradient("weight_ii_l" + layer, gWIi[layer]);
+            storeGradient("weight_hi_l" + layer, gWHi[layer]);
+            storeGradient("bias_ii_l" + layer, gBIi[layer]);
+            storeGradient("weight_if_l" + layer, gWIf[layer]);
+            storeGradient("weight_hf_l" + layer, gWHf[layer]);
+            storeGradient("bias_if_l" + layer, gBIf[layer]);
+            storeGradient("weight_io_l" + layer, gWIo[layer]);
+            storeGradient("weight_ho_l" + layer, gWHo[layer]);
+            storeGradient("bias_io_l" + layer, gBIo[layer]);
+            storeGradient("weight_ig_l" + layer, gWIg[layer]);
+            storeGradient("weight_hg_l" + layer, gWHg[layer]);
+            storeGradient("bias_ig_l" + layer, gBIg[layer]);
+        }
         return gradInput;
+    }
+
+    private NdArray[] zerosArray(int n, NdArray[] like) {
+        NdArray[] out = new NdArray[n];
+        for (int i = 0; i < n; i++) {
+            out[i] = NdArray.zeros(like[i].getShape(), DType.FLOAT32);
+        }
+        return out;
+    }
+
+    private void addInto(NdArray dst, NdArray src) {
+        Object dd = dst.getData();
+        Object sd = src.getData();
+        int n = dst.size();
+        for (int i = 0; i < n; i++) {
+            double a = ((Number) com.zifang.util.numpy.Array.get(dd, i)).doubleValue();
+            double b = ((Number) com.zifang.util.numpy.Array.get(sd, i)).doubleValue();
+            com.zifang.util.numpy.Array.set(dd, i, (float) (a + b));
+        }
+    }
+
+    private NdArray sumRows(NdArray input) {
+        int rows = input.getShape().get(0);
+        int cols = input.getShape().get(1);
+        NdArray result = NdArray.zeros(new Shape(cols), DType.FLOAT32);
+        Object inData = input.getData();
+        Object outData = result.getData();
+        for (int j = 0; j < cols; j++) {
+            double s = 0.0;
+            for (int i = 0; i < rows; i++) {
+                s += ((Number) com.zifang.util.numpy.Array.get(inData, i * cols + j)).doubleValue();
+            }
+            com.zifang.util.numpy.Array.set(outData, j, (float) s);
+        }
+        return result;
+    }
+
+    private NdArray oneMinusSquare(NdArray tanhOutput) {
+        NdArray out = NdArray.zeros(tanhOutput.getShape(), DType.FLOAT32);
+        Object inData = tanhOutput.getData();
+        Object outData = out.getData();
+        int size = tanhOutput.size();
+        for (int i = 0; i < size; i++) {
+            double v = ((Number) com.zifang.util.numpy.Array.get(inData, i)).doubleValue();
+            com.zifang.util.numpy.Array.set(outData, i, (float) (1.0 - v * v));
+        }
+        return out;
     }
 
     // Slice input at time t
@@ -386,17 +483,15 @@ public class LSTM extends Module {
         return output;
     }
 
-    // Sigmoid derivative
-    private NdArray sigmoidDerivative(NdArray input) {
-        NdArray output = NdArray.zeros(input.getShape(), DType.FLOAT32);
-        Object inData = input.getData();
+    // Sigmoid derivative given sigmoid output s: s * (1 - s)
+    private NdArray sigmoidDerivative(NdArray sigmoidOutput) {
+        NdArray output = NdArray.zeros(sigmoidOutput.getShape(), DType.FLOAT32);
+        Object inData = sigmoidOutput.getData();
         Object outData = output.getData();
-        int size = input.size();
-
+        int size = sigmoidOutput.size();
         for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            float sig = (float) (1.0 / (1.0 + Math.exp(-val)));
-            com.zifang.util.numpy.Array.set(outData, i, sig * (1 - sig));
+            double s = ((Number) com.zifang.util.numpy.Array.get(inData, i)).doubleValue();
+            com.zifang.util.numpy.Array.set(outData, i, (float) (s * (1.0 - s)));
         }
         return output;
     }

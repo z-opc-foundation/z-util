@@ -32,7 +32,7 @@ public class GeneticAlgorithmEngine {
         this.mutationOperator = builder.mutationOperator;
         this.selectionOperator = builder.selectionOperator;
         this.terminationCondition = builder.terminationCondition;
-        this.random = new Random();
+        this.random = new Random(42L);
     }
 
     /**
@@ -40,6 +40,10 @@ public class GeneticAlgorithmEngine {
      *
      * @return Builder实例，用于配置和构建GeneticAlgorithmEngine
      */
+    public void setSeed(long seed) {
+        this.random.setSeed(seed);
+    }
+
     public static Builder builder() {
         return new Builder();
     }

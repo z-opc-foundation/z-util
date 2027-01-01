@@ -12,8 +12,10 @@ public class NumRandom {
     private Random random;
     private long seed;
 
+    private static final long DEFAULT_SEED = 42L;
+
     public NumRandom() {
-        this.random = new Random();
+        this(DEFAULT_SEED);
     }
 
     public NumRandom(long seed) {

@@ -21,10 +21,12 @@ import com.zifang.util.numpy.Shape;
  * 7. Early exaggeration: multiply P by 4 for first 100 iterations
  */
 public class tSNE {
+    private static final long DEFAULT_SEED = 42L;
     private int nComponents;
     private int perplexity;
     private int nIterations;
     private double learningRate;
+    private java.util.Random random;
 
     // Precomputed values
     private double[][] P;  // Joint probabilities
@@ -43,6 +45,11 @@ public class tSNE {
         this.perplexity = perplexity;
         this.nIterations = nIterations;
         this.learningRate = learningRate;
+        this.random = new java.util.Random(DEFAULT_SEED);
+    }
+
+    public void setSeed(long seed) {
+        this.random = new java.util.Random(seed);
     }
 
     /**
@@ -69,7 +76,6 @@ public class tSNE {
         // Step 4: Initialize low-dimensional embedding randomly
         // Using standard normal * 0.0001 as suggested in the paper
         this.Y = new double[nSamples][nComponents];
-        java.util.Random random = new java.util.Random(42);
         for (int i = 0; i < nSamples; i++) {
             for (int j = 0; j < nComponents; j++) {
                 Y[i][j] = random.nextGaussian() * 0.0001;
@@ -95,17 +101,15 @@ public class tSNE {
             // Compute q_ij (Student-t distribution with df=1)
             double[][] Q = computeStudentT(Y, nSamples);
 
-            // Compute gradient
-            double[][] gradients = computeGradient(P, Q, Y, nSamples);
-
-            // Apply early exaggeration
+            // Early exaggeration scales P (not Q) for the first iterations.
             boolean usingExaggeration = iter < earlyExaggerationIter;
-            double mult = usingExaggeration ? earlyExaggeration : 1.0;
+            double exaggerationFactor = usingExaggeration ? earlyExaggeration : 1.0;
+            double[][] gradients = computeGradient(P, Q, Y, nSamples, exaggerationFactor);
 
             // Update embedding with momentum and gains
             for (int i = 0; i < nSamples; i++) {
                 for (int j = 0; j < nComponents; j++) {
-                    double grad = gradients[i][j] * mult;
+                    double grad = gradients[i][j];
 
                     // Update gains (AdaGrad-like)
                     if (grad * velocities[i][j] > 0) {
@@ -115,9 +119,10 @@ public class tSNE {
                     }
                     gains[i][j] = Math.max(gains[i][j], 0.01);
 
-                    // Update velocity with momentum
-                    double lr = usingExaggeration ? learningRate * 0.25 : learningRate;
-                    velocities[i][j] = momentum * velocities[i][j] - lr * gains[i][j] * grad;
+                    // Update velocity with momentum (learning rate stays constant;
+                    // exaggeration is applied to P in the gradient itself).
+                    velocities[i][j] = momentum * velocities[i][j]
+                            - learningRate * gains[i][j] * grad;
                     Y[i][j] += velocities[i][j];
                 }
             }
@@ -243,10 +248,12 @@ public class tSNE {
             }
         }
 
-        // Normalize
-        for (int i = 0; i < nSamples; i++) {
-            for (int j = 0; j < nSamples; j++) {
-                Q[i][j] /= sum;
+        // Normalize (guard against zero denominator for degenerate inputs)
+        if (sum > 0.0) {
+            for (int i = 0; i < nSamples; i++) {
+                for (int j = 0; j < nSamples; j++) {
+                    Q[i][j] /= sum;
+                }
             }
         }
 
@@ -257,7 +264,8 @@ public class tSNE {
      * Compute gradient of KL divergence
      * dL/dy_i = 4 * sum_j (p_ij - q_ij) * (y_i - y_j) * (1 + ||y_i - y_j||^2)^(-1)
      */
-    private double[][] computeGradient(double[][] P, double[][] Q, double[][] Y, int nSamples) {
+    private double[][] computeGradient(double[][] P, double[][] Q, double[][] Y,
+                                       int nSamples, double exaggerationFactor) {
         double[][] gradients = new double[nSamples][nComponents];
 
         for (int i = 0; i < nSamples; i++) {
@@ -270,7 +278,7 @@ public class tSNE {
                     distSq += diff * diff;
                 }
 
-                double mult = 4.0 * (P[i][j] - Q[i][j]) * (1.0 / (1.0 + distSq));
+                double mult = 4.0 * (exaggerationFactor * P[i][j] - Q[i][j]) * (1.0 / (1.0 + distSq));
 
                 for (int k = 0; k < nComponents; k++) {
                     gradients[i][k] += mult * (Y[i][k] - Y[j][k]);

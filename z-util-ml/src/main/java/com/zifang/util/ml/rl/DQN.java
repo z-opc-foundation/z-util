@@ -8,6 +8,8 @@ import com.zifang.util.ml.optim.Adam;
 import com.zifang.util.numpy.DType;
 import com.zifang.util.numpy.NdArray;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Random;
 
 /**
@@ -20,6 +22,7 @@ import java.util.Random;
  * - Epsilon-greedy exploration with decay
  */
 public class DQN {
+    private static final long DEFAULT_SEED = 42L;
 
     private int stateDim;
     private int actionCount;
@@ -39,6 +42,8 @@ public class DQN {
 
     private ExperienceReplayBuffer replayBuffer;
     private int totalSteps;
+    private Random random;
+    private Map<NdArray, String> optimizerParameterNames;
 
     /**
      * Creates a new DQN agent.
@@ -69,6 +74,8 @@ public class DQN {
         this.batchSize = batchSize;
         this.targetUpdateFreq = (int) targetUpdateFreq;
         this.totalSteps = 0;
+        this.random = new Random(DEFAULT_SEED);
+        this.optimizerParameterNames = new IdentityHashMap<>();
 
         // Build networks
         this.onlineNetwork = buildNetwork(stateDim, actionCount, hiddenLayers);
@@ -80,11 +87,17 @@ public class DQN {
         // Setup optimizer for online network parameters
         this.optimizer = new Adam(learningRate);
         for (NdArray param : onlineNetwork.parameters()) {
-            optimizer.addParameter("param_" + optimizer.numParameters(), param);
+            String name = "param_" + optimizer.numParameters();
+            optimizer.addParameter(name, param);
+            optimizerParameterNames.put(param, name);
         }
 
         // Initialize replay buffer
         this.replayBuffer = new ExperienceReplayBuffer(this.replayBufferSize);
+    }
+
+    public void setSeed(long seed) {
+        this.random.setSeed(seed);
     }
 
     /**
@@ -143,7 +156,6 @@ public class DQN {
      * @return The selected action index
      */
     public int selectAction(NdArray state) {
-        Random random = new Random();
         if (random.nextDouble() < epsilon) {
             // Explore: select a random action
             return random.nextInt(actionCount);
@@ -200,7 +212,7 @@ public class DQN {
         }
 
         // Update target network periodically
-        if (totalSteps % targetUpdateFreq == 0) {
+        if (targetUpdateFreq > 0 && totalSteps % targetUpdateFreq == 0) {
             copyNetworkWeights(onlineNetwork, targetNetwork);
         }
     }
@@ -209,36 +221,15 @@ public class DQN {
      * Trains on a batch of samples from the replay buffer.
      */
     private void trainBatch() {
-        // Sample batch from replay buffer
-        ExperienceReplayBuffer.Transition[] batch = replayBuffer.sample(batchSize);
+        ExperienceReplayBuffer.Transition[] batch = replayBuffer.sample(batchSize, random);
+        int actualBatch = batch.length;
 
-        NdArray[] states = new NdArray[batchSize];
-        int[] actions = new int[batchSize];
-        double[] rewards = new double[batchSize];
-        NdArray[] nextStates = new NdArray[batchSize];
-        boolean[] dones = new boolean[batchSize];
-
-        for (int i = 0; i < batchSize; i++) {
-            states[i] = batch[i].state;
-            actions[i] = batch[i].action;
-            rewards[i] = batch[i].reward;
-            nextStates[i] = batch[i].nextState;
-            dones[i] = batch[i].done;
-        }
-
-        // Compute target Q-values using target network
-        NdArray[] targetQValues = new NdArray[batchSize];
-        for (int i = 0; i < batchSize; i++) {
-            NdArray nextState = nextStates[i];
-            double reward = rewards[i];
-            boolean done = dones[i];
-
-            if (done) {
-                // Terminal state: target is just the reward
-                targetQValues[i] = NdArray.array(new double[]{reward}, DType.FLOAT32);
+        double[] targets = new double[actualBatch];
+        for (int i = 0; i < actualBatch; i++) {
+            if (batch[i].done) {
+                targets[i] = batch[i].reward;
             } else {
-                // Non-terminal: target = r + γ * max_a' Q_target(s', a')
-                NdArray nextQValues = targetNetwork.forward(nextState);
+                NdArray nextQValues = targetNetwork.forward(batch[i].nextState);
                 double maxNextQ = Double.NEGATIVE_INFINITY;
                 Object nextQData = nextQValues.getData();
                 for (int a = 0; a < actionCount; a++) {
@@ -247,51 +238,56 @@ public class DQN {
                         maxNextQ = val;
                     }
                 }
-                double targetValue = reward + gamma * maxNextQ;
-                targetQValues[i] = NdArray.array(new double[]{targetValue}, DType.FLOAT32);
+                targets[i] = batch[i].reward + gamma * maxNextQ;
             }
         }
 
-        // Compute current Q-values using online network
-        NdArray[] currentQValues = new NdArray[batchSize];
-        for (int i = 0; i < batchSize; i++) {
-            NdArray qVals = onlineNetwork.forward(states[i]);
-            // Extract Q-value for the taken action
-            double qVal = ((Number) com.zifang.util.numpy.Array.get(qVals.getData(), actions[i])).doubleValue();
-            currentQValues[i] = NdArray.array(new double[]{qVal}, DType.FLOAT32);
+        // Stack states into [batch, stateDim] and run one batched forward pass.
+        float[] flatStates = new float[actualBatch * stateDim];
+        for (int i = 0; i < actualBatch; i++) {
+            NdArray state = batch[i].state;
+            Object data = state.getData();
+            if (state.size() != stateDim) {
+                throw new IllegalArgumentException("State size mismatch: expected " + stateDim + ", got " + state.size());
+            }
+            for (int d = 0; d < stateDim; d++) {
+                flatStates[i * stateDim + d] = ((Number) com.zifang.util.numpy.Array.get(data, d)).floatValue();
+            }
+        }
+        NdArray stackedStates = NdArray.array(flatStates, DType.FLOAT32).reshape(actualBatch, stateDim);
+        onlineNetwork.train();
+        NdArray qValues = onlineNetwork.forward(stackedStates);
+
+        // d(0.5*mean((Q(s,a)-target)^2))/dQ = (Q(s,a)-target)/batch
+        NdArray gradOutput = NdArray.zeros(qValues.getShape(), DType.FLOAT32);
+        Object qData = qValues.getData();
+        Object gradData = gradOutput.getData();
+        for (int i = 0; i < actualBatch; i++) {
+            int action = batch[i].action;
+            double currentQ = ((Number) com.zifang.util.numpy.Array.get(qData, i * actionCount + action)).doubleValue();
+            double grad = (currentQ - targets[i]) / actualBatch;
+            com.zifang.util.numpy.Array.set(gradData, i * actionCount + action, (float) grad);
         }
 
-        // Compute loss and gradients manually
-        // Loss = sum_i (Q_current(s_i,a_i) - Q_target(s_i,a_i))^2
+        onlineNetwork.backward(gradOutput);
+
+        // Transfer layer gradients into optimizer and apply the update.
         optimizer.zeroGrad();
-
-        double totalLoss = 0.0;
-        for (int i = 0; i < batchSize; i++) {
-            double currentQ = ((Number) com.zifang.util.numpy.Array.get(currentQValues[i].getData(), 0)).doubleValue();
-            double targetQ = ((Number) com.zifang.util.numpy.Array.get(targetQValues[i].getData(), 0)).doubleValue();
-            double loss = (currentQ - targetQ) * (currentQ - targetQ);
-            totalLoss += loss;
-
-            // Compute gradient of loss w.r.t. Q(s,a)
-            // dL/dQ = 2 * (Q - target)
-            double grad = 2.0 * (currentQ - targetQ);
-
-            // We need to backprop through the network to set gradients
-            // For simplicity, we use a simplified gradient computation
-            // In a full implementation, this would involve proper backprop
-            NdArray qVals = onlineNetwork.forward(states[i]);
-            Object qData = qVals.getData();
-
-            // Set gradients for all Q-values (only the action index will have non-zero contribution)
-            for (int a = 0; a < actionCount; a++) {
-                double qVal = ((Number) com.zifang.util.numpy.Array.get(qData, a)).doubleValue();
-                double gradLoss = (a == actions[i]) ? grad * (qVal - currentQ) / 1.0 : 0.0;
-                com.zifang.util.numpy.Array.set(qData, a, gradLoss);
+        for (int i = 0; i < onlineNetwork.size(); i++) {
+            Module module = onlineNetwork.get(i);
+            if (module instanceof Dense) {
+                Dense dense = (Dense) module;
+                NdArray weightGrad = dense.getGradient("weight");
+                NdArray biasGrad = dense.getGradient("bias");
+                if (weightGrad != null) {
+                    optimizer.setGradient(optimizerParameterNames.get(dense.getWeight()), weightGrad);
+                }
+                if (biasGrad != null) {
+                    optimizer.setGradient(optimizerParameterNames.get(dense.getBias()), biasGrad);
+                }
             }
         }
-
-        // Note: This is a simplified training step
-        // A full implementation would properly compute and apply gradients
+        optimizer.step();
     }
 
     /**
@@ -383,15 +379,13 @@ public class DQN {
         /**
          * Samples a batch of transitions from the buffer.
          */
-        public Transition[] sample(int batchSize) {
-            Transition[] batch = new Transition[batchSize];
-            Random random = new Random();
-
-            for (int i = 0; i < batchSize; i++) {
+        public Transition[] sample(int batchSize, Random random) {
+            int count = Math.min(batchSize, size);
+            Transition[] batch = new Transition[count];
+            for (int i = 0; i < count; i++) {
                 int idx = random.nextInt(size);
                 batch[i] = buffer[idx];
             }
-
             return batch;
         }
 

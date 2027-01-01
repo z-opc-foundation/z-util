@@ -3,7 +3,9 @@ package com.zifang.util.ml.tree;
 import com.zifang.util.numpy.DType;
 import com.zifang.util.numpy.NdArray;
 
+import java.util.Arrays;
 import java.util.Random;
+import java.util.TreeSet;
 
 /**
  * Random Forest ensemble classifier
@@ -11,11 +13,14 @@ import java.util.Random;
  * Aggregates predictions via majority vote
  */
 public class RandomForest {
+    private static final long DEFAULT_SEED = 42L;
     private int nEstimators;
     private int maxDepth;
     private int minSamplesSplit;
     private int maxFeatures;
     private DecisionTree[] trees;
+    private int[][] treeFeatureIndices;
+    private int[] classLabels;
     private Random random;
 
     /**
@@ -32,7 +37,11 @@ public class RandomForest {
         this.minSamplesSplit = minSamplesSplit;
         this.maxFeatures = maxFeatures;
         this.trees = new DecisionTree[nEstimators];
-        this.random = new Random();
+        this.random = new Random(DEFAULT_SEED);
+    }
+
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
     }
 
     /**
@@ -42,28 +51,41 @@ public class RandomForest {
      * @param y int[]类型参数
      */
     public void fit(NdArray X, int[] y) {
+        if (X.ndim() != 2) {
+            throw new IllegalArgumentException("X must be 2D");
+        }
         int nSamples = X.getShape().get(0);
         int nFeatures = X.getShape().get(1);
+        if (nSamples == 0 || nSamples != y.length) {
+            throw new IllegalArgumentException("X and y must be non-empty and have matching sample counts");
+        }
+        TreeSet<Integer> uniqueLabels = new TreeSet<>();
+        for (int label : y) {
+            uniqueLabels.add(label);
+        }
+        this.classLabels = new int[uniqueLabels.size()];
+        int idx = 0;
+        for (int label : uniqueLabels) {
+            classLabels[idx++] = label;
+        }
 
-        // Calculate maxFeatures if not specified (sqrt for classification)
         if (this.maxFeatures <= 0) {
-            this.maxFeatures = (int) Math.sqrt(nFeatures);
+            this.maxFeatures = Math.max(1, (int) Math.sqrt(nFeatures));
         }
         if (this.maxFeatures > nFeatures) {
             this.maxFeatures = nFeatures;
         }
 
         double[][] Xdata = toDouble2D(X);
+        this.treeFeatureIndices = new int[nEstimators][];
 
-        // Build each tree with bootstrap sample
         for (int i = 0; i < nEstimators; i++) {
-            // Create bootstrap sample
             int[] bootstrapIndices = bootstrapSample(nSamples);
             int[] featureIndices = randomFeatureIndices(nFeatures);
+            treeFeatureIndices[i] = featureIndices;
 
             double[][] XBootstrap = new double[nSamples][maxFeatures];
             int[] yBootstrap = new int[nSamples];
-
             for (int j = 0; j < nSamples; j++) {
                 int origIdx = bootstrapIndices[j];
                 yBootstrap[j] = y[origIdx];
@@ -72,7 +94,6 @@ public class RandomForest {
                 }
             }
 
-            // Create and train tree
             DecisionTree tree = new DecisionTree(maxDepth, minSamplesSplit, 1);
             NdArray XbootstrapNd = createNdArray(XBootstrap, nSamples, maxFeatures);
             tree.fit(XbootstrapNd, yBootstrap);
@@ -80,66 +101,81 @@ public class RandomForest {
         }
     }
 
-    /**
-     * predict方法。
-     * * @param X NdArray类型参数
-     *
-     * @return int[]类型返回值
-     */
+    private double[][] selectTreeFeatures(double[][] Xdata, int treeIndex) {
+        int[] featureIndices = treeFeatureIndices[treeIndex];
+        int nSamples = Xdata.length;
+        int nCols = featureIndices.length;
+        double[][] selected = new double[nSamples][nCols];
+        for (int i = 0; i < nSamples; i++) {
+            for (int j = 0; j < nCols; j++) {
+                selected[i][j] = Xdata[i][featureIndices[j]];
+            }
+        }
+        return selected;
+    }
+
+    private int labelIndex(int label) {
+        for (int i = 0; i < classLabels.length; i++) {
+            if (classLabels[i] == label) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     public int[] predict(NdArray X) {
         int nSamples = X.getShape().get(0);
-        int[][] predictions = new int[nEstimators][nSamples];
-
-        // Get predictions from all trees
-        for (int i = 0; i < nEstimators; i++) {
-            predictions[i] = trees[i].predict(X);
-        }
-
-        // Majority vote
+        double[][] Xdata = toDouble2D(X);
+        int nClasses = classLabels.length;
         int[] finalPredictions = new int[nSamples];
-        for (int i = 0; i < nSamples; i++) {
-            int[] votes = new int[trees[0].getNClasses()];
-            for (int j = 0; j < nEstimators; j++) {
-                votes[predictions[j][i]]++;
-            }
 
-            int maxVote = 0;
+        for (int i = 0; i < nSamples; i++) {
+            int[] votes = new int[nClasses];
+            for (int t = 0; t < nEstimators; t++) {
+                double[][] selected = selectTreeFeatures(Xdata, t);
+                NdArray selectedNd = createNdArray(selected, nSamples, selected[0].length);
+                int[] treePred = trees[t].predict(selectedNd);
+                int label = treePred[i];
+                int mapped = labelIndex(label);
+                if (mapped >= 0) {
+                    votes[mapped]++;
+                }
+            }
+            int maxVote = -1;
             int bestClass = 0;
-            for (int c = 0; c < votes.length; c++) {
+            for (int c = 0; c < nClasses; c++) {
                 if (votes[c] > maxVote) {
                     maxVote = votes[c];
                     bestClass = c;
                 }
             }
-            finalPredictions[i] = bestClass;
+            finalPredictions[i] = classLabels[bestClass];
         }
-
         return finalPredictions;
     }
 
-    /**
-     * predictProba方法。
-     * * @param X NdArray类型参数
-     *
-     * @return NdArray类型返回值
-     */
     public NdArray predictProba(NdArray X) {
         int nSamples = X.getShape().get(0);
-        int nClasses = trees[0].getNClasses();
+        double[][] Xdata = toDouble2D(X);
+        int nClasses = classLabels.length;
         double[][] avgProba = new double[nSamples][nClasses];
 
-        // Accumulate probabilities from all trees
-        for (int i = 0; i < nEstimators; i++) {
-            NdArray treeProba = trees[i].predictProba(X);
+        for (int t = 0; t < nEstimators; t++) {
+            double[][] selected = selectTreeFeatures(Xdata, t);
+            NdArray selectedNd = createNdArray(selected, nSamples, selected[0].length);
+            NdArray treeProba = trees[t].predictProba(selectedNd);
             double[][] probaData = toDouble2D(treeProba);
+            int[] treeLabels = trees[t].getClassLabels();
             for (int j = 0; j < nSamples; j++) {
-                for (int c = 0; c < nClasses; c++) {
-                    avgProba[j][c] += probaData[j][c];
+                for (int k = 0; k < treeLabels.length; k++) {
+                    int global = labelIndex(treeLabels[k]);
+                    if (global >= 0) {
+                        avgProba[j][global] += probaData[j][k];
+                    }
                 }
             }
         }
 
-        // Average and normalize
         for (int i = 0; i < nSamples; i++) {
             double sum = 0;
             for (int c = 0; c < nClasses; c++) {
@@ -151,7 +187,6 @@ public class RandomForest {
                 }
             }
         }
-
         return createNdArray(avgProba, nSamples, nClasses);
     }
 

@@ -7,6 +7,7 @@ import com.zifang.util.numpy.NdArray;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.TreeSet;
 
 /**
  * Bagging (Bootstrap Aggregating) ensemble classifier.
@@ -14,12 +15,13 @@ import java.util.Random;
  * and aggregates predictions via majority vote (classification) or averaging (regression).
  */
 public class Bagging {
+    private static final long DEFAULT_SEED = 42L;
     private int nEstimators;
     private int maxDepth;
     private int minSamplesSplit;
     private List<DecisionTree> estimators;
     private Random random;
-    private int nClasses;
+    private int[] classLabels;
     private boolean isRegression;
 
     /**
@@ -34,7 +36,11 @@ public class Bagging {
         this.maxDepth = maxDepth;
         this.minSamplesSplit = minSamplesSplit;
         this.estimators = new ArrayList<>();
-        this.random = new Random();
+        this.random = new Random(DEFAULT_SEED);
+    }
+
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
     }
 
     /**
@@ -45,12 +51,27 @@ public class Bagging {
      * @param y Training labels
      */
     public void fit(NdArray X, int[] y) {
+        if (X.ndim() != 2) {
+            throw new IllegalArgumentException("X must be 2D");
+        }
         int nSamples = X.getShape().get(0);
         int nFeatures = X.getShape().get(1);
+        if (nSamples == 0 || nSamples != y.length) {
+            throw new IllegalArgumentException("X and y must be non-empty and have matching sample counts");
+        }
 
         // Determine if regression (continuous labels) or classification
         this.isRegression = isRegressionLabels(y);
-        this.nClasses = findMaxValue(y) + 1;
+        TreeSet<Integer> uniqueLabels = new TreeSet<>();
+        for (int label : y) {
+            uniqueLabels.add(label);
+        }
+        this.classLabels = new int[uniqueLabels.size()];
+        int labelIdx = 0;
+        for (int label : uniqueLabels) {
+            classLabels[labelIdx++] = label;
+        }
+        this.estimators = new ArrayList<>();
 
         double[][] Xdata = toDouble2D(X);
 
@@ -84,33 +105,46 @@ public class Bagging {
      */
     public int[] predict(NdArray X) {
         int nSamples = X.getShape().get(0);
-        int[][] predictions = new int[nEstimators][nSamples];
+        int nLabels = classLabels.length;
+        int[][] predictions = new int[estimators.size()][nSamples];
 
         // Get predictions from all estimators
-        for (int i = 0; i < nEstimators; i++) {
+        for (int i = 0; i < estimators.size(); i++) {
             predictions[i] = estimators.get(i).predict(X);
         }
 
-        // Majority vote
+        // Majority vote over global class labels
         int[] finalPredictions = new int[nSamples];
         for (int i = 0; i < nSamples; i++) {
-            int[] votes = new int[nClasses];
-            for (int j = 0; j < nEstimators; j++) {
-                votes[predictions[j][i]]++;
+            int[] votes = new int[nLabels];
+            for (int j = 0; j < estimators.size(); j++) {
+                int mapped = labelIndex(predictions[j][i]);
+                if (mapped >= 0) {
+                    votes[mapped]++;
+                }
             }
 
-            int maxVote = 0;
+            int maxVote = -1;
             int bestClass = 0;
-            for (int c = 0; c < nClasses; c++) {
+            for (int c = 0; c < nLabels; c++) {
                 if (votes[c] > maxVote) {
                     maxVote = votes[c];
                     bestClass = c;
                 }
             }
-            finalPredictions[i] = bestClass;
+            finalPredictions[i] = classLabels[bestClass];
         }
 
         return finalPredictions;
+    }
+
+    private int labelIndex(int label) {
+        for (int i = 0; i < classLabels.length; i++) {
+            if (classLabels[i] == label) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -121,24 +155,35 @@ public class Bagging {
      */
     public NdArray predictProba(NdArray X) {
         int nSamples = X.getShape().get(0);
-        int nClasses = this.nClasses;
+        int nClasses = classLabels.length;
         double[][] avgProba = new double[nSamples][nClasses];
 
-        // Accumulate probabilities from all estimators
-        for (int i = 0; i < nEstimators; i++) {
-            NdArray treeProba = estimators.get(i).predictProba(X);
+        // Accumulate probabilities from all estimators, aligned to global labels
+        for (int i = 0; i < estimators.size(); i++) {
+            DecisionTree tree = estimators.get(i);
+            NdArray treeProba = tree.predictProba(X);
             double[][] probaData = toDouble2D(treeProba);
+            int[] treeLabels = tree.getClassLabels();
             for (int j = 0; j < nSamples; j++) {
-                for (int c = 0; c < nClasses; c++) {
-                    avgProba[j][c] += probaData[j][c];
+                for (int k = 0; k < treeLabels.length; k++) {
+                    int global = labelIndex(treeLabels[k]);
+                    if (global >= 0) {
+                        avgProba[j][global] += probaData[j][k];
+                    }
                 }
             }
         }
 
-        // Average
+        // Average (renormalize if some classes are absent from a tree)
         for (int i = 0; i < nSamples; i++) {
+            double sum = 0;
             for (int c = 0; c < nClasses; c++) {
-                avgProba[i][c] /= nEstimators;
+                sum += avgProba[i][c];
+            }
+            if (sum > 0) {
+                for (int c = 0; c < nClasses; c++) {
+                    avgProba[i][c] /= sum;
+                }
             }
         }
 

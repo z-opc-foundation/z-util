@@ -1,13 +1,15 @@
 package com.zifang.util.ml.nnet;
 
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 神经元
  */
 public class Neuron {
 
-    private static final Random RANDOM = new Random();
+    private static final AtomicLong SEED_COUNTER = new AtomicLong(42L);
+    private final Random random = new Random(SEED_COUNTER.getAndIncrement());
     private final double[] weights;
     private final double bias;
     private double output;
@@ -21,14 +23,14 @@ public class Neuron {
     public Neuron(int inputCount) {
         this.weights = new double[inputCount];
         initializeWeights();
-        this.bias = RANDOM.nextDouble() * 2 - 1;
+        this.bias = random.nextDouble() * 2 - 1;
     }
 
     private void initializeWeights() {
         // Xavier初始化
         double limit = Math.sqrt(6.0 / (weights.length + 1));
         for (int i = 0; i < weights.length; i++) {
-            weights[i] = RANDOM.nextDouble() * 2 * limit - limit;
+            weights[i] = random.nextDouble() * 2 * limit - limit;
         }
     }
 

@@ -14,6 +14,7 @@ import java.util.Random;
  * 4. Points with s > threshold are anomalies
  */
 public class IsolationForest {
+    private static final long DEFAULT_SEED = 42L;
 
     private int nEstimators;
     private int maxSamples;
@@ -34,9 +35,13 @@ public class IsolationForest {
         this.nEstimators = nEstimators;
         this.maxSamples = maxSamples;
         this.contamination = contamination;
-        this.random = new Random();
+        this.random = new Random(DEFAULT_SEED);
         this.maxDepth = (int) Math.ceil(Math.log(maxSamples) / Math.log(2));
         this.trees = new IsolationTree[nEstimators];
+    }
+
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
     }
 
     /**
@@ -109,7 +114,7 @@ public class IsolationForest {
 
         // Find min and max for this feature among samples
         double minVal = Double.MAX_VALUE;
-        double maxVal = Double.MAX_VALUE;
+        double maxVal = Double.NEGATIVE_INFINITY;
         double[] featureValues = new double[size];
 
         for (int i = 0; i < size; i++) {

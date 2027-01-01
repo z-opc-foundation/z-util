@@ -12,7 +12,8 @@ import java.util.List;
 public class Sequential extends Module {
 
     private final List<Module> modules = new ArrayList<>();
-    private final List<NdArray> intermediateInputs = new ArrayList<>();
+    private final List<List<String>> moduleParameterKeys = new ArrayList<>();
+    private final List<List<String>> moduleParameterNames = new ArrayList<>();
 
     /**
      * Sequential方法。
@@ -28,10 +29,18 @@ public class Sequential extends Module {
      * Adds a module to the sequential container
      */
     public void add(Module module) {
+        int moduleIndex = modules.size();
         modules.add(module);
-        for (NdArray param : module.parameters()) {
-            registerParameter("sequential_param", param);
+        List<String> keys = new ArrayList<>();
+        List<String> childNames = new ArrayList<>();
+        for (java.util.Map.Entry<String, NdArray> entry : module.namedParameters().entrySet()) {
+            String key = "m" + moduleIndex + "." + entry.getKey();
+            registerParameter(key, entry.getValue());
+            keys.add(key);
+            childNames.add(entry.getKey());
         }
+        moduleParameterKeys.add(keys);
+        moduleParameterNames.add(childNames);
     }
 
     @Override
@@ -41,13 +50,9 @@ public class Sequential extends Module {
      * @return NdArray类型返回值
      */
     public NdArray forward(NdArray input) {
-        intermediateInputs.clear();
         NdArray current = input;
-        intermediateInputs.add(current.copy());
-
         for (Module module : modules) {
             current = module.forward(current);
-            intermediateInputs.add(current.copy());
         }
         return current;
     }
@@ -66,7 +71,24 @@ public class Sequential extends Module {
             Module module = modules.get(i);
             grad = module.backward(grad);
         }
+        // Expose child gradients under this container's registered parameter names
+        for (int i = 0; i < modules.size(); i++) {
+            Module module = modules.get(i);
+            List<String> keys = moduleParameterKeys.get(i);
+            List<String> childNames = moduleParameterNames.get(i);
+            for (int k = 0; k < keys.size(); k++) {
+                gradients.put(keys.get(k), module.getGradient(childNames.get(k)));
+            }
+        }
         return grad;
+    }
+
+    @Override
+    public void zeroGrad() {
+        super.zeroGrad();
+        for (Module module : modules) {
+            module.zeroGrad();
+        }
     }
 
     @Override

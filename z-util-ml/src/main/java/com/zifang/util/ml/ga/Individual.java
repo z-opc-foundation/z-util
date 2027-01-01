@@ -1,15 +1,23 @@
 package com.zifang.util.ml.ga;
 
 import java.util.Objects;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.Random;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 个体 - 代表种群中的单个成员
  */
 public class Individual {
 
+    private static final AtomicLong SEED_COUNTER = new AtomicLong(42L);
     private final Object[] chromosome;
     private double fitness = -1;
+    private Random random = new Random(SEED_COUNTER.getAndIncrement());
+
+    /** Sets the seed for this individual's gene randomization RNG. */
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
+    }
 
     /**
      * 构造一个具有指定染色体长度的个体
@@ -83,7 +91,6 @@ public class Individual {
      */
     public void randomize() {
         Class<?> geneType = detectGeneType();
-        ThreadLocalRandom random = ThreadLocalRandom.current();
         for (int i = 0; i < chromosome.length; i++) {
             Object existing = chromosome[i];
             Class<?> type = existing != null ? existing.getClass() : geneType;

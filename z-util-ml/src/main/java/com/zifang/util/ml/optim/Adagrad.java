@@ -52,47 +52,36 @@ public class Adagrad extends Optimizer {
     }
 
     @Override
-    /**
-     * step方法。
-     */
     public void step() {
         for (String name : parameters.keySet()) {
             NdArray param = parameters.get(name);
             NdArray grad = gradients.get(name);
-
             if (grad == null) {
                 continue;
             }
-
+            requireSameShape(param, grad, "Adagrad");
+            Object pd = param.getData();
+            Object gd = grad.getData();
+            int n = param.size();
             String sumKey = "grad_sum_" + name;
-
             NdArray gradSum = state.get(sumKey);
-
             if (gradSum == null) {
-                // Initialize accumulator with zeros (Adagrad standard initialization)
-                gradSum = NdArray.zeros(param.getShape(), DType.FLOAT64);
+                gradSum = NdArray.zeros(param.getShape(), param.getDtype());
+                if (initialAccumulatorValue != 0.0) {
+                    Object initData = gradSum.getData();
+                    for (int i = 0; i < n; i++) setElem(initData, i, initialAccumulatorValue);
+                }
                 state.put(sumKey, gradSum);
             }
-
-            // Apply weight decay if specified
-            NdArray effectiveGrad = grad;
-            if (weightDecay > 0) {
-                effectiveGrad = add(scalarOp(param, weightDecay), grad);
+            Object sumData = gradSum.getData();
+            for (int i = 0; i < n; i++) {
+                double p = elem(pd, i);
+                double eg = elem(gd, i) + weightDecay * p;
+                double acc = elem(sumData, i) + eg * eg;
+                setElem(sumData, i, acc);
+                double update = eg / (Math.sqrt(acc) + eps);
+                setElem(pd, i, p - learningRate * update);
             }
-
-            // grad_sum = grad_sum + grad^2
-            NdArray gradSquared = multiply(effectiveGrad, effectiveGrad);
-            NdArray newGradSum = add(gradSum, gradSquared);
-            state.put(sumKey, newGradSum);
-
-            // Compute update: grad / (sqrt(grad_sum) + eps)
-            NdArray denom = addScalar(sqrt(newGradSum), eps);
-            NdArray update = divide(effectiveGrad, denom);
-
-            // param = param - lr * update
-            param = subtract(param, scalarOp(update, learningRate));
-
-            parameters.put(name, param);
         }
     }
 

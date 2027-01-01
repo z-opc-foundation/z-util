@@ -64,53 +64,50 @@ public class SGD extends Optimizer {
     }
 
     @Override
-    /**
-     * step方法。
-     */
     public void step() {
         for (String name : parameters.keySet()) {
             NdArray param = parameters.get(name);
             NdArray grad = gradients.get(name);
-
             if (grad == null) {
                 continue;
             }
-
-            String momentumKey = "momentum_buffer_" + name;
-
-            // Apply weight decay (L2 regularization)
-            NdArray effectiveGrad = grad;
-            if (weightDecay > 0) {
-                effectiveGrad = add(multiply(param, weightDecay), grad);
-            }
-
+            requireSameShape(param, grad, "SGD");
+            Object pd = param.getData();
+            Object gd = grad.getData();
+            int n = param.size();
+            double wd = weightDecay;
             if (momentum > 0) {
+                String momentumKey = "momentum_buffer_" + name;
                 NdArray buf = state.get(momentumKey);
-
                 if (buf == null) {
                     buf = NdArray.zeros(param.getShape(), param.getDtype());
+                    Object bd = buf.getData();
+                    for (int i = 0; i < n; i++) {
+                        double eg = elem(gd, i) + wd * elem(pd, i);
+                        setElem(bd, i, eg);
+                    }
                     state.put(momentumKey, buf);
-                }
-
-                if (nesterov) {
-                    // Nesterov: buf = momentum * buf + grad; update = momentum * buf + lr * grad
-                    multiplyInPlace(buf, momentum);
-                    addInPlace(buf, effectiveGrad);
-                    multiplyInPlace(buf, momentum);
-                    addInPlace(buf, effectiveGrad);
-                    multiplyInPlace(buf, learningRate);
-                    subtractInPlace(param, buf);
                 } else {
-                    // Standard momentum: buf = momentum * buf + grad; param = param - lr * buf
-                    multiplyInPlace(buf, momentum);
-                    addInPlace(buf, effectiveGrad);
-                    multiplyInPlace(buf, learningRate);
-                    subtractInPlace(param, buf);
+                    requireSameShape(buf, param, "SGD momentum buffer");
+                    Object bd = buf.getData();
+                    double decay = momentum;
+                    double damp = 1.0 - dampening;
+                    for (int i = 0; i < n; i++) {
+                        double eg = elem(gd, i) + wd * elem(pd, i);
+                        setElem(bd, i, decay * elem(bd, i) + damp * eg);
+                    }
+                }
+                Object bd = buf.getData();
+                for (int i = 0; i < n; i++) {
+                    double eg = elem(gd, i) + wd * elem(pd, i);
+                    double direction = nesterov ? eg + momentum * elem(bd, i) : elem(bd, i);
+                    setElem(pd, i, elem(pd, i) - learningRate * direction);
                 }
             } else {
-                // Simple gradient descent: param = param - lr * grad
-                multiplyInPlace(effectiveGrad, learningRate);
-                subtractInPlace(param, effectiveGrad);
+                for (int i = 0; i < n; i++) {
+                    double eg = elem(gd, i) + wd * elem(pd, i);
+                    setElem(pd, i, elem(pd, i) - learningRate * eg);
+                }
             }
         }
     }

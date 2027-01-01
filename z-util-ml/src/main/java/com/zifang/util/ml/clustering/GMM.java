@@ -15,6 +15,7 @@ import java.util.Random;
  * Uses NdArray for matrix operations where possible.
  */
 public class GMM {
+    private static final long DEFAULT_SEED = 42L;
     private int nComponents;
     private int maxIterations;
     private double tolerance;
@@ -27,6 +28,7 @@ public class GMM {
     private double[][] Xdata;
     private int nSamples;
     private int nFeatures;
+    private Random random;
 
     /**
      * GMM方法。
@@ -39,6 +41,11 @@ public class GMM {
         this.nComponents = nComponents;
         this.maxIterations = maxIterations;
         this.tolerance = tolerance;
+        this.random = new Random(DEFAULT_SEED);
+    }
+
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
     }
 
     /**
@@ -109,34 +116,30 @@ public class GMM {
      */
     public NdArray predictProba(NdArray X) {
         double[][] Xtest = toDouble2D(X);
+        if (Xtest.length > 0 && Xtest[0].length != nFeatures) {
+            throw new IllegalArgumentException("Expected " + nFeatures + " features, got " + Xtest[0].length);
+        }
         double[][] probs = computeLogLikelihood(Xtest);
+        int nTest = Xtest.length;
+        double[][] result = new double[nTest][nComponents];
 
-        // Convert from log-likelihood to probabilities
-        // Apply log-sum-exp trick for numerical stability
-        double[][] result = new double[nSamples][nComponents];
-
-        for (int i = 0; i < nSamples; i++) {
-            // Find max for numerical stability
+        for (int i = 0; i < nTest; i++) {
             double maxLog = probs[i][0];
             for (int k = 1; k < nComponents; k++) {
                 if (probs[i][k] > maxLog) {
                     maxLog = probs[i][k];
                 }
             }
-
-            // Compute softmax
             double sum = 0.0;
             for (int k = 0; k < nComponents; k++) {
                 probs[i][k] = Math.exp(probs[i][k] - maxLog);
                 sum += probs[i][k];
             }
-
             for (int k = 0; k < nComponents; k++) {
                 result[i][k] = probs[i][k] / sum;
             }
         }
-
-        return NdArray.array(flatten2D(result), DType.FLOAT64).reshape(nSamples, nComponents);
+        return NdArray.array(flatten2D(result), DType.FLOAT64).reshape(nTest, nComponents);
     }
 
     /**
@@ -275,7 +278,7 @@ public class GMM {
      * Initialize GMM parameters using k-means for better initial placement.
      */
     private void initializeParameters() {
-        Random rand = new Random();
+        Random rand = this.random;
 
         // Use k-means++ style initialization
         this.means = new double[nComponents][nFeatures];

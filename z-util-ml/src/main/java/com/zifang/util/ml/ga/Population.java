@@ -19,7 +19,7 @@ public class Population {
      */
     public Population() {
         this.individuals = new ArrayList<>();
-        this.random = new Random();
+        this.random = new Random(42L);
     }
 
     /**
@@ -29,7 +29,7 @@ public class Population {
      */
     public Population(int size) {
         this.individuals = new ArrayList<>(size);
-        this.random = new Random();
+        this.random = new Random(42L);
     }
 
     /**
@@ -37,6 +37,10 @@ public class Population {
      *
      * @param individual 要添加的个体
      */
+    public void setSeed(long seed) {
+        this.random.setSeed(seed);
+    }
+
     public void addIndividual(Individual individual) {
         individuals.add(individual);
     }

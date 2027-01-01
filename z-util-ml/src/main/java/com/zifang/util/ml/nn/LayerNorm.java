@@ -18,6 +18,8 @@ public class LayerNorm extends Module {
     private NdArray bias;    // Shift parameter
     private NdArray savedMean;
     private NdArray savedInput;
+    private NdArray weightGrad;
+    private NdArray biasGrad;
 
     /**
      * LayerNorm方法。
@@ -34,6 +36,9 @@ public class LayerNorm extends Module {
      * @param eps float类型参数
      */
     public LayerNorm(int normalizedShape, float eps) {
+        if (normalizedShape <= 0) {
+            throw new IllegalArgumentException("normalizedShape must be positive");
+        }
         this.normalizedShape = normalizedShape;
         this.eps = eps;
 
@@ -51,9 +56,12 @@ public class LayerNorm extends Module {
      * @return NdArray类型返回值
      */
     public NdArray forward(NdArray input) {
+        if (input.ndim() < 1 || input.getShape().get(input.ndim() - 1) != normalizedShape) {
+            throw new IllegalArgumentException(
+                    "Last dimension must equal normalizedShape " + normalizedShape);
+        }
         savedInput = input.copy();
 
-        int ndim = input.ndim();
         int featureSize = normalizedShape;
 
         // Calculate the size of the normalized part
@@ -144,109 +152,84 @@ public class LayerNorm extends Module {
     }
 
     @Override
-    /**
-     * backward方法。
-     *      * @param gradOutput NdArray类型参数
-     * @return NdArray类型返回值
-     */
     public NdArray backward(NdArray gradOutput) {
-        int totalSize = gradOutput.size();
-        int batchSize = totalSize / normalizedShape;
+        if (savedInput == null) {
+            throw new IllegalStateException("forward must be called before backward");
+        }
+        if (gradOutput.size() != savedInput.size()) {
+            throw new IllegalArgumentException("gradOutput shape must match input shape");
+        }
+        int featureSize = normalizedShape;
+        int totalSize = savedInput.size();
+        int batchSize = totalSize / featureSize;
 
         Object gOutData = gradOutput.getData();
         Object inData = savedInput.getData();
-        Object gInData = NdArray.zeros(gradOutput.getShape(), DType.FLOAT32).getData();
         Object wData = weight.getData();
-
-        float[] meanArr = new float[savedMean.size()];
-        Object mData = savedMean.getData();
-        for (int i = 0; i < meanArr.length; i++) {
-            meanArr[i] = ((Number) com.zifang.util.numpy.Array.get(mData, i)).floatValue();
-        }
-
-        // Gradient w.r.t. weight and bias
-        float[] wGrad = new float[normalizedShape];
-        float[] bGrad = new float[normalizedShape];
-
-        for (int b = 0; b < batchSize; b++) {
-            float mean = meanArr[b];
-
-            // First compute normalized input
-            float sumVar = 0.0f;
-            for (int i = 0; i < normalizedShape; i++) {
-                int idx = b * normalizedShape + i;
-                float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                sumVar += (val - mean) * (val - mean);
-            }
-            float var = sumVar / normalizedShape;
-            float std = (float) Math.sqrt(var + eps);
-
-            for (int i = 0; i < normalizedShape; i++) {
-                int idx = b * normalizedShape + i;
-                float x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                float xNorm = (x - mean) / std;
-                float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).floatValue();
-                float w = ((Number) com.zifang.util.numpy.Array.get(wData, i)).floatValue();
-
-                wGrad[i] += gOut * xNorm;
-                bGrad[i] += gOut;
-            }
-        }
-
-        // Gradient w.r.t. input
         NdArray gradInput = NdArray.zeros(savedInput.getShape(), DType.FLOAT32);
         Object giData = gradInput.getData();
+        NdArray localWGrad = NdArray.zeros(weight.getShape(), DType.FLOAT32);
+        NdArray localBGrad = NdArray.zeros(bias.getShape(), DType.FLOAT32);
+        Object wgData = localWGrad.getData();
+        Object bgData = localBGrad.getData();
+
+        double[] dy = new double[featureSize];
+        double[] xNorm = new double[featureSize];
 
         for (int b = 0; b < batchSize; b++) {
-            float mean = meanArr[b];
-
-            float sumVar = 0.0f;
-            for (int i = 0; i < normalizedShape; i++) {
-                int idx = b * normalizedShape + i;
-                float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                sumVar += (val - mean) * (val - mean);
+            double mean = 0.0;
+            for (int i = 0; i < featureSize; i++) {
+                mean += ((Number) com.zifang.util.numpy.Array.get(inData, b * featureSize + i)).doubleValue();
             }
-            float var = sumVar / normalizedShape;
-            float std = (float) Math.sqrt(var + eps);
-            float std3 = std * std * std;
-
-            // Sum over output gradients weighted by gamma
-            float[] weightedSum = new float[normalizedShape];
-            for (int i = 0; i < normalizedShape; i++) {
-                int idx = b * normalizedShape + i;
-                float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).floatValue();
-                float w = ((Number) com.zifang.util.numpy.Array.get(wData, i)).floatValue();
-                weightedSum[i] = gOut * w;
+            mean /= featureSize;
+            double var = 0.0;
+            for (int i = 0; i < featureSize; i++) {
+                double x = ((Number) com.zifang.util.numpy.Array.get(inData, b * featureSize + i)).doubleValue();
+                double d = x - mean;
+                var += d * d;
             }
+            var /= featureSize;
+            double std = Math.sqrt(var + eps);
 
-            float dMean = 0.0f;
-            for (int i = 0; i < normalizedShape; i++) {
-                dMean += weightedSum[i];
+            double meanDy = 0.0;
+            double meanDyXNorm = 0.0;
+            for (int i = 0; i < featureSize; i++) {
+                int idx = b * featureSize + i;
+                double x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).doubleValue();
+                double xn = (x - mean) / std;
+                double gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).doubleValue();
+                double g = ((Number) com.zifang.util.numpy.Array.get(wData, i)).doubleValue();
+                double d = gOut * g;
+                xNorm[i] = xn;
+                dy[i] = d;
+                meanDy += d;
+                meanDyXNorm += d * xn;
+                double wg = ((Number) com.zifang.util.numpy.Array.get(wgData, i)).doubleValue();
+                double bg = ((Number) com.zifang.util.numpy.Array.get(bgData, i)).doubleValue();
+                com.zifang.util.numpy.Array.set(wgData, i, (float) (wg + gOut * xn));
+                com.zifang.util.numpy.Array.set(bgData, i, (float) (bg + gOut));
             }
-            dMean /= std;
-
-            float dVar = 0.0f;
-            for (int i = 0; i < normalizedShape; i++) {
-                int idx = b * normalizedShape + i;
-                float x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                dVar += weightedSum[i] * (x - mean);
-            }
-            dVar *= -0.5f * Math.pow(std, -3);
-
-            for (int i = 0; i < normalizedShape; i++) {
-                int idx = b * normalizedShape + i;
-                float x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
-                float xCentered = x - mean;
-
-                float part1 = weightedSum[i] / std;
-                float part2 = dVar * 2 * xCentered / normalizedShape;
-                float part3 = dMean / normalizedShape;
-
-                com.zifang.util.numpy.Array.set(giData, idx, part1 + part2 + part3);
+            meanDy /= featureSize;
+            meanDyXNorm /= featureSize;
+            for (int i = 0; i < featureSize; i++) {
+                int idx = b * featureSize + i;
+                double dx = (dy[i] - meanDy - xNorm[i] * meanDyXNorm) / std;
+                com.zifang.util.numpy.Array.set(giData, idx, (float) dx);
             }
         }
-
+        weightGrad = localWGrad;
+        biasGrad = localBGrad;
+        storeGradient("weight", weightGrad);
+        storeGradient("bias", biasGrad);
         return gradInput;
+    }
+
+    public NdArray getWeightGrad() {
+        return weightGrad;
+    }
+
+    public NdArray getBiasGrad() {
+        return biasGrad;
     }
 
     /**

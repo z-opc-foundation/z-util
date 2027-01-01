@@ -43,7 +43,7 @@ public class VAE extends Module {
     public VAE(int inputDim, int latentDim, int[] hiddenDims) {
         this.inputDim = inputDim;
         this.latentDim = latentDim;
-        this.random = new Random();
+        this.random = new Random(42L);
 
         buildEncoder(inputDim, hiddenDims, latentDim);
         buildDecoder(latentDim, hiddenDims, inputDim);
@@ -146,7 +146,7 @@ public class VAE extends Module {
                 float logVarVal = ((Number) com.zifang.util.numpy.Array.get(logVarData, b * latentDim + i)).floatValue();
                 float std = (float) Math.sqrt(Math.exp(logVarVal));
 
-                double u1 = random.nextDouble();
+                double u1 = Math.max(random.nextDouble(), Double.MIN_VALUE);
                 double u2 = random.nextDouble();
                 double epsilon = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
 

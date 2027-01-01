@@ -22,6 +22,7 @@ public class PCA {
     private NdArray principalComponents;  // Eigenvectors (loading vectors)
     private NdArray mean;                   // Training set mean
     private NdArray explainedVariance;      // Eigenvalues
+    private double totalVariance;
 
     /**
      * Constructor with number of components
@@ -38,8 +39,17 @@ public class PCA {
      * @param X Training data of shape [n_samples, n_features]
      */
     public void fit(NdArray X) {
+        if (X.ndim() != 2) {
+            throw new IllegalArgumentException("X must be 2D");
+        }
         int nSamples = X.getShape().get(0);
         int nFeatures = X.getShape().get(1);
+        if (nComponents <= 0) {
+            throw new IllegalArgumentException("nComponents must be positive");
+        }
+        if (nComponents > nFeatures) {
+            throw new IllegalArgumentException("nComponents=" + nComponents + " cannot exceed nFeatures=" + nFeatures);
+        }
 
         // Convert to double[][] for processing
         double[][] Xdata = toDouble2D(X);
@@ -93,11 +103,12 @@ public class PCA {
         NdArray S = svdResult[1];  // Singular values
         NdArray Vt = svdResult[2]; // V^T
 
-        // Eigenvalues are squared singular values
+        // For a symmetric PSD covariance matrix, singular values ARE eigenvalues
+        // (covariance = V S V^T), do not square them again.
         double[] eigenvalues = new double[nFeatures];
         for (int i = 0; i < nFeatures; i++) {
             double s = ((Number) S.get(i, i)).doubleValue();
-            eigenvalues[i] = s * s;
+            eigenvalues[i] = Math.max(0.0, s);
         }
 
         // Principal components are eigenvectors (rows of Vt)
@@ -122,6 +133,11 @@ public class PCA {
         this.principalComponents = NdArray.create(flatten2D(sortedComponents), DType.FLOAT64,
                 new com.zifang.util.numpy.Shape(nComponents, nFeatures));
         this.explainedVariance = NdArray.array(sortedEigenvalues, DType.FLOAT64).reshape(nComponents);
+        double total = 0.0;
+        for (double eigenvalue : eigenvalues) {
+            total += eigenvalue;
+        }
+        this.totalVariance = total;
     }
 
     /**
@@ -131,10 +147,19 @@ public class PCA {
      * @return Transformed data of shape [n_samples, n_components]
      */
     public NdArray transform(NdArray X) {
-        // Center data
+        if (principalComponents == null || mean == null) {
+            throw new IllegalStateException("PCA must be fitted before transform");
+        }
+        if (X.ndim() != 2) {
+            throw new IllegalArgumentException("X must be 2D");
+        }
         double[][] Xdata = toDouble2D(X);
         int nSamples = Xdata.length;
         int nFeatures = Xdata[0].length;
+        int trainedFeatures = principalComponents.getShape().get(1);
+        if (nFeatures != trainedFeatures) {
+            throw new IllegalArgumentException("Expected " + trainedFeatures + " features, got " + nFeatures);
+        }
 
         double[] meanVec = new double[nFeatures];
         for (int j = 0; j < nFeatures; j++) {
@@ -184,8 +209,17 @@ public class PCA {
      * @return Original space data of shape [n_samples, n_features]
      */
     public NdArray inverseTransform(NdArray X) {
+        if (principalComponents == null || mean == null) {
+            throw new IllegalStateException("PCA must be fitted before inverseTransform");
+        }
+        if (X.ndim() != 2) {
+            throw new IllegalArgumentException("X must be 2D");
+        }
         double[][] Xdata = toDouble2D(X);
         int nSamples = Xdata.length;
+        if (nSamples > 0 && Xdata[0].length != nComponents) {
+            throw new IllegalArgumentException("Expected " + nComponents + " components, got " + Xdata[0].length);
+        }
 
         // Project back: X_original = X_transformed * PC + mean
         double[][] pcData = toDouble2D(principalComponents);
@@ -229,22 +263,16 @@ public class PCA {
      * Get total explained variance ratio
      */
     public double getExplainedVarianceRatio() {
-        double totalVariance = 0.0;
+        if (explainedVariance == null || totalVariance <= 0.0) {
+            return 0.0;
+        }
         double retainedVariance = 0.0;
-
         Object data = explainedVariance.getData();
         int n = explainedVariance.size();
-
-        if (data instanceof double[]) {
-            double[] d = (double[]) data;
-            for (int i = 0; i < n; i++) {
-                retainedVariance += d[i];
-            }
+        for (int i = 0; i < n; i++) {
+            retainedVariance += ((Number) com.zifang.util.numpy.Array.get(data, i)).doubleValue();
         }
-
-        // Approximate total variance from explained variance
-        // In practice, you'd compute this from the full eigenvalue set
-        return retainedVariance / (retainedVariance * 1.5); // Simplified ratio
+        return retainedVariance / totalVariance;
     }
 
     /**

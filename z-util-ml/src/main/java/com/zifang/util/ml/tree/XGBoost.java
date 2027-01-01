@@ -3,13 +3,20 @@ package com.zifang.util.ml.tree;
 import com.zifang.util.numpy.DType;
 import com.zifang.util.numpy.NdArray;
 
+import java.util.Arrays;
 import java.util.Random;
+import java.util.TreeSet;
 
 /**
- * Gradient Boosting (simplified XGBoost-style)
- * Uses gradient descent for boosting with second-order gradient information
+ * Gradient Boosting (simplified XGBoost-style) with second-order gradient information.
+ * <p>
+ * Binary and multi-class classification use the softmax objective. Each boosting
+ * round fits one regression tree per class on the negative gradient / hessian
+ * pseudo-residuals. Leaf values are -sum(g)/(sum(h)+lambda).
  */
 public class XGBoost {
+    private static final long DEFAULT_SEED = 42L;
+
     private int nEstimators;
     private double learningRate;
     private int maxDepth;
@@ -22,20 +29,9 @@ public class XGBoost {
     private double[] weights;
     private int nClasses;
     private int nFeatures;
+    private int[] classLabels;
     private Random random;
 
-    /**
-     * XGBoost方法。
-     * * @param nEstimators int类型参数
-     *
-     * @param learningRate    double类型参数
-     * @param maxDepth        int类型参数
-     * @param minChildWeight  int类型参数
-     * @param subsample       double类型参数
-     * @param colsampleBytree double类型参数
-     * @param lambda          double类型参数
-     * @param alpha           double类型参数
-     */
     public XGBoost(int nEstimators, double learningRate, int maxDepth, int minChildWeight,
                    double subsample, double colsampleBytree, double lambda, double alpha) {
         this.nEstimators = nEstimators;
@@ -46,113 +42,105 @@ public class XGBoost {
         this.colsampleBytree = colsampleBytree;
         this.lambda = lambda;
         this.alpha = alpha;
-        this.random = new Random();
+        this.random = new Random(DEFAULT_SEED);
     }
 
-    /**
-     * fit方法。
-     * * @param X NdArray类型参数
-     *
-     * @param y int[]类型参数
-     */
-    public void fit(NdArray X, int[] y) {
-        int nSamples = X.getShape().get(0);
-        this.nFeatures = X.getShape().get(1);
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
+    }
 
-        // Find number of classes
-        this.nClasses = findMaxValue(y) + 1;
+    public void fit(NdArray X, int[] y) {
+        if (X.ndim() != 2) {
+            throw new IllegalArgumentException("X must be 2D");
+        }
+        int nSamples = X.getShape().get(0);
+        int nFeat = X.getShape().get(1);
+        if (nSamples != y.length || nSamples == 0) {
+            throw new IllegalArgumentException("X and y sample counts must match and be non-empty");
+        }
+        this.nFeatures = nFeat;
+
+        TreeSet<Integer> uniqueLabels = new TreeSet<>();
+        for (int label : y) {
+            uniqueLabels.add(label);
+        }
+        this.classLabels = new int[uniqueLabels.size()];
+        int idx = 0;
+        for (int label : uniqueLabels) {
+            classLabels[idx++] = label;
+        }
+        this.nClasses = classLabels.length;
 
         double[][] Xdata = toDouble2D(X);
-
-        // Convert labels to one-hot encoding for multi-class
         double[][] yOneHot = new double[nSamples][nClasses];
         for (int i = 0; i < nSamples; i++) {
-            yOneHot[i][y[i]] = 1.0;
+            int cls = classIndex(y[i]);
+            yOneHot[i][cls] = 1.0;
         }
 
         this.trees = new RegressionTree[nEstimators * nClasses];
         this.weights = new double[nClasses];
-
-        // Initialize predictions to zero
         double[][] f = new double[nSamples][nClasses];
-        for (int c = 0; c < nClasses; c++) {
-            weights[c] = 0.0;
-        }
 
-        // Train each class as binary classification problem
-        for (int c = 0; c < nClasses; c++) {
-            double[] yBinary = new double[nSamples];
+        for (int iter = 0; iter < nEstimators; iter++) {
+            // Softmax probabilities at the current raw scores.
+            double[][] probs = new double[nSamples][nClasses];
             for (int i = 0; i < nSamples; i++) {
-                yBinary[i] = yOneHot[i][c];
+                double max = f[i][0];
+                for (int c = 1; c < nClasses; c++) {
+                    max = Math.max(max, f[i][c]);
+                }
+                double sum = 0.0;
+                for (int c = 0; c < nClasses; c++) {
+                    probs[i][c] = Math.exp(f[i][c] - max);
+                    sum += probs[i][c];
+                }
+                for (int c = 0; c < nClasses; c++) {
+                    probs[i][c] /= sum;
+                }
             }
 
-            for (int iter = 0; iter < nEstimators; iter++) {
-                // Compute gradients (pseudo-residuals)
-                double[] gradients = new double[nSamples];
-                double[] hessians = new double[nSamples];
+            int sampleSize = Math.max(1, (int) Math.round(nSamples * subsample));
+            sampleSize = Math.min(sampleSize, nSamples);
+            int[] sampleIndices = subsampleIndices(nSamples, sampleSize);
+            int nSelectedFeatures = Math.max(1, Math.min(nFeatures,
+                    (int) Math.round(nFeatures * colsampleBytree)));
+            int[] featureIndices = selectRandomFeatures(nFeatures, nSelectedFeatures);
 
-                for (int i = 0; i < nSamples; i++) {
-                    double pred = sigmoid(f[i][c]);
-                    double label = yBinary[i];
-                    gradients[i] = pred - label;  // First derivative
-                    hessians[i] = pred * (1 - pred) + lambda;  // Second derivative with L2 reg
-                }
+            double[][] XSample = new double[sampleSize][nFeatures];
+            for (int i = 0; i < sampleSize; i++) {
+                XSample[i] = Arrays.copyOf(Xdata[sampleIndices[i]], nFeatures);
+            }
 
-                // Subsample data
-                int sampleSize = (int) (nSamples * subsample);
-                int[] sampleIndices = subsampleIndices(nSamples, sampleSize);
-
-                double[][] XSample = new double[sampleSize][nFeatures];
-                double[] ySample = new double[sampleSize];
+            for (int c = 0; c < nClasses; c++) {
                 double[] gradSample = new double[sampleSize];
                 double[] hessSample = new double[sampleSize];
-
                 for (int i = 0; i < sampleSize; i++) {
-                    XSample[i] = Xdata[sampleIndices[i]];
-                    ySample[i] = yBinary[sampleIndices[i]];
-                    gradSample[i] = gradients[sampleIndices[i]];
-                    hessSample[i] = hessians[sampleIndices[i]];
-                }
-
-                // Select random features
-                int nSelectedFeatures = Math.max(1, (int) (nFeatures * colsampleBytree));
-                int[] featureIndices = selectRandomFeatures(nFeatures, nSelectedFeatures);
-
-                // Fit regression tree on scaled gradients
-                double[] scaledGradients = new double[sampleSize];
-                for (int i = 0; i < sampleSize; i++) {
-                    scaledGradients[i] = gradSample[i] / (hessSample[i] + 1e-6);
+                    int orig = sampleIndices[i];
+                    double p = probs[orig][c];
+                    gradSample[i] = p - yOneHot[orig][c];
+                    hessSample[i] = Math.max(p * (1.0 - p), 1e-6);
                 }
 
                 RegressionTree tree = new RegressionTree(maxDepth, minChildWeight, nFeatures);
-                tree.fit(XSample, scaledGradients, featureIndices);
+                tree.fitWithGradients(XSample, gradSample, hessSample, featureIndices, lambda, alpha);
 
-                // Update predictions
                 double[] treePredictions = tree.predict(Xdata);
                 for (int i = 0; i < nSamples; i++) {
                     f[i][c] += learningRate * treePredictions[i];
                 }
-
-                trees[c * nEstimators + iter] = tree;
+                trees[iter * nClasses + c] = tree;
             }
         }
     }
 
-    /**
-     * predict方法。
-     * * @param X NdArray类型参数
-     *
-     * @return NdArray类型返回值
-     */
     public NdArray predict(NdArray X) {
         int nSamples = X.getShape().get(0);
         double[][] Xdata = toDouble2D(X);
-
         double[][] logits = new double[nSamples][nClasses];
-
         for (int c = 0; c < nClasses; c++) {
             for (int iter = 0; iter < nEstimators; iter++) {
-                RegressionTree tree = trees[c * nEstimators + iter];
+                RegressionTree tree = trees[iter * nClasses + c];
                 if (tree != null) {
                     double[] predictions = tree.predict(Xdata);
                     for (int i = 0; i < nSamples; i++) {
@@ -161,22 +149,13 @@ public class XGBoost {
                 }
             }
         }
-
-        // Return raw logits as NdArray
         return createNdArray(logits, nSamples, nClasses);
     }
 
-    /**
-     * predictClass方法。
-     * * @param X NdArray类型参数
-     *
-     * @return int[]类型返回值
-     */
     public int[] predictClass(NdArray X) {
         int nSamples = X.getShape().get(0);
         NdArray logits = predict(X);
         double[][] logitsData = toDouble2D(logits);
-
         int[] predictions = new int[nSamples];
         for (int i = 0; i < nSamples; i++) {
             int bestClass = 0;
@@ -187,57 +166,53 @@ public class XGBoost {
                     bestClass = c;
                 }
             }
-            predictions[i] = bestClass;
+            predictions[i] = classLabels != null ? classLabels[bestClass] : bestClass;
         }
         return predictions;
     }
 
-    private double sigmoid(double x) {
-        return 1.0 / (1.0 + Math.exp(-Math.max(-500, Math.min(500, x))));
+    private int classIndex(int label) {
+        for (int i = 0; i < classLabels.length; i++) {
+            if (classLabels[i] == label) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private int[] subsampleIndices(int n, int size) {
-        int[] indices = new int[size];
-        for (int i = 0; i < size; i++) {
-            indices[i] = random.nextInt(n);
+        int[] order = new int[n];
+        for (int i = 0; i < n; i++) {
+            order[i] = i;
         }
-        return indices;
+        for (int i = n - 1; i > 0; i--) {
+            int j = random.nextInt(i + 1);
+            int tmp = order[i];
+            order[i] = order[j];
+            order[j] = tmp;
+        }
+        return Arrays.copyOf(order, size);
     }
 
-    private int[] selectRandomFeatures(int nFeatures, int nSelect) {
-        int[] indices = new int[nFeatures];
-        for (int i = 0; i < nFeatures; i++) {
+    private int[] selectRandomFeatures(int nFeat, int nSelect) {
+        int[] indices = new int[nFeat];
+        for (int i = 0; i < nFeat; i++) {
             indices[i] = i;
         }
-        // Fisher-Yates shuffle
-        for (int i = nFeatures - 1; i > 0; i--) {
+        for (int i = nFeat - 1; i > 0; i--) {
             int j = random.nextInt(i + 1);
             int temp = indices[i];
             indices[i] = indices[j];
             indices[j] = temp;
         }
-        int[] result = new int[nSelect];
-        for (int i = 0; i < nSelect; i++) {
-            result[i] = indices[i];
-        }
-        return result;
-    }
-
-    private int findMaxValue(int[] arr) {
-        int max = arr[0];
-        for (int val : arr) {
-            if (val > max) max = val;
-        }
-        return max;
+        return Arrays.copyOf(indices, nSelect);
     }
 
     private double[][] toDouble2D(NdArray arr) {
         Object data = arr.getData();
         int nRows = arr.getShape().get(0);
         int nCols = arr.getShape().get(1);
-
         double[][] result = new double[nRows][nCols];
-
         if (data instanceof double[][]) {
             double[][] d2 = (double[][]) data;
             for (int i = 0; i < nRows; i++) {
@@ -273,7 +248,6 @@ public class XGBoost {
                 }
             }
         }
-
         return result;
     }
 
@@ -288,46 +262,46 @@ public class XGBoost {
     }
 
     /**
-     * Regression tree for XGBoost base learner
+     * Regression tree base learner. The same class supports mean regression and
+     * gradient-boosted regression using second-order leaf weights.
      */
     public static class RegressionTree {
         private int maxDepth;
         private int minChildWeight;
         private int nFeatures;
         private TreeNode root;
-        private Random random;
 
-        /**
-         * RegressionTree方法。
-         * * @param maxDepth int类型参数
-         *
-         * @param minChildWeight int类型参数
-         * @param nFeatures      int类型参数
-         */
         public RegressionTree(int maxDepth, int minChildWeight, int nFeatures) {
             this.maxDepth = maxDepth;
             this.minChildWeight = minChildWeight;
             this.nFeatures = nFeatures;
-            this.random = new Random();
         }
 
-        /**
-         * fit方法。
-         * * @param X double[][]类型参数
-         *
-         * @param y              double[]类型参数
-         * @param featureIndices int[]类型参数
-         */
         public void fit(double[][] X, double[] y, int[] featureIndices) {
-            this.root = buildTree(X, y, featureIndices, 0);
+            int[] indices = new int[X.length];
+            for (int i = 0; i < indices.length; i++) {
+                indices[i] = i;
+            }
+            this.root = buildRegression(X, y, indices, featureIndices, 0);
         }
 
         /**
-         * predict方法。
-         * * @param X double[][]类型参数
-         *
-         * @return double[]类型返回值
+         * Fit using negative-gradient/hessian objective. Leaf value is
+         * -sum(g)/(sum(h)+lambda) (with optional L1 soft-thresholding by alpha).
+         * minChildWeight is interpreted as minimum hessian sum in each child.
          */
+        public void fitWithGradients(double[][] X, double[] gradients, double[] hessians,
+                                     int[] featureIndices, double lambda, double alpha) {
+            if (X.length != gradients.length || X.length != hessians.length) {
+                throw new IllegalArgumentException("X, gradients and hessians must have same length");
+            }
+            int[] indices = new int[X.length];
+            for (int i = 0; i < indices.length; i++) {
+                indices[i] = i;
+            }
+            this.root = buildGradient(X, gradients, hessians, indices, featureIndices, 0, lambda, alpha);
+        }
+
         public double[] predict(double[][] X) {
             double[] predictions = new double[X.length];
             for (int i = 0; i < X.length; i++) {
@@ -337,6 +311,9 @@ public class XGBoost {
         }
 
         private double predictSingle(double[] x, TreeNode node) {
+            if (node == null) {
+                return 0.0;
+            }
             if (node.isLeaf) {
                 return node.value;
             }
@@ -347,131 +324,209 @@ public class XGBoost {
             }
         }
 
-        private TreeNode buildTree(double[][] X, double[] y, int[] featureIndices, int depth) {
-            int nSamples = X.length;
-
+        private TreeNode buildRegression(double[][] X, double[] y, int[] indices,
+                                        int[] featureIndices, int depth) {
+            int nSamples = indices.length;
             TreeNode node = new TreeNode();
-
-            if (depth >= maxDepth || nSamples < minChildWeight) {
+            double mean = mean(y, indices);
+            if (depth >= maxDepth || nSamples < Math.max(2, minChildWeight * 2)) {
                 node.isLeaf = true;
-                node.value = computeMean(y);
+                node.value = mean;
                 return node;
             }
 
-            // Find best split using variance reduction
-            double bestGain = 0;
+            double totalSum = 0.0;
+            double totalSumSq = 0.0;
+            for (int index : indices) {
+                double v = y[index];
+                totalSum += v;
+                totalSumSq += v * v;
+            }
+            double bestGain = 0.0;
             int bestFeature = -1;
-            double bestThreshold = 0;
-            double bestLeftVariance = 0, bestRightVariance = 0;
-            double currentVariance = computeVariance(y);
+            double bestThreshold = 0.0;
 
             for (int featureIdx : featureIndices) {
                 double[] values = new double[nSamples];
                 for (int i = 0; i < nSamples; i++) {
-                    values[i] = X[i][featureIdx];
+                    values[i] = X[indices[i]][featureIdx];
                 }
-
-                double[] sortedValues = values.clone();
-                java.util.Arrays.sort(sortedValues);
-
+                Arrays.sort(values);
                 for (int i = 0; i < nSamples - 1; i++) {
-                    double threshold = (sortedValues[i] + sortedValues[i + 1]) / 2.0;
-
-                    double[] yLeft = new double[nSamples];
-                    double[] yRight = new double[nSamples];
-                    int leftCount = 0, rightCount = 0;
-
-                    for (int j = 0; j < nSamples; j++) {
-                        if (X[j][featureIdx] <= threshold) {
-                            yLeft[leftCount++] = y[j];
-                        } else {
-                            yRight[rightCount++] = y[j];
-                        }
-                    }
-
-                    if (leftCount < minChildWeight || rightCount < minChildWeight) {
+                    if (values[i] == values[i + 1]) {
                         continue;
                     }
-
-                    double leftVariance = computeVariance(yLeft, leftCount);
-                    double rightVariance = computeVariance(yRight, rightCount);
-                    double gain = currentVariance - (leftCount * leftVariance + rightCount * rightVariance) / nSamples;
-
+                    double threshold = (values[i] + values[i + 1]) / 2.0;
+                    double sumL = 0.0;
+                    double sumSqL = 0.0;
+                    int countL = 0;
+                    for (int index : indices) {
+                        if (X[index][featureIdx] <= threshold) {
+                            double v = y[index];
+                            sumL += v;
+                            sumSqL += v * v;
+                            countL++;
+                        }
+                    }
+                    int countR = nSamples - countL;
+                    if (countL < minChildWeight || countR < minChildWeight) {
+                        continue;
+                    }
+                    double sumR = totalSum - sumL;
+                    double sumSqR = totalSumSq - sumSqL;
+                    double sseBefore = totalSumSq - totalSum * totalSum / nSamples;
+                    double sseAfter = (sumSqL - sumL * sumL / countL) + (sumSqR - sumR * sumR / countR);
+                    double gain = sseBefore - sseAfter;
                     if (gain > bestGain) {
                         bestGain = gain;
                         bestFeature = featureIdx;
                         bestThreshold = threshold;
-                        bestLeftVariance = leftVariance;
-                        bestRightVariance = rightVariance;
                     }
                 }
             }
 
             if (bestFeature == -1) {
                 node.isLeaf = true;
-                node.value = computeMean(y);
+                node.value = mean;
                 return node;
             }
 
-            node.featureIndex = bestFeature;
-            node.threshold = bestThreshold;
-
-            double[][] XLeft = new double[nSamples][nFeatures];
-            double[][] XRight = new double[nSamples][nFeatures];
-            double[] yLeft = new double[nSamples];
-            double[] yRight = new double[nSamples];
-            int leftCount = 0, rightCount = 0;
-
-            for (int i = 0; i < nSamples; i++) {
-                if (X[i][bestFeature] <= bestThreshold) {
-                    XLeft[leftCount] = X[i];
-                    yLeft[leftCount++] = y[i];
-                } else {
-                    XRight[rightCount] = X[i];
-                    yRight[rightCount++] = y[i];
+            int leftCount = 0;
+            for (int index : indices) {
+                if (X[index][bestFeature] <= bestThreshold) {
+                    leftCount++;
                 }
             }
-
-            node.left = buildTree(XLeft, yLeft, featureIndices, depth + 1);
-            node.right = buildTree(XRight, yRight, featureIndices, depth + 1);
-
+            int[] leftIndices = new int[leftCount];
+            int[] rightIndices = new int[nSamples - leftCount];
+            int li = 0;
+            int ri = 0;
+            for (int index : indices) {
+                if (X[index][bestFeature] <= bestThreshold) {
+                    leftIndices[li++] = index;
+                } else {
+                    rightIndices[ri++] = index;
+                }
+            }
+            node.featureIndex = bestFeature;
+            node.threshold = bestThreshold;
+            node.left = buildRegression(X, y, leftIndices, featureIndices, depth + 1);
+            node.right = buildRegression(X, y, rightIndices, featureIndices, depth + 1);
             return node;
         }
 
-        private double computeMean(double[] y) {
-            double sum = 0;
-            for (double v : y) {
-                sum += v;
+        private TreeNode buildGradient(double[][] X, double[] g, double[] h, int[] indices,
+                                       int[] featureIndices, int depth, double lambda, double alpha) {
+            int nSamples = indices.length;
+            TreeNode node = new TreeNode();
+            double totalG = 0.0;
+            double totalH = 0.0;
+            for (int index : indices) {
+                totalG += g[index];
+                totalH += h[index];
             }
-            return sum / y.length;
+            if (depth >= maxDepth || nSamples < 2 || totalH < minChildWeight) {
+                node.isLeaf = true;
+                node.value = leafWeight(totalG, totalH, lambda, alpha);
+                return node;
+            }
+
+            double bestGain = 0.0;
+            int bestFeature = -1;
+            double bestThreshold = 0.0;
+            double baseScore = totalG * totalG / (totalH + lambda);
+
+            for (int featureIdx : featureIndices) {
+                double[] values = new double[nSamples];
+                for (int i = 0; i < nSamples; i++) {
+                    values[i] = X[indices[i]][featureIdx];
+                }
+                Arrays.sort(values);
+                for (int i = 0; i < nSamples - 1; i++) {
+                    if (values[i] == values[i + 1]) {
+                        continue;
+                    }
+                    double threshold = (values[i] + values[i + 1]) / 2.0;
+                    double gl = 0.0;
+                    double hl = 0.0;
+                    for (int index : indices) {
+                        if (X[index][featureIdx] <= threshold) {
+                            gl += g[index];
+                            hl += h[index];
+                        }
+                    }
+                    double gr = totalG - gl;
+                    double hr = totalH - hl;
+                    if (hl < minChildWeight || hr < minChildWeight) {
+                        continue;
+                    }
+                    double gain = 0.5 * (gl * gl / (hl + lambda)
+                            + gr * gr / (hr + lambda) - baseScore);
+                    if (gain > bestGain) {
+                        bestGain = gain;
+                        bestFeature = featureIdx;
+                        bestThreshold = threshold;
+                    }
+                }
+            }
+
+            if (bestFeature == -1) {
+                node.isLeaf = true;
+                node.value = leafWeight(totalG, totalH, lambda, alpha);
+                return node;
+            }
+
+            int leftCount = 0;
+            for (int index : indices) {
+                if (X[index][bestFeature] <= bestThreshold) {
+                    leftCount++;
+                }
+            }
+            int[] leftIndices = new int[leftCount];
+            int[] rightIndices = new int[nSamples - leftCount];
+            int li = 0;
+            int ri = 0;
+            for (int index : indices) {
+                if (X[index][bestFeature] <= bestThreshold) {
+                    leftIndices[li++] = index;
+                } else {
+                    rightIndices[ri++] = index;
+                }
+            }
+            node.featureIndex = bestFeature;
+            node.threshold = bestThreshold;
+            node.left = buildGradient(X, g, h, leftIndices, featureIndices, depth + 1, lambda, alpha);
+            node.right = buildGradient(X, g, h, rightIndices, featureIndices, depth + 1, lambda, alpha);
+            return node;
         }
 
-        private double computeMean(double[] y, int count) {
-            double sum = 0;
-            for (int i = 0; i < count; i++) {
-                sum += y[i];
+        private double leafWeight(double sumG, double sumH, double lambda, double alpha) {
+            double numerator = -sumG;
+            if (alpha > 0.0) {
+                if (numerator > alpha) {
+                    numerator -= alpha;
+                } else if (numerator < -alpha) {
+                    numerator += alpha;
+                } else {
+                    numerator = 0.0;
+                }
             }
-            return sum / count;
+            double denom = sumH + lambda;
+            if (denom <= 0.0) {
+                return 0.0;
+            }
+            return numerator / denom;
         }
 
-        private double computeVariance(double[] y) {
-            if (y.length == 0) return 0;
-            double mean = computeMean(y);
-            double sumSq = 0;
-            for (double v : y) {
-                sumSq += (v - mean) * (v - mean);
+        private double mean(double[] y, int[] indices) {
+            if (indices.length == 0) {
+                return 0.0;
             }
-            return sumSq / y.length;
-        }
-
-        private double computeVariance(double[] y, int count) {
-            if (count == 0) return 0;
-            double mean = computeMean(y, count);
-            double sumSq = 0;
-            for (int i = 0; i < count; i++) {
-                sumSq += (y[i] - mean) * (y[i] - mean);
+            double sum = 0.0;
+            for (int index : indices) {
+                sum += y[index];
             }
-            return sumSq / count;
+            return sum / indices.length;
         }
 
         public static class TreeNode {
@@ -482,9 +537,6 @@ public class XGBoost {
             public int featureIndex;
             public double threshold;
 
-            /**
-             * TreeNode方法。
-             */
             public TreeNode() {
                 this.isLeaf = false;
                 this.value = 0.0;

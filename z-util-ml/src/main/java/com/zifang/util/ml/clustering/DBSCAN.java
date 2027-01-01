@@ -2,8 +2,10 @@ package com.zifang.util.ml.clustering;
 
 import com.zifang.util.numpy.NdArray;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.List;
 
 /**
@@ -28,6 +30,9 @@ public class DBSCAN {
      * @param minPts int类型参数
      */
     public DBSCAN(double eps, int minPts) {
+        if (eps <= 0 || minPts < 1) {
+            throw new IllegalArgumentException("eps must be positive and minPts must be >= 1");
+        }
         this.eps = eps;
         this.minPts = minPts;
     }
@@ -102,8 +107,9 @@ public class DBSCAN {
         }
 
         if (maxCluster < 0) {
-            // All noise, return noise labels
-            return this.labels.clone();
+            // Model found no clusters: every new point is noise.
+            Arrays.fill(predictions, -1);
+            return predictions;
         }
 
         // Assign each new point to nearest cluster centroid
@@ -121,51 +127,48 @@ public class DBSCAN {
                                int clusterId, boolean[] visited) {
         this.labels[pointIdx] = clusterId;
 
-        List<Integer> seeds = new ArrayList<>(neighbors);
-        int seedIndex = 0;
+        int nSamples = X.length;
+        boolean[] queued = new boolean[nSamples];
+        Deque<Integer> seeds = new ArrayDeque<>();
+        for (int neighbor : neighbors) {
+            if (!queued[neighbor]) {
+                queued[neighbor] = true;
+                seeds.add(neighbor);
+            }
+        }
 
-        while (seedIndex < seeds.size()) {
-            int currentIdx = seeds.get(seedIndex);
-
+        while (!seeds.isEmpty()) {
+            int currentIdx = seeds.poll();
             if (!visited[currentIdx]) {
                 visited[currentIdx] = true;
                 List<Integer> currentNeighbors = regionQuery(X, currentIdx);
-
                 if (currentNeighbors.size() >= minPts) {
-                    // It's a core point, add its neighbors to seeds
                     for (int neighbor : currentNeighbors) {
-                        if (!seeds.contains(neighbor)) {
+                        if (!queued[neighbor]) {
+                            queued[neighbor] = true;
                             seeds.add(neighbor);
                         }
                     }
                 }
             }
-
-            // Assign to cluster if not already assigned
             if (this.labels[currentIdx] == -1) {
                 this.labels[currentIdx] = clusterId;
             }
-
-            seedIndex++;
         }
     }
 
     /**
-     * Find all points within eps radius of a point (excluding the point itself).
+     * Find all points within eps radius of a point (including the point itself).
      */
     private List<Integer> regionQuery(double[][] X, int pointIdx) {
         List<Integer> neighbors = new ArrayList<>();
         double[] point = X[pointIdx];
-
         for (int i = 0; i < X.length; i++) {
-            if (i != pointIdx) {
-                double dist = euclideanDistance(point, X[i]);
-                if (dist <= eps) {
-                    neighbors.add(i);
-                }
+            double dist = euclideanDistance(point, X[i]);
+            if (dist <= eps) {
+                neighbors.add(i);
             }
         }
-
         return neighbors;
     }
 

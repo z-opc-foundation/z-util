@@ -35,7 +35,7 @@ public class ReduceLROnPlateau implements LrScheduler {
     private int numBadEpochs;
     private boolean inCooldown;
     private int cooldownCounter;
-    private int patienceCounter;
+    private double lastMetric;
 
     /**
      * ReduceLROnPlateau方法。
@@ -67,11 +67,11 @@ public class ReduceLROnPlateau implements LrScheduler {
         this.minDelta = minDelta;
         this.verbose = verbose;
         this.epoch = 0;
-        this.bestMetric = Double.MAX_VALUE;
+        this.bestMetric = (mode == Mode.MAX) ? Double.NEGATIVE_INFINITY : Double.MAX_VALUE;
         this.numBadEpochs = 0;
         this.inCooldown = false;
         this.cooldownCounter = 0;
-        this.patienceCounter = 0;
+        this.lastMetric = Double.NaN;
     }
 
     /**
@@ -99,20 +99,23 @@ public class ReduceLROnPlateau implements LrScheduler {
      */
     public void step(double metric) {
         epoch++;
+        lastMetric = metric;
 
         boolean isBetter;
-        if (mode == Mode.MIN) {
-            isBetter = metric < bestMetric - minDelta;
+        if (Double.isInfinite(bestMetric)) {
+            // First metric always establishes the baseline.
+            isBetter = true;
         } else {
-            isBetter = metric > bestMetric + minDelta;
+            double margin = Math.max(minDelta, Math.abs(bestMetric) * threshold);
+            if (mode == Mode.MIN) {
+                isBetter = metric < bestMetric - margin;
+            } else {
+                isBetter = metric > bestMetric + margin;
+            }
         }
 
         if (isBetter) {
-            if (mode == Mode.MIN) {
-                bestMetric = metric;
-            } else {
-                bestMetric = metric;
-            }
+            bestMetric = metric;
             numBadEpochs = 0;
             if (verbose) {
                 LOG.info("Epoch " + epoch + ": metric improved to " + metric);
@@ -125,27 +128,20 @@ public class ReduceLROnPlateau implements LrScheduler {
         }
 
         if (inCooldown) {
-            if (numBadEpochs >= cooldownCounter) {
+            cooldownCounter--;
+            if (cooldownCounter <= 0) {
                 inCooldown = false;
                 cooldownCounter = 0;
             }
-        }
-
-        if (numBadEpochs >= patience && !inCooldown) {
+        } else if (numBadEpochs >= patience) {
             double oldLr = optimizer.getLearningRate();
             double newLr = oldLr * factor;
-
-            if (newLr < threshold) {
-                newLr = threshold;
-            }
-
             if (newLr != oldLr) {
                 optimizer.setLearningRate(newLr);
                 if (verbose) {
                     LOG.info("Epoch " + epoch + ": reducing learning rate from " + oldLr + " to " + newLr);
                 }
             }
-
             inCooldown = true;
             cooldownCounter = patience;
             numBadEpochs = 0;
@@ -157,8 +153,10 @@ public class ReduceLROnPlateau implements LrScheduler {
      * step方法。
      */
     public void step() {
-        // Default implementation does nothing
-        // Must call step(double metric) with actual metric
+        if (Double.isNaN(lastMetric)) {
+            throw new IllegalStateException("ReduceLROnPlateau requires a metric; call step(double metric)");
+        }
+        step(lastMetric);
     }
 
     @Override
@@ -228,6 +226,7 @@ public class ReduceLROnPlateau implements LrScheduler {
         numBadEpochs = 0;
         inCooldown = false;
         cooldownCounter = 0;
+        lastMetric = Double.NaN;
     }
 
     /**

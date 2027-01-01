@@ -5,45 +5,44 @@ import com.zifang.util.pandas.Series;
 /**
  * EWM (Exponentially Weighted Moving) 类 - 指数加权移动窗口计算
  * 对标 pandas.Series.ewm
- * 对每个值赋予指数递减的权重，越近的值权重越高
  */
 public class EWM {
 
     private final Series series;
-    private final double alpha;        // 衰减因子
-    private final double com;          // 质心
-    private final double span;         // 跨度
-    private final double halflife;     // 半衰期
-    private final boolean adjust;      // 是否调整初始值
-    private final boolean ignoreNaN;   // 是否忽略 NaN
-    private final int minPeriods;      // 最小周期数
+    private final double alpha;
+    private final double com;
+    private final double span;
+    private final double halflife;
+    private final boolean adjust;
+    private final boolean ignoreNaN;
+    private final int minPeriods;
 
-    /**
-     * EWM方法。
-     * * @param series Series类型参数
-     *
-     * @param alpha double类型参数
-     */
     public EWM(Series series, double alpha) {
         this(series, alpha, -1, -1, -1, true, false, 0);
     }
 
-    /**
-     * EWM方法。
-     * * @param series Series类型参数
-     *
-     * @param alpha      double类型参数
-     * @param com        double类型参数
-     * @param span       double类型参数
-     * @param halflife   double类型参数
-     * @param adjust     boolean类型参数
-     * @param ignoreNaN  boolean类型参数
-     * @param minPeriods int类型参数
-     */
     public EWM(Series series, double alpha, double com, double span, double halflife,
                boolean adjust, boolean ignoreNaN, int minPeriods) {
+        double a = alpha;
+        if (!(a > 0.0 && a <= 1.0)) {
+            if (com >= 0) {
+                a = 1.0 / (1.0 + com);
+            } else if (span >= 1) {
+                a = 2.0 / (span + 1.0);
+            } else if (halflife > 0) {
+                a = 1.0 - Math.exp(-Math.log(2.0) / halflife);
+            } else {
+                throw new IllegalArgumentException("alpha must be in (0, 1]");
+            }
+        }
+        if (!(a > 0.0 && a <= 1.0)) {
+            throw new IllegalArgumentException("alpha must be in (0, 1]");
+        }
+        if (minPeriods < 0) {
+            throw new IllegalArgumentException("minPeriods must be >= 0");
+        }
         this.series = series;
-        this.alpha = alpha;
+        this.alpha = a;
         this.com = com;
         this.span = span;
         this.halflife = halflife;
@@ -52,183 +51,187 @@ public class EWM {
         this.minPeriods = minPeriods;
     }
 
-    /**
-     * 使用 COM (质心) 创建 EWM
-     */
     public static EWM com(Series series, double com) {
-        double alpha = 1 / (1 + com);
+        if (com < 0) throw new IllegalArgumentException("com must be >= 0");
+        double alpha = 1.0 / (1.0 + com);
         return new EWM(series, alpha, com, -1, -1, true, false, 0);
     }
 
-    /**
-     * 使用跨度创建 EWM
-     */
     public static EWM span(Series series, double span) {
-        double alpha = 2 / (span + 1);
+        if (span < 1) throw new IllegalArgumentException("span must be >= 1");
+        double alpha = 2.0 / (span + 1.0);
         return new EWM(series, alpha, -1, span, -1, true, false, 0);
     }
 
-    /**
-     * 使用半衰期创建 EWM
-     */
     public static EWM halflife(Series series, double halflife) {
-        double alpha = 1 - Math.exp(-Math.log(2) / halflife);
+        if (halflife <= 0) throw new IllegalArgumentException("halflife must be > 0");
+        double alpha = 1.0 - Math.exp(-Math.log(2.0) / halflife);
         return new EWM(series, alpha, -1, -1, halflife, true, false, 0);
     }
 
-    // ==================== 核心计算方法 ====================
+    private int requiredPeriods() {
+        return Math.max(1, minPeriods);
+    }
 
-    /**
-     * 计算指数加权移动平均 (EWMA)
-     */
+    /** 指数加权移动平均，adjust=true 为加权平均，adjust=false 为递推平滑。 */
     public Series mean() {
         double[] data = series.toArray();
         double[] result = new double[data.length];
-
-        double ewma = 0;
-        double weightSum = 0;
-        int validCount = 0;
+        double decay = 1.0 - alpha;
+        double num = 0.0;
+        double den = 0.0;
+        double smooth = 0.0;
+        int valid = 0;
 
         for (int i = 0; i < data.length; i++) {
-            if (Double.isNaN(data[i])) {
-                if (ignoreNaN) {
+            boolean isNaN = Double.isNaN(data[i]);
+            if (adjust) {
+                if (i > 0 && (!ignoreNaN ? true : (!isNaN && valid > 0))) {
+                    num *= decay;
+                    den *= decay;
+                }
+                if (isNaN) {
                     result[i] = Double.NaN;
-                    continue;
-                } else {
-                    result[i] = Double.NaN;
-                    ewma = 0;
-                    weightSum = 0;
-                    validCount = 0;
                     continue;
                 }
-            }
-
-            double weight = adjust ? Math.pow(1 - alpha, validCount) : alpha;
-
-            if (validCount == 0) {
-                ewma = data[i];
-                weightSum = 1;
+                num += data[i];
+                den += 1.0;
+                valid++;
+                result[i] = valid >= requiredPeriods() ? num / den : Double.NaN;
             } else {
-                ewma = alpha * data[i] + (1 - alpha) * ewma;
+                if (isNaN) {
+                    result[i] = Double.NaN;
+                    continue;
+                }
+                valid++;
+                if (valid == 1) {
+                    smooth = data[i];
+                } else {
+                    smooth = decay * smooth + alpha * data[i];
+                }
+                result[i] = valid >= requiredPeriods() ? smooth : Double.NaN;
             }
-
-            if (adjust) {
-                weightSum += weight;
-                result[i] = ewma / weightSum;
-            } else {
-                result[i] = ewma;
-            }
-
-            validCount++;
         }
-
         return new Series(result, series.index(), series.name(), null);
     }
 
-    /**
-     * 计算指数加权移动方差
-     */
+    /** 指数加权移动方差（默认 bias=false，使用偏差修正）。 */
     public Series var() {
+        return var(false);
+    }
+
+    public Series var(boolean bias) {
         double[] data = series.toArray();
         double[] result = new double[data.length];
-
-        double mean = 0;
-        double var = 0;
-        double weightSum = 0;
-        int validCount = 0;
+        double decay = 1.0 - alpha;
+        double num1 = 0.0;   // sum w*x
+        double num2 = 0.0;   // sum w*x^2
+        double wSum = 0.0;   // sum w
+        double w2Sum = 0.0;  // sum w^2
+        int valid = 0;
 
         for (int i = 0; i < data.length; i++) {
-            if (Double.isNaN(data[i])) {
-                if (ignoreNaN) {
+            boolean isNaN = Double.isNaN(data[i]);
+            if (adjust) {
+                if (i > 0 && (!ignoreNaN ? true : (!isNaN && valid > 0))) {
+                    num1 *= decay;
+                    num2 *= decay;
+                    wSum *= decay;
+                    w2Sum *= decay * decay;
+                }
+                if (isNaN) {
                     result[i] = Double.NaN;
-                    continue;
-                } else {
-                    result[i] = Double.NaN;
-                    mean = 0;
-                    var = 0;
-                    weightSum = 0;
-                    validCount = 0;
                     continue;
                 }
-            }
-
-            double weight = adjust ? Math.pow(1 - alpha, validCount) : 1;
-
-            if (validCount == 0) {
-                mean = data[i];
-                var = 0;
-                weightSum = weight;
+                num1 += data[i];
+                num2 += data[i] * data[i];
+                wSum += 1.0;
+                w2Sum += 1.0;
+                valid++;
             } else {
-                double delta = data[i] - mean;
-                mean += alpha * delta;
-                var = (1 - alpha) * var + alpha * delta * (data[i] - mean);
-                weightSum += weight;
+                if (isNaN) {
+                    result[i] = Double.NaN;
+                    continue;
+                }
+                if (valid == 0) {
+                    num1 = data[i];
+                    num2 = data[i] * data[i];
+                    wSum = 1.0;
+                    w2Sum = 1.0;
+                } else {
+                    num1 = decay * num1 + alpha * data[i];
+                    num2 = decay * num2 + alpha * data[i] * data[i];
+                    wSum = decay * wSum + alpha;
+                    w2Sum = decay * decay * w2Sum + alpha * alpha;
+                }
+                valid++;
             }
-
-            if (adjust) {
-                result[i] = var / weightSum;
-            } else {
-                result[i] = var;
+            if (valid < requiredPeriods()) {
+                result[i] = Double.NaN;
+                continue;
             }
-
-            validCount++;
+            double mean = num1 / wSum;
+            double m2 = num2 - wSum * mean * mean;
+            if (m2 < 0 && m2 > -1e-12 * Math.max(1.0, num2)) m2 = 0.0;
+            if (m2 < 0) m2 = 0.0;
+            double variance = m2 / wSum;
+            if (!bias) {
+                double denominator = wSum * wSum - w2Sum;
+                if (wSum * wSum - w2Sum > 1e-12 * wSum * wSum) {
+                    variance *= (wSum * wSum) / denominator;
+                } else {
+                    variance = 0.0;
+                }
+            }
+            result[i] = variance;
         }
-
         return new Series(result, series.index(), series.name(), null);
     }
 
-    /**
-     * 计算指数加权移动标准差
-     */
     public Series std() {
-        Series variance = var();
-        return variance.apply(x -> Math.sqrt(x));
+        return std(false);
     }
 
-    /**
-     * 计算指数加权移动和
-     */
+    public Series std(boolean bias) {
+        Series variance = var(bias);
+        return variance.apply(x -> Double.isNaN(x) ? Double.NaN : Math.sqrt(Math.max(0.0, x)));
+    }
+
+    /** 指数加权移动和。 */
     public Series sum() {
         double[] data = series.toArray();
         double[] result = new double[data.length];
-
-        double sum = 0;
-        double weightSum = 0;
-        int validCount = 0;
+        double decay = 1.0 - alpha;
+        double sum = 0.0;
+        int valid = 0;
 
         for (int i = 0; i < data.length; i++) {
-            if (Double.isNaN(data[i])) {
-                if (ignoreNaN) {
+            boolean isNaN = Double.isNaN(data[i]);
+            if (adjust) {
+                if (i > 0 && (!ignoreNaN ? true : (!isNaN && valid > 0))) {
+                    sum *= decay;
+                }
+                if (isNaN) {
                     result[i] = Double.NaN;
-                    continue;
-                } else {
-                    result[i] = Double.NaN;
-                    sum = 0;
-                    weightSum = 0;
-                    validCount = 0;
                     continue;
                 }
-            }
-
-            double weight = adjust ? Math.pow(1 - alpha, validCount) : 1;
-
-            if (validCount == 0) {
-                sum = data[i];
-                weightSum = weight;
+                sum += data[i];
+                valid++;
+                result[i] = valid >= requiredPeriods() ? sum : Double.NaN;
             } else {
-                sum = sum * (1 - alpha) + data[i];
+                if (isNaN) {
+                    result[i] = Double.NaN;
+                    continue;
+                }
+                if (valid == 0) {
+                    sum = data[i];
+                } else {
+                    sum = decay * sum + data[i];
+                }
+                valid++;
+                result[i] = valid >= requiredPeriods() ? sum : Double.NaN;
             }
-
-            if (adjust) {
-                weightSum += weight;
-                result[i] = sum / weightSum;
-            } else {
-                result[i] = sum;
-            }
-
-            validCount++;
         }
-
         return new Series(result, series.index(), series.name(), null);
     }
 }

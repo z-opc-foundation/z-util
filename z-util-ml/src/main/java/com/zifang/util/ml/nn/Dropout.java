@@ -21,7 +21,7 @@ public class Dropout extends Module {
      * * @param p float类型参数
      */
     public Dropout(float p) {
-        this(p, new Random());
+        this(p, new Random(42L));
     }
 
     /**

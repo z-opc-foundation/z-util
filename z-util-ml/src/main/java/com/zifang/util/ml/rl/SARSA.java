@@ -13,12 +13,14 @@ import java.util.Random;
  * Uses epsilon-greedy action selection and a HashMap-based Q-table.
  */
 public class SARSA {
+    private static final long DEFAULT_SEED = 42L;
 
     private double learningRate;
     private double gamma;
     private double epsilon;
     private int nEpisodes;
     private HashMap<String, Double> qTable;
+    private Random random;
 
     /**
      * Creates a new SARSA agent.
@@ -34,6 +36,11 @@ public class SARSA {
         this.epsilon = epsilon;
         this.nEpisodes = nEpisodes;
         this.qTable = new HashMap<>();
+        this.random = new Random(DEFAULT_SEED);
+    }
+
+    public void setSeed(long seed) {
+        this.random = new Random(seed);
     }
 
     /**
@@ -104,7 +111,6 @@ public class SARSA {
      * @return The selected action
      */
     private Object selectAction(State state) {
-        Random random = new Random();
         if (random.nextDouble() < epsilon) {
             // Explore: select a random action
             List<ActionResult> availableActions = state.getAvailableActions();
@@ -240,15 +246,17 @@ public class SARSA {
      * Checks if a state is terminal (no available actions or marked as terminal).
      */
     private boolean isTerminal(State state) {
-        if (state.getAvailableActions().isEmpty()) {
+        List<ActionResult> actions = state.getAvailableActions();
+        if (actions.isEmpty()) {
             return true;
         }
-        for (ActionResult ar : state.getAvailableActions()) {
-            if (ar.isTerminal()) {
-                return true;
+        // A state is terminal only if every available action is terminal.
+        for (ActionResult ar : actions) {
+            if (!ar.isTerminal()) {
+                return false;
             }
         }
-        return false;
+        return true;
     }
 
     /**

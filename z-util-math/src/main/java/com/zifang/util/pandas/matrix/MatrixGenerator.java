@@ -197,21 +197,6 @@ public class MatrixGenerator {
         return matrix;
     }
 
-    /**
-     * main方法。
-     * * @param args String[]类型参数
-     *
-     * @return static void类型返回值
-     */
-    public static void main(String[] args) {
-        // Matrix 的元素是 Double，所以这里给数值而不是 "a"、"n"
-        List<Double> numbers = new ArrayList<Double>();
-        numbers.add(1.0);
-        numbers.add(2.0);
-        MatrixGenerator numpy = new MatrixGenerator();
-        numpy.array(numbers).format();
-    }
-
 //    public  NumpyArray array(E[] arrys,String type){
 //        List<? extends Object> list =  Arrays.asList(arrys);
 //        NumpyArray numpyArray = new NumpyArray();
