@@ -70,7 +70,7 @@ public final class ObjEngine {
 
     private final TableSource source;
 
-    private final ElEvaluator el = new ElEvaluator();
+    private final ElEvaluator el;
 
     private final ObjFunction.Resolver resolver;
 
@@ -89,8 +89,13 @@ public final class ObjEngine {
      *                 {@link ObjFunction} 实例。obj 模块自身不依赖任何脚本引擎，桥接由调用方注入
      */
     public ObjEngine(TableSource source, ObjFunction.Resolver resolver) {
+        this(source, resolver, new ElEvaluator());
+    }
+
+    public ObjEngine(TableSource source, ObjFunction.Resolver resolver, ElEvaluator el) {
         this.source = source == null ? TableSource.none() : source;
         this.resolver = resolver;
+        this.el = el == null ? new ElEvaluator() : el;
         this.templates = new Templates(this);
     }
 

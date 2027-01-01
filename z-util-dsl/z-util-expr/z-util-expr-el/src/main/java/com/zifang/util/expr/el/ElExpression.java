@@ -16,6 +16,7 @@ public final class ElExpression {
     public static final class Context {
         private final java.util.Map<String, Object> vars = new java.util.HashMap<>();
         private Object rootObject;
+        private boolean hostAccess = true;
 
         public Context() {}
 
@@ -31,6 +32,9 @@ public final class ElExpression {
 
         public Object getRoot() { return rootObject; }
         public void setRoot(Object root) { this.rootObject = root; }
+        public void clear() { vars.clear(); }
+        public boolean isHostAccess() { return hostAccess; }
+        public void setHostAccess(boolean hostAccess) { this.hostAccess = hostAccess; }
     }
 
     // ==================== AST 节点 ====================
@@ -75,7 +79,7 @@ public final class ElExpression {
             // 找不到时尝试访问 rootObject 的属性（SpEL 的 root reference 语义）
             Object root = ctx.getRoot();
             if (root != null) {
-                return accessProperty(root, name);
+                return accessProperty(root, name, ctx);
             }
             return null;
         }
@@ -121,7 +125,7 @@ public final class ElExpression {
         public Object eval(Context ctx) {
             Object current = target.eval(ctx);
             for (Step step : steps) {
-                current = step.apply(current);
+                current = step.apply(current, ctx);
             }
             return current;
         }
@@ -136,14 +140,15 @@ public final class ElExpression {
 
         Step(Kind k, String n, List<Node> a, Node i) { this.kind = k; this.name = n; this.args = a; this.index = i; }
 
-        Object apply(Object target) {
+        Object apply(Object target, Context ctx) {
             if (target == null) {
                 throw new ElException("Cannot access property/method on null");
             }
+            Context safeCtx = ctx == null ? new Context() : ctx;
             switch (kind) {
-                case PROPERTY: return accessProperty(target, name);
-                case METHOD: return invokeMethod(target, name, args);
-                case INDEX: return accessIndex(target, index.eval(null));
+                case PROPERTY: return accessProperty(target, name, safeCtx);
+                case METHOD: return invokeMethod(target, name, args, safeCtx);
+                case INDEX: return accessIndex(target, index.eval(safeCtx));
                 default: throw new ElException("Unknown step: " + kind);
             }
         }
@@ -307,7 +312,7 @@ public final class ElExpression {
 
     // ==================== 属性 / 方法 / 索引 ====================
 
-    private static Object accessProperty(Object target, String name) {
+    private static Object accessProperty(Object target, String name, Context ctx) {
         Class<?> cls = target.getClass();
         if (isDangerousTarget(target)) {
             throw new ElException("Access to property '" + name + "' on dangerous type "
@@ -340,7 +345,12 @@ public final class ElExpression {
         try {
             java.lang.reflect.Method m = cls.getMethod(getter);
             if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
-                try { return m.invoke(target); } catch (java.lang.reflect.InvocationTargetException | IllegalAccessException ite) { if (ite.getCause() instanceof RuntimeException) throw (RuntimeException) ite.getCause(); }
+                if (!ctx.isHostAccess()) throw new ElException("Host bean access '" + getter + "' is not allowed without host capability");
+                try { return m.invoke(target); } catch (java.lang.reflect.InvocationTargetException ite) {
+                    Throwable cause = ite.getCause();
+                    if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+                    throw new ElException("Getter " + getter + " threw: " + (cause == null ? ite.getMessage() : cause.getMessage()), cause == null ? ite : cause);
+                } catch (IllegalAccessException ignored) { }
             }
         } catch (NoSuchMethodException ignored) {
             // 无该 getter，尝试 isXxx
@@ -349,10 +359,18 @@ public final class ElExpression {
             java.lang.reflect.Method m = cls.getMethod(isser);
             if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())
                     && (m.getReturnType() == boolean.class || m.getReturnType() == Boolean.class)) {
-                try { return m.invoke(target); } catch (java.lang.reflect.InvocationTargetException | IllegalAccessException ite) { if (ite.getCause() instanceof RuntimeException) throw (RuntimeException) ite.getCause(); }
+                if (!ctx.isHostAccess()) throw new ElException("Host bean access '" + isser + "' is not allowed without host capability");
+                try { return m.invoke(target); } catch (java.lang.reflect.InvocationTargetException ite) {
+                    Throwable cause = ite.getCause();
+                    if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+                    throw new ElException("Getter " + isser + " threw: " + (cause == null ? ite.getMessage() : cause.getMessage()), cause == null ? ite : cause);
+                } catch (IllegalAccessException ignored) { }
             }
         } catch (NoSuchMethodException ignored) {
             // 无该 isXxx，尝试字段直取
+        }
+        if (!ctx.isHostAccess()) {
+            throw new ElException("Host bean access '" + name + "' is not allowed without host capability");
         }
         try {
             java.lang.reflect.Field f = cls.getField(name);
@@ -378,7 +396,7 @@ public final class ElExpression {
         throw new ElException("Property '" + name + "' not found on " + cls.getSimpleName());
     }
 
-    private static Object invokeMethod(Object target, String name, List<Node> argNodes) {
+    private static Object invokeMethod(Object target, String name, List<Node> argNodes, Context ctx) {
         Class<?> cls = target.getClass();
         if (isDangerousTarget(target)) {
             throw new ElException("Access to method '" + name + "' on dangerous type "
@@ -388,7 +406,7 @@ public final class ElExpression {
             throw new ElException("Access to method '" + name + "' is not allowed in EL sandbox");
         }
         List<Object> args = new java.util.ArrayList<>();
-        for (Node n : argNodes) args.add(n.eval(null));
+        for (Node n : argNodes) args.add(n.eval(ctx));
         if (target instanceof String) {
             Object r = invokeStringMethod((String) target, name, args);
             if (r != INVOKE_NOT_FOUND) return r;
@@ -404,6 +422,9 @@ public final class ElExpression {
         if (target instanceof java.util.Map) {
             Object r = invokeMapMethod((java.util.Map<?, ?>) target, name, args);
             if (r != INVOKE_NOT_FOUND) return r;
+        }
+        if (!ctx.isHostAccess() && !(target instanceof Number) && !(target instanceof Boolean)) {
+            throw new ElException("Host bean method '" + name + "' is not allowed without host capability");
         }
         for (java.lang.reflect.Method m : cls.getMethods()) {
             if (!m.getName().equals(name)) continue;

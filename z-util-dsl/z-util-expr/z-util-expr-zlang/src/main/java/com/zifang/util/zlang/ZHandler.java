@@ -771,7 +771,11 @@ public enum ZHandler {
                     try {
                         value = Integer.parseInt(text);
                     } catch (NumberFormatException e) {
-                        value = Long.parseLong(text);
+                        try {
+                            value = Long.parseLong(text);
+                        } catch (NumberFormatException ex) {
+                            throw ZLangException.of("E_SYNTAX", "整数字面量超出范围: " + text, first.getLine());
+                        }
                     }
                     c.emitConst(value, first.getLine());
                     return;
@@ -991,7 +995,7 @@ public enum ZHandler {
             case "argList":
                 return ARG_LIST;
             default:
-                throw new IllegalArgumentException("ZHandler 未注册的语法节点: " + nodeType);
+                throw ZLangException.of("E_SYNTAX", "ZHandler 未注册的语法节点: " + nodeType, -1);
         }
     }
 
@@ -1145,7 +1149,7 @@ public enum ZHandler {
             case "KW_IN":
                 return ZOpcode.IN;
             default:
-                throw new IllegalArgumentException("未知二元运算符: " + opName);
+                throw ZLangException.of("E_SYNTAX", "未知二元运算符: " + opName, -1);
         }
     }
 
@@ -1165,7 +1169,7 @@ public enum ZHandler {
             case "PERCENT_ASSIGN":
                 return ZOpcode.MOD;
             default:
-                throw new IllegalArgumentException("未知赋值运算符: " + op);
+                throw ZLangException.of("E_SYNTAX", "未知赋值运算符: " + op, -1);
         }
     }
 
@@ -1329,7 +1333,7 @@ public enum ZHandler {
             c.patch(endJump);
             return;
         }
-        throw new IllegalArgumentException("未知后缀: " + type);
+        throw ZLangException.of("E_SYNTAX", "未知后缀: " + type, -1);
     }
 
     static void compileInterp(ZCompiler c, ZToken token, int line) {

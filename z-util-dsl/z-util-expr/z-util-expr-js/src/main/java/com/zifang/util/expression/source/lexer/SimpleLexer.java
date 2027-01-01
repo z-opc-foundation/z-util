@@ -16,40 +16,7 @@ public class SimpleLexer {
     private List<Token> tokens = null;       //保存解析出来的Token
     private SimpleToken token = null;        //当前正在解析的Token
 
-    public static void main(String[] args) {
-        SimpleLexer lexer = new SimpleLexer();
-
-        String script = "int age = 45;";
-        System.out.println("parse :" + script);
-        SimpleTokenReader tokenReader = lexer.tokenize(script);
-        dump(tokenReader);
-
-        //测试inta的解析
-        script = "inta age = 45;";
-        System.out.println("\nparse :" + script);
-        tokenReader = lexer.tokenize(script);
-        dump(tokenReader);
-
-        //测试in的解析
-        script = "in age = 45;";
-        System.out.println("\nparse :" + script);
-        tokenReader = lexer.tokenize(script);
-        dump(tokenReader);
-
-        //测试>=的解析
-        script = "age >= 45;";
-        System.out.println("\nparse :" + script);
-        tokenReader = lexer.tokenize(script);
-        dump(tokenReader);
-
-        //测试>的解析
-        script = "age > 45;";
-        System.out.println("\nparse :" + script);
-        tokenReader = lexer.tokenize(script);
-        dump(tokenReader);
-    }
-
-    /**
+        /**
      * 打印所有的Token，用于调试和验证词法分析结果。
      *
      * @param tokenReader Token读取器

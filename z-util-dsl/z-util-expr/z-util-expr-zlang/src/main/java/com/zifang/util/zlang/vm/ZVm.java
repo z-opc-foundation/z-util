@@ -792,6 +792,15 @@ public final class ZVm {
         return args;
     }
 
-    private final ZCaller callClosureCallback = (fnValue, args, line) ->
-            callFnValue(fnValue, args, line);
+    private final ZCaller callClosureCallback = new ZCaller() {
+        @Override
+        public Object call(Object fnValue, List<Object> args, int line) {
+            return callFnValue(fnValue, args, line);
+        }
+
+        @Override
+        public boolean hostAllowed() {
+            return activeCaps == null || activeCaps.contains(ZCapabilities.HOST);
+        }
+    };
 }

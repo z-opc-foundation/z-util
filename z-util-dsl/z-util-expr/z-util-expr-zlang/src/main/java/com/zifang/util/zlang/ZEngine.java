@@ -1,5 +1,6 @@
 package com.zifang.util.zlang;
 
+import com.zifang.util.expr.el.ElEvaluator;
 import com.zifang.util.expr.obj.ObjEngine;
 import com.zifang.util.expr.obj.ObjFunction;
 import com.zifang.util.expr.obj.TableSource;
@@ -77,7 +78,8 @@ public final class ZEngine {
             source = TableSource.ofOwned(tablesOf(args.get(2), "shape", line));
         }
         ObjEngine engine = new ObjEngine(source, v -> v instanceof ZClosure
-                ? closure(caller, (ZClosure) v, line) : null);
+                ? closure(caller, (ZClosure) v, line) : null,
+                new ElEvaluator(caller == null || caller.hostAllowed()));
         try {
             return adapt(engine.shape(spec, input));
         } catch (ZLangException e) {
@@ -93,7 +95,8 @@ public final class ZEngine {
      */
     public static Object shapeNative(ZCaller caller, Object spec, Object input, int line) {
         ObjEngine engine = new ObjEngine(TableSource.none(), v -> v instanceof ZClosure
-                ? closure(caller, (ZClosure) v, line) : null);
+                ? closure(caller, (ZClosure) v, line) : null,
+                new ElEvaluator(caller == null || caller.hostAllowed()));
         try {
             return adapt(engine.shape(spec, input));
         } catch (ZLangException e) {

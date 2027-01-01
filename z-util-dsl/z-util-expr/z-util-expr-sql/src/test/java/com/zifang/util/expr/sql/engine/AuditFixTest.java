@@ -451,6 +451,57 @@ public class AuditFixTest {
         assertEquals("SQL 语句为空", nullSql.getMessage());
     }
 
+    // ==================== 第四轮：NULL 比较 / 非投影列排序 / 分组去重键 ====================
+
+    @Test
+    public void nullComparisonsFollowSqlSemantics() {
+        VirtualTableEngine e = new VirtualTableEngine();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        rows.add(row("id", 1, "x", null));
+        rows.add(row("id", 2, "x", "null"));
+        rows.add(row("id", 3, "x", 1));
+        e.register("n", rows);
+        assertEquals(0, e.query("SELECT id FROM n WHERE x = NULL").size());
+        assertEquals(0, e.query("SELECT id FROM n WHERE x <> NULL").size());
+        assertEquals(1, e.query("SELECT id FROM n WHERE x IS NULL").size());
+        List<Map<String, Object>> ne = e.query("SELECT id FROM n WHERE x <> 1");
+        assertEquals(1, ne.size(), ne.toString());
+        assertEquals(2, ((Number) ne.get(0).get("id")).intValue(), "NULL 行不得被 <> 命中");
+        assertEquals(0, e.query("SELECT id FROM n WHERE x IN (NULL)").size());
+    }
+
+    @Test
+    public void orderByNonSelectedColumnStillSortsBeforeProjection() {
+        List<Map<String, Object>> rows = engine.query("SELECT a FROM t ORDER BY v DESC");
+        assertEquals(5, rows.size());
+        assertEquals(2, ((Number) rows.get(0).get("a")).intValue());
+        assertEquals(3, ((Number) rows.get(4).get("a")).intValue());
+        // ORDER BY 别名仍有效
+        List<Map<String, Object>> alias = engine.query("SELECT a, v * 2 AS d FROM t ORDER BY d DESC");
+        assertEquals(120, ((Number) alias.get(0).get("d")).intValue());
+        // SELECT * 不因排序辅助别名泄漏列
+        List<Map<String, Object>> star = engine.query("SELECT * FROM t ORDER BY v DESC");
+        assertEquals(2, star.get(0).keySet().size(), star.get(0).toString());
+    }
+
+    @Test
+    public void groupByAndDistinctDistinguishNullFromStringAndNumberFromString() {
+        VirtualTableEngine e = new VirtualTableEngine();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        rows.add(row("k", null, "n", 1));
+        rows.add(row("k", "null", "n", 2));
+        rows.add(row("k", 1, "n", 3));
+        rows.add(row("k", "1", "n", 4));
+        rows.add(row("k", 1.0, "n", 5));
+        e.register("g", rows);
+
+        List<Map<String, Object>> grouped = e.query("SELECT k, COUNT(*) AS c FROM g GROUP BY k");
+        assertEquals(4, grouped.size(), grouped.toString());
+
+        List<Map<String, Object>> distinct = e.query("SELECT DISTINCT k FROM g");
+        assertEquals(4, distinct.size(), distinct.toString());
+    }
+
     private static Map<String, Object> row(Object... kv) {
         Map<String, Object> m = new LinkedHashMap<>();
         for (int i = 0; i < kv.length; i += 2) {

@@ -47,9 +47,16 @@ public class ElEvaluator {
 
     private final ElExpression.Context context;
     private final Map<String, Object> variableMap;
+    private final boolean hostAccess;
 
     public ElEvaluator() {
+        this(true);
+    }
+
+    public ElEvaluator(boolean hostAccess) {
+        this.hostAccess = hostAccess;
         this.context = new ElExpression.Context();
+        this.context.setHostAccess(hostAccess);
         this.variableMap = new HashMap<>();
     }
 
@@ -70,6 +77,7 @@ public class ElEvaluator {
      */
     public Object eval(String expression, Object rootObject) {
         ElExpression.Context ctx = new ElExpression.Context(variableMap);
+        ctx.setHostAccess(hostAccess);
         ctx.setRoot(rootObject);
         try {
             return compile(expression).evaluate(ctx);
@@ -83,6 +91,7 @@ public class ElEvaluator {
      */
     public Object eval(String expression, Map<String, Object> variables) {
         ElExpression.Context ctx = new ElExpression.Context();
+        ctx.setHostAccess(hostAccess);
         ctx.putAll(variables);
         try {
             return compile(expression).evaluate(ctx);
@@ -102,6 +111,7 @@ public class ElEvaluator {
 
     public void clearVariables() {
         variableMap.clear();
+        context.clear();
     }
 
     public Map<String, Object> getVariables() {

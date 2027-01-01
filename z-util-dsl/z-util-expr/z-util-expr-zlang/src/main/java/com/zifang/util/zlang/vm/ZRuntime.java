@@ -308,7 +308,15 @@ public final class ZRuntime {
             try {
                 method.setAccessible(true);
                 return adapt(method.invoke(receiver, args.toArray()));
-            } catch (Exception ignored) {
+            } catch (java.lang.reflect.InvocationTargetException ite) {
+                Throwable cause = ite.getCause();
+                if (cause instanceof ZLangException) {
+                    throw (ZLangException) cause;
+                }
+                throw new ZLangException("调用方法 ." + name + " 失败: "
+                        + (cause == null ? ite.getMessage() : cause.getMessage()), line,
+                        cause == null ? ite : cause);
+            } catch (IllegalAccessException | IllegalArgumentException ignored) {
                 // 尝试下一个重载
             }
         }

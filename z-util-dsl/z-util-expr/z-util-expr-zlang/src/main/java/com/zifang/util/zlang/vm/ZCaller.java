@@ -11,6 +11,11 @@ public interface ZCaller {
 
     Object call(Object fnValue, List<Object> args, int line);
 
+    /** 当前脚本是否允许宿主 Java 互操作（声明 caps 且不含 host 时为 false） */
+    default boolean hostAllowed() {
+        return true;
+    }
+
     /** 统一入口：确保 fnValue 是闭包，否则报「期望函数值」 */
     static Object invoke(ZCaller caller, Object fnValue, List<Object> args, int line) {
         if (!(fnValue instanceof ZClosure)) {

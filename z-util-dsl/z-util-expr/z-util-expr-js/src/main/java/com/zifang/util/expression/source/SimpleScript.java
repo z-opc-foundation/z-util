@@ -27,58 +27,7 @@ public class SimpleScript {
     private static boolean verbose = false;
     private HashMap<String, Integer> variables = new HashMap<String, Integer>();
 
-    /**
-     * 实现一个简单的REPL
-     *
-     * @param args
-     */
-    public static void main(String[] args) {
-        if (args.length > 0 && args[0].equals("-v")) {
-            verbose = true;
-            System.out.println("verbose mode");
-        }
-        System.out.println("Simple script language!");
-
-        SimpleParser parser = new SimpleParser();
-        SimpleScript script = new SimpleScript();
-        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
-
-        String scriptText = "";
-        System.out.print("\n>");   //提示符
-
-        while (true) {
-            try {
-                String line = reader.readLine().trim();
-                if (line.equals("exit();")) {
-                    System.out.println("good bye!");
-                    break;
-                }
-                scriptText += line + "\n";
-                if (line.endsWith(";")) {
-                    ASTNode tree = parser.parse(scriptText);
-                    if (verbose) {
-                        parser.dumpAST(tree, "");
-                    }
-
-                    script.evaluate(tree, "");
-
-                    System.out.print("\n>");   //提示符
-
-                    scriptText = "";
-                }
-
-            } catch (Exception e) {
-                // e.printStackTrace();
-
-                System.out.println(e.getLocalizedMessage());
-                System.out.print("\n>");   //提示符
-                scriptText = "";
-            }
-        }
-    }
-
-
-    /**
+        /**
      * 遍历AST，计算值。
      *
      * @param node

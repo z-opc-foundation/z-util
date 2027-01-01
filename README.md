@@ -384,8 +384,8 @@ bash _doc/003_script/install-settings.sh               # 把 server id=central �
 3. **`z-util-all` 不聚合 jar**，只发版本号 —— 见「快速开始」，这是最容易踩的一条。
 4. **`z-util-pattern-cache` 没有分布式后端**，只有进程内实现（W-TinyLFU / LRU / Loading / Transactional / Metered）。
    需要跨节点一致请另找 z-cache。
-5. **`netty-all` 与 `guava`/`jsoup` 是"账面依赖"**：前者在 `z-util-http` 的 POM 里声明但代码零引用，
-   后两者只在根 DM 里管版本、没有模块使用。别据此推断本仓有 Netty 网关或 Guava 依赖（对标 Guava 的常用工具在 `z-util-core` 的 `lang` / `lang.collection` 里原生实现，不引入 Guava 依赖）。
+5. **`netty-all` 已从 POM 删除**（2026-12-29 依赖全景复核）：仓内零引用，`z-util-http` 不再声明；
+   `guava`/`jsoup` 同样已从根 DM 删除（仓内零消费）。别据此推断本仓有 Netty 网关或 Guava 依赖（对标 Guava 的常用工具在 `z-util-core` 的 `lang` / `lang.collection` 里原生实现，不引入 Guava 依赖）。
 
 ---
 
@@ -535,7 +535,7 @@ _Maintained by the z-opc-foundation organization._
 | [z-trade](https://github.com/z-opc-foundation/z-trade) | 交易域独立仓——自 z-opc reactor 迁出 |
 | [z-training](https://github.com/z-opc-foundation/z-training) | 培训线——课程/路径/考试/素材/视频/积分（自 z-team-org-learning 独立成仓并更名 training） |
 | [z-tsdb](https://github.com/z-opc-foundation/z-tsdb) | 自研 Java 17 嵌入式时序数据库——标签索引/时间分区/WAL/列式压缩段 + 降采样聚合 |
-| [z-util](https://github.com/z-opc-foundation/z-util) | 底层 Java 工具库——89 个模块 POM，Java 8/17 口径，按需引用按需升级 **（本仓）** |
+| [z-util](https://github.com/z-opc-foundation/z-util) | 底层 Java 工具库——102 个模块 POM，Java 17 口径，按需引用按需升级 **（本仓）** |
 | [z-vector](https://github.com/z-opc-foundation/z-vector) | 自研 Java 向量数据库——嵌入式+可独立部署，ANN+Payload 过滤，兼容 Qdrant REST |
 | [z-voice-demo](https://github.com/z-opc-foundation/z-voice-demo) | 语音链路 demo——流式识别→kernel LLM→流式 TTS→可打断 的契约验证实现 |
 | [z-webide](https://github.com/z-opc-foundation/z-webide) | 企业级 WebIDE 后端——Git 仓/共享目录秒变 code-server 实例，全生命周期管理 |

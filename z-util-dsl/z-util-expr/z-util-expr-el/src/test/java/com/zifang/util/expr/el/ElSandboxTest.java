@@ -123,6 +123,39 @@ public class ElSandboxTest {
         assertEquals(3, ((Number) evaluator.eval("#nums.size()", mapOf("nums", nums))).intValue());
     }
 
+    @Test
+    public void hostAccessDisabledBlocksBeanReflectionAndRootProperties() {
+        ElEvaluator restricted = new ElEvaluator(false);
+        restricted.setVariable("x", new UserBean("alice"));
+        assertThrows(ElException.class, () -> restricted.eval("#x.name", mapOf("x", new UserBean("alice"))));
+        assertThrows(ElException.class, () -> restricted.eval("#x.greet('bob')", mapOf("x", new UserBean("alice"))));
+        assertThrows(ElException.class, () -> restricted.eval("name", new UserBean("alice")));
+        // 纯数据访问（Map/List/数值运算）不受限
+        Map<String, Object> row = new HashMap<>();
+        row.put("name", "alice");
+        assertEquals("alice", restricted.eval("#row.name", mapOf("row", row)));
+        assertEquals(5, ((Number) restricted.eval("2 + 3")).intValue());
+    }
+
+    @Test
+    public void clearVariablesAlsoClearsContextAndCheckedGetterExceptionsSurface() {
+        ElEvaluator ev = new ElEvaluator();
+        ev.setVariable("x", 1);
+        assertEquals(1, ((Number) ev.eval("#x")).intValue());
+        ev.clearVariables();
+        assertNull(ev.eval("#x"));
+
+        ev.setVariable("bad", new ThrowingBean());
+        ElException ex = assertThrows(ElException.class, () -> ev.eval("#bad.value"));
+        assertTrue(rootMessage(ex).contains("getter boom"), rootMessage(ex));
+    }
+
+    public static class ThrowingBean {
+        public String getValue() throws Exception {
+            throw new Exception("getter boom");
+        }
+    }
+
     private static Map<String, Object> mapOf(String k, Object v) {
         Map<String, Object> m = new HashMap<>();
         m.put(k, v);

@@ -357,7 +357,7 @@ public class SqlEngine {
 
         // 4. WHERE（利用索引优化）
         if (stmt.getWhereClause() != null) {
-            rows = applyWhere(rows, stmt.getWhereClause(), mainTable);
+            rows = applyWhere(rows, stmt.getWhereClause(), mainTable, stmt.getJoins().isEmpty());
         }
 
         // 5. GROUP BY（HAVING 在分组结果行上过滤，聚合调用先物化进行内）
@@ -386,17 +386,16 @@ public class SqlEngine {
         // 7. SELECT (投影)，窗口函数列先整体预计算
         if (!aggregated) {
             Map<WindowFuncExpr, List<Object>> windowValues = computeWindowValues(rows, stmt.getSelectItems());
+            // ORDER BY 在投影前按原行求值（允许引用非 SELECT 列），同时补上 SELECT 别名供排序引用
+            if (!stmt.getOrderBy().isEmpty() && !orderedInGroup) {
+                rows = sortRowsBeforeSelect(rows, stmt.getOrderBy(), stmt.getSelectItems(), windowValues);
+            }
             rows = applySelect(rows, stmt.getSelectItems(), stmt.isDistinct(), windowValues);
             // SELECT * 无 JOIN 时剥掉内部 join 上下文键（t.id 这类前缀键不泄漏给调用方）；
             // 有 JOIN 时保留前缀键，给两表同名列消歧
             if (stmt.getJoins().isEmpty() && isStarSelect(stmt.getSelectItems())) {
                 rows = stripPrefixedKeys(rows);
             }
-        }
-
-        // 8. ORDER BY（分组路径已在组上下文里完成排序，避免聚合表达式在投影后的行上失效）
-        if (!stmt.getOrderBy().isEmpty() && !orderedInGroup) {
-            rows = applyOrderBy(rows, stmt.getOrderBy());
         }
 
         // 9. DISTINCT
@@ -629,9 +628,14 @@ public class SqlEngine {
     // ==================== WHERE / HAVING（索引优化） ====================
 
     private List<Map<String, Object>> applyWhere(List<Map<String, Object>> rows, Expression condition, VirtualTable table) {
+        return applyWhere(rows, condition, table, true);
+    }
+
+    private List<Map<String, Object>> applyWhere(List<Map<String, Object>> rows, Expression condition,
+                                                 VirtualTable table, boolean useIndex) {
         // 顶层「列 = 字面量」且该列已建索引、行序仍与表一致（未经过 JOIN 改写）时走索引查找；
         // 其余形态全表扫描（JOIN 的哈希连接自建索引，不依赖 createIndex）
-        if (table != null && rows.size() == table.getRowCount()) {
+        if (useIndex && table != null && rows.size() == table.getRowCount()) {
             EquiCondition equi = extractEquiCondition(condition);
             if (equi != null && table.hasIndex(equi.column)) {
                 List<Integer> indices = table.lookupIndicesByIndex(equi.column, equi.value);
@@ -686,6 +690,49 @@ public class SqlEngine {
     }
 
     // ==================== SELECT 投影 ====================
+
+    private List<Map<String, Object>> sortRowsBeforeSelect(List<Map<String, Object>> rows,
+                                                           List<SortKey> sortKeys,
+                                                           List<Expression> selectItems,
+                                                           Map<WindowFuncExpr, List<Object>> windowValues) {
+        List<Map<String, Object>> sortRows = new ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> row = rows.get(i);
+            LinkedHashMap<String, Object> augmented = new LinkedHashMap<>(row);
+            windowEvalContext.set(new WindowEvalContext(i, windowValues));
+            try {
+                for (Expression item : selectItems) {
+                    if (item instanceof AliasedExpr) {
+                        AliasedExpr aliased = (AliasedExpr) item;
+                        Expression expr = aliased.getExpression();
+                        if (!(expr instanceof WindowFuncExpr) || windowValues.containsKey(expr)) {
+                            Object val = expr instanceof WindowFuncExpr
+                                    ? windowValues.get(expr).get(i)
+                                    : evaluate(expr, row);
+                            augmented.putIfAbsent(aliased.getAlias(), val);
+                        }
+                    }
+                }
+            } finally {
+                windowEvalContext.remove();
+            }
+            sortRows.add(augmented);
+        }
+        List<Integer> order = new ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) order.add(i);
+        order.sort((a, b) -> {
+            Map<String, Object> ra = sortRows.get(a);
+            Map<String, Object> rb = sortRows.get(b);
+            for (SortKey key : sortKeys) {
+                int cmp = compareValues(evaluate(key.getExpression(), ra), evaluate(key.getExpression(), rb));
+                if (cmp != 0) return key.isDescending() ? -cmp : cmp;
+            }
+            return 0;
+        });
+        List<Map<String, Object>> sorted = new ArrayList<>(rows.size());
+        for (int idx : order) sorted.add(rows.get(idx));
+        return sorted;
+    }
 
     private List<Map<String, Object>> applySelect(List<Map<String, Object>> rows,
                                                    List<Expression> selectItems,
@@ -937,7 +984,7 @@ public class SqlEngine {
         for (Expression p : partitionBy) {
             Object va = evaluate(p, a);
             Object vb = evaluate(p, b);
-            if (!numericEquals(va, vb)) {
+            if (!Objects.equals(canonicalKey(va), canonicalKey(vb))) {
                 return true;
             }
         }
@@ -1120,7 +1167,7 @@ public class SqlEngine {
             Object r = evaluateForImplicitAggregate(bin.getRight(), rows);
             switch (bin.getOperator()) {
                 case "=": case "==": return numericEquals(l, r);
-                case "<>": case "!=": return !numericEquals(l, r);
+                case "<>": case "!=": return l != null && r != null && !numericEquals(l, r);
                 case "<": return compareValues(l, r) < 0;
                 case ">": return compareValues(l, r) > 0;
                 case "<=": return compareValues(l, r) <= 0;
@@ -1202,15 +1249,15 @@ public class SqlEngine {
                                                     List<Expression> selectItems,
                                                     Expression havingClause,
                                                     List<SortKey> orderBy) {
-        Map<String, List<Map<String, Object>>> groups = new LinkedHashMap<>();
+        Map<List<Object>, List<Map<String, Object>>> groups = new LinkedHashMap<>();
         for (Map<String, Object> row : rows) {
-            String key = computeGroupKey(groupByExprs, row);
+            List<Object> key = computeGroupKey(groupByExprs, row);
             groups.computeIfAbsent(key, k -> new ArrayList<>()).add(row);
         }
 
         List<Map<String, Object>> result = new ArrayList<>();
         List<List<Map<String, Object>>> resultGroups = new ArrayList<>();
-        for (Map.Entry<String, List<Map<String, Object>>> entry : groups.entrySet()) {
+        for (Map.Entry<List<Object>, List<Map<String, Object>>> entry : groups.entrySet()) {
             List<Map<String, Object>> groupRows = entry.getValue();
             Map<String, Object> firstRow = groupRows.get(0);
             LinkedHashMap<String, Object> resultRow = new LinkedHashMap<>();
@@ -1368,14 +1415,33 @@ public class SqlEngine {
         }
     }
 
-    private String computeGroupKey(List<Expression> groupByExprs, Map<String, Object> row) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < groupByExprs.size(); i++) {
-            if (i > 0) sb.append("\0");
-            Object val = evaluate(groupByExprs.get(i), row);
-            sb.append(val);
+    private List<Object> computeGroupKey(List<Expression> groupByExprs, Map<String, Object> row) {
+        List<Object> key = new ArrayList<>(groupByExprs.size());
+        for (Expression expr : groupByExprs) {
+            key.add(canonicalKey(evaluate(expr, row)));
         }
-        return sb.toString();
+        return key;
+    }
+
+    /**
+     * 分组/去重/分区用的规范化键：保留 null 与类型差异，数值按数值相等（1 与 1.0 同键）。
+     */
+    private Object canonicalKey(Object val) {
+        if (val == null) return null;
+        if (val instanceof Number) {
+            if (val instanceof Double || val instanceof Float) {
+                double d = ((Number) val).doubleValue();
+                if (Double.isNaN(d) || Double.isInfinite(d)) {
+                    return "F:" + d;
+                }
+            }
+            try {
+                return new BigDecimal(val.toString()).stripTrailingZeros();
+            } catch (NumberFormatException e) {
+                return val;
+            }
+        }
+        return val;
     }
 
     private Object evaluateSelectItemForGroup(Expression item, List<Map<String, Object>> groupRows, Map<String, Object> firstRow) {
@@ -1497,7 +1563,7 @@ public class SqlEngine {
                     if (val == null) {
                         continue;
                     }
-                    if (seen != null && !seen.add(val)) {
+                    if (seen != null && !seen.add(canonicalKey(val))) {
                         continue;
                     }
                     if (joined.length() > 0) {
@@ -1515,10 +1581,13 @@ public class SqlEngine {
     // ==================== DISTINCT ====================
 
     private List<Map<String, Object>> applyDistinct(List<Map<String, Object>> rows) {
-        LinkedHashSet<String> seen = new LinkedHashSet<>();
+        LinkedHashSet<List<Object>> seen = new LinkedHashSet<>();
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
-            String key = rowtoString(row);
+            List<Object> key = new ArrayList<>(row.size());
+            for (Object val : row.values()) {
+                key.add(canonicalKey(val));
+            }
             if (seen.add(key)) {
                 result.add(row);
             }
@@ -1572,7 +1641,7 @@ public class SqlEngine {
                 case "=":
                 case "==": return numericEquals(left, right);
                 case "<>":
-                case "!=": return !numericEquals(left, right);
+                case "!=": return left != null && right != null && !numericEquals(left, right);
                 case "<": return compareValues(left, right) < 0;
                 case ">": return compareValues(left, right) > 0;
                 case "<=": return compareValues(left, right) <= 0;
@@ -1813,7 +1882,6 @@ public class SqlEngine {
     }
 
     private boolean numericEquals(Object a, Object b) {
-        if (a == null && b == null) return true;
         if (a == null || b == null) return false;
         if (a instanceof Number && b instanceof Number) {
             return Double.compare(((Number) a).doubleValue(), ((Number) b).doubleValue()) == 0;
@@ -1868,13 +1936,6 @@ public class SqlEngine {
         return expr.toString();
     }
 
-    private String rowtoString(Map<String, Object> row) {
-        StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, Object> entry : row.entrySet()) {
-            sb.append(entry.getKey()).append("=").append(entry.getValue()).append("\0");
-        }
-        return sb.toString();
-    }
 
     // ==================== Schema 推断 ====================
 
