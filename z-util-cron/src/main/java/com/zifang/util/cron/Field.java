@@ -7,7 +7,7 @@ import java.util.Map;
 /**
  * cron 单个字段的解析结果。
  * <p>
- * 支持：{@code *}、{@code ?}（仅 Quartz 方言，等同 {@code *}）、单值、{@code a-b}、
+ * 支持：{@code *}、{@code ?}（仅 Quartz 方言的日/周字段，等同 {@code *}）、单值、{@code a-b}、
  * {@code a,b,c} 列表、以及任意一段上的 {@code /n} 步长（{@code *}{@code /n}、{@code a-b/n}）。
  * <p>
  * 不支持 {@code L} / {@code W} / {@code #} —— 解析期直接抛错，不做静默降级
@@ -48,6 +48,14 @@ final class Field implements Serializable {
      * @param wrapValue  需要回绕的取值（例如 POSIX 周几的 7 → 0）；无则传 -1
      */
     static Field parse(String raw, int min, int max, Map<String, Integer> names, String label, int wrapValue) {
+        return parse(raw, min, max, names, label, wrapValue, false);
+    }
+
+    /**
+     * @param allowQuestion 是否允许整段 {@code ?}（仅 Quartz 的日/周字段为 true；POSIX 一律拒绝）
+     */
+    static Field parse(String raw, int min, int max, Map<String, Integer> names, String label,
+                       int wrapValue, boolean allowQuestion) {
         if (raw == null) {
             throw new IllegalArgumentException(label + " 字段不能为 null");
         }
@@ -56,6 +64,9 @@ final class Field implements Serializable {
             throw new IllegalArgumentException(label + " 字段不能为空");
         }
         boolean[] allowed = new boolean[max + 1];
+        if ("?".equals(text) && !allowQuestion) {
+            throw new IllegalArgumentException(label + " 字段 '?' 仅允许 Quartz 方言的日/周字段: " + raw);
+        }
         if ("*".equals(text) || "?".equals(text)) {
             for (int v = min; v <= max; v++) {
                 mark(allowed, v, wrapValue);
@@ -148,7 +159,7 @@ final class Field implements Serializable {
      * 解析时把 0 别名到 1，后续匹配仍只用 1..7。
      */
     static Field parseQuartzDayOfWeek(String raw, Map<String, Integer> names) {
-        Field field = parse(raw, 0, 7, names, "周", -1);
+        Field field = parse(raw, 0, 7, names, "周", -1, true);
         if (field.allowed[0]) {
             field.allowed[1] = true;
         }

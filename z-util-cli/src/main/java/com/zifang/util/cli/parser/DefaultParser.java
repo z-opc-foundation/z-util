@@ -53,6 +53,16 @@ public class DefaultParser implements CommandLineParser {
      */
     private int currentTokenIndex;
 
+    private static final java.util.regex.Pattern NEGATIVE_NUMBER =
+            java.util.regex.Pattern.compile("^-\\d+(\\.\\d+)?([eE][+-]?\\d+)?$");
+
+    /**
+     * 负数值（如 -5、-1.5、-1e3）不是选项，而是普通参数/选项值。
+     */
+    static boolean isNegativeNumber(final String token) {
+        return token != null && NEGATIVE_NUMBER.matcher(token).matches();
+    }
+
     /**
      * Find the index of '=' in the token (for --foo=value parsing).
      */
@@ -146,6 +156,11 @@ public class DefaultParser implements CommandLineParser {
                 } else {
                     cmd.addArg(token);
                 }
+            } else if (isNegativeNumber(token)) {
+                cmd.addArg(token);
+                if (stopAtNonOption) {
+                    eatTheRest = true;
+                }
             } else if (token.startsWith(LONG_OPT_PREFIX)) {
                 // Long option: --foo or --foo=bar
                 processLongOption(token.substring(2), iterator);
@@ -198,6 +213,8 @@ public class DefaultParser implements CommandLineParser {
                 result.add(arg);
             } else if (OPT_PREFIX.equals(arg)) {
                 result.add(arg);
+            } else if (isNegativeNumber(arg)) {
+                result.add(arg);
             } else if (arg.startsWith(LONG_OPT_PREFIX)) {
                 // Long option
                 String longOpt = arg.substring(2);
@@ -236,8 +253,8 @@ public class DefaultParser implements CommandLineParser {
                     for (int j = 0; j < cluster.length(); j++) {
                         String ch = String.valueOf(cluster.charAt(j));
                         if (!options.hasShortOption(ch)) {
-                            // Unknown option: treat remainder as positional args and stop
-                            result.add(arg.substring(j));
+                            // Unknown option: preserve remainder token with leading '-'
+                            result.add(OPT_PREFIX + cluster.substring(j));
                             break;
                         }
                         result.add(OPT_PREFIX + ch);
@@ -305,7 +322,7 @@ public class DefaultParser implements CommandLineParser {
         // Update option group
         OptionGroup group = options.getOptionGroup(option);
         if (group != null) {
-            if (group.getSelected() != null) {
+            if (group.getSelected() != null && group.getSelected() != option) {
                 throw new AlreadySelectedException(group, option);
             }
             group.setSelected(option);
@@ -322,7 +339,9 @@ public class DefaultParser implements CommandLineParser {
                 // Look for next token as value
                 if (iterator.hasNext()) {
                     String next = iterator.next();
-                    if (!next.startsWith(OPT_PREFIX) || LONG_OPT_PREFIX.equals(next) || OPT_PREFIX.equals(next)) {
+                    if (isNegativeNumber(next)) {
+                        value = next;
+                    } else if (!next.startsWith(OPT_PREFIX) || LONG_OPT_PREFIX.equals(next) || OPT_PREFIX.equals(next)) {
                         if (options.hasOption(next) && options.getOption(next).hasArg()) {
                             // Next token is another option, not a value
                             iterator.previous();

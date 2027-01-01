@@ -155,4 +155,39 @@ public class SequenceTest {
 
         assertEquals( count,  ids.size(), "All IDs in high concurrency should be unique");
     }
+    private static class FakeClockSequence extends Sequence {
+        long now;
+        long nextWait;
+
+        FakeClockSequence(long tolerance) {
+            super(0, 0, tolerance);
+        }
+
+        @Override
+        protected long timeGen() {
+            return now;
+        }
+
+        @Override
+        protected long tilNextMillis(long lastTimestamp) {
+            return nextWait;
+        }
+    }
+
+    @Test
+    public void testClockRollbackToleranceAndRejection() {
+        FakeClockSequence sequence = new FakeClockSequence(5);
+        sequence.now = 2_000_000L;
+        long first = sequence.nextId();
+
+        sequence.now = 1_999_997L;
+        sequence.nextWait = 2_000_001L;
+        long second = sequence.nextId();
+        assertTrue(second > first);
+
+        sequence.now = 1_900_000L;
+        assertThrows(IllegalStateException.class, sequence::nextId);
+        assertThrows(IllegalArgumentException.class, () -> new Sequence(0, 0, -1));
+    }
+
 }

@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,6 +30,7 @@ public class HttpSmsChannelTest {
     private static final BlockingQueue<Recorded> REQUESTS = new LinkedBlockingQueue<>();
     private static final AtomicInteger FLAKY_COUNTER = new AtomicInteger();
     private static final AtomicInteger BAD_REQUEST_COUNTER = new AtomicInteger();
+    private static final AtomicInteger RETRY_AFTER_COUNTER = new AtomicInteger();
 
     private record Recorded(String auth, String body) {
     }
@@ -51,6 +53,16 @@ public class HttpSmsChannelTest {
             String body = record(exchange);
             int status = body.contains("\"mobile\":\"bad\"") ? 500 : 200;
             respond(exchange, status, status == 200 ? "{\"code\":0}" : "bad mobile");
+        });
+        server.createContext("/retryafter", exchange -> {
+            record(exchange);
+            int n = RETRY_AFTER_COUNTER.incrementAndGet();
+            if (n == 1) {
+                exchange.getResponseHeaders().add("Retry-After", "0");
+                respond(exchange, 429, "too many requests");
+            } else {
+                respond(exchange, 200, "{\"code\":0}");
+            }
         });
         server.createContext("/badrequest", exchange -> {
             record(exchange);
@@ -235,4 +247,38 @@ public class HttpSmsChannelTest {
         assertThrows(IllegalArgumentException.class,
                 () -> HttpSmsChannel.url(url()).retryBackoff(Duration.ofMillis(-1)));
     }
+    @Test
+    public void honors429RetryAfterHeader() throws Exception {
+        RETRY_AFTER_COUNTER.set(0);
+        HttpSmsChannel channel = HttpSmsChannel.url(url("/retryafter"))
+                .maxRetries(1)
+                .retryBackoff(Duration.ofSeconds(5))
+                .build();
+        long start = System.currentTimeMillis();
+        MsgResult result = channel.send(Msg.create().to("13800000000").content("x"));
+        long elapsed = System.currentTimeMillis() - start;
+        assertTrue(result.isSuccess(), result.toString());
+        assertEquals(2, RETRY_AFTER_COUNTER.get());
+        assertTrue(elapsed < 2000, "Retry-After: 0 应立即重试而不是等 5s，elapsed=" + elapsed);
+        take();
+        take();
+    }
+
+    @Test
+    public void parseRetryAfterSupportsSecondsDateAndCaps() {
+        assertEquals(Duration.ofSeconds(0), HttpSmsChannel.parseRetryAfter("0"));
+        assertEquals(Duration.ofSeconds(3), HttpSmsChannel.parseRetryAfter(" 3 "));
+        assertEquals(Duration.ofSeconds(60), HttpSmsChannel.parseRetryAfter("3600"));
+        assertEquals(Duration.ofSeconds(60), HttpSmsChannel.parseRetryAfter("999999"));
+        assertNull(HttpSmsChannel.parseRetryAfter(null));
+        assertNull(HttpSmsChannel.parseRetryAfter(""));
+        assertNull(HttpSmsChannel.parseRetryAfter("-1"));
+        assertNull(HttpSmsChannel.parseRetryAfter("not-a-date"));
+        String future = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC).plusSeconds(2));
+        Duration parsed = HttpSmsChannel.parseRetryAfter(future);
+        assertNotNull(parsed);
+        assertTrue(parsed.getSeconds() >= 0 && parsed.getSeconds() <= 60);
+    }
+
 }

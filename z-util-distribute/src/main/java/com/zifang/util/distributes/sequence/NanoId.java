@@ -48,6 +48,9 @@ public class NanoId {
             char c = alphabet.charAt(i);
             if (CONFUSING.indexOf(c) < 0) filtered.append(c);
         }
+        if (filtered.length() < 2) {
+            throw new IllegalArgumentException("alphabet too small after removing confusing characters");
+        }
         this.alphabet = filtered.toString().toCharArray();
     }
 

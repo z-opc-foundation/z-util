@@ -11,6 +11,7 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.URLEncoder;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
@@ -132,4 +133,95 @@ class MonitorServerTest {
             CURRENT_PORT = 0;
         }
     }
+    @Test
+    void testAuthTokenProtectsEndpoints() throws Exception {
+        MonitorServer server = MonitorServer.builder()
+                .port(0)
+                .authToken("s3cret")
+                .build()
+                .start();
+        int port = server.getPort();
+        try {
+            assertEquals(401, status(port, "/health", null));
+            assertEquals(200, status(port, "/health", "Bearer s3cret"));
+            assertEquals(200, status(port, "/health?token=s3cret", null));
+            assertEquals(401, status(port, "/health?token=wrong", null));
+        } finally {
+            server.stop();
+        }
+    }
+
+    private static int status(int port, String path, String authHeader) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(
+                "http://127.0.0.1:" + port + path).openConnection();
+        connection.setRequestMethod("GET");
+        if (authHeader != null) {
+            connection.setRequestProperty("Authorization", authHeader);
+        }
+        int code = connection.getResponseCode();
+        connection.disconnect();
+        return code;
+    }
+
+    @Test
+    void testRestartReleasesExecutorAndServesAgain() throws Exception {
+        MonitorServer server = MonitorServer.builder()
+                .port(0)
+                .monitor(Monitor.builder()
+                        .sampler(new FakeSampler())
+                        .store(InMemorySampleStore.builder().build())
+                        .build())
+                .build()
+                .start();
+        int firstPort = server.getPort();
+        try {
+            assertTrue(fetchOn(firstPort, "/health").contains("UP"));
+            server.restart();
+            int secondPort = server.getPort();
+            assertTrue(secondPort > 0);
+            assertTrue(fetchOn(secondPort, "/health").contains("UP"));
+        } finally {
+            server.stop();
+        }
+    }
+
+    private static String fetchOn(int port, String path) throws Exception {
+        URL url = new URL("http://127.0.0.1:" + port + path);
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        try (InputStream in = connection.getInputStream();
+             BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line).append('\n');
+            }
+            return sb.toString();
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    @Test
+    void testSeriesEscapesMetricInJson() throws Exception {
+        Monitor monitor = Monitor.builder()
+                .sampler(new FakeSampler())
+                .store(InMemorySampleStore.builder().build())
+                .build();
+        MonitorServer server = MonitorServer.builder()
+                .port(0)
+                .monitor(monitor)
+                .build()
+                .start();
+        int port = server.getPort();
+        try {
+            String rawMetric = "a\"b\nc";
+            String response = fetchOn(port, "/series?metric=" + URLEncoder.encode(rawMetric, "UTF-8"));
+            com.zifang.util.json.model.JsonObject parsed =
+                    com.zifang.util.json.JsonUtil.parseObject(response);
+            assertEquals(rawMetric, parsed.getString("metric"));
+        } finally {
+            server.stop();
+        }
+    }
+
 }

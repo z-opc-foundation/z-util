@@ -38,6 +38,20 @@ public class WebhookChannelTest {
             exchange.getResponseBody().write("bad gateway".getBytes(StandardCharsets.UTF_8));
             exchange.close();
         });
+        server.createContext("/bizfail", exchange -> {
+            byte[] resp = "{\"errcode\":310000,\"errmsg\":\"sign not match\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
+        server.createContext("/feishufail", exchange -> {
+            byte[] resp = "{\"code\":19001,\"msg\":\"bad request\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
         server.createContext("/", exchange -> {
             byte[] body = exchange.getRequestBody().readAllBytes();
             REQUESTS.add(new Recorded(exchange.getRequestURI().toString(),
@@ -58,6 +72,10 @@ public class WebhookChannelTest {
 
     private String url() {
         return "http://localhost:" + server.getAddress().getPort() + "/hook";
+    }
+
+    private String baseUrl() {
+        return "http://localhost:" + server.getAddress().getPort();
     }
 
     private Recorded take() throws InterruptedException {
@@ -135,4 +153,39 @@ public class WebhookChannelTest {
         Recorded recorded = take();
         assertTrue(recorded.body().contains("registry path"), recorded.body());
     }
+    @Test
+    public void dingTalkBusinessErrorCodeBecomesFail() {
+        MsgResult result = new DingTalkChannel(baseUrl() + "/bizfail", null)
+                .send(Msg.create().content("hello"));
+        assertTrue(!result.isSuccess(), result.toString());
+        assertTrue(result.getError().contains("errcode=310000"), result.getError());
+        assertTrue(result.getError().contains("sign not match"), result.getError());
+    }
+
+    @Test
+    public void wecomBusinessErrorCodeBecomesFail() {
+        MsgResult result = new WecomChannel(baseUrl() + "/bizfail")
+                .send(Msg.create().content("hello"));
+        assertTrue(!result.isSuccess(), result.toString());
+        assertTrue(result.getError().contains("errcode=310000"), result.getError());
+    }
+
+    @Test
+    public void feishuBusinessErrorCodeBecomesFail() {
+        MsgResult result = new FeishuChannel(baseUrl() + "/feishufail", null)
+                .send(Msg.create().content("hello"));
+        assertTrue(!result.isSuccess(), result.toString());
+        assertTrue(result.getError().contains("code=19001"), result.getError());
+    }
+
+    @Test
+    public void dingTalkSignUsesQuestionMarkWhenUrlHasNoQuery() throws Exception {
+        DingTalkChannel channel = new DingTalkChannel(url(), "SECsecret");
+        MsgResult result = channel.send(Msg.create().content("钉钉通知"));
+        assertTrue(result.isSuccess(), result.toString());
+        Recorded recorded = take();
+        assertTrue(recorded.path().contains("/hook?timestamp="), recorded.path());
+        assertTrue(recorded.path().contains("&sign="), recorded.path());
+    }
+
 }

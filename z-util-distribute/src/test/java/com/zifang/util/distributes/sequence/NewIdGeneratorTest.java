@@ -130,4 +130,14 @@ public class NewIdGeneratorTest {
         assertTrue(
                 nano.length() < uuid.toString().length(), "NanoId(" + nano.length() + ") should be shorter than UUID(" + uuid.toString().length() + ")");
     }
+    @Test
+    public void testNanoId_filteredAlphabetValidated() {
+        assertThrows(IllegalArgumentException.class, () -> new NanoId(5, "iI0"));
+        assertThrows(IllegalArgumentException.class, () -> new NanoId(5, "a"));
+        NanoId ok = new NanoId(10, "ab");
+        String id = ok.next();
+        assertEquals(10, id.length());
+        assertTrue(id.matches("[ab]+"), id);
+    }
+
 }

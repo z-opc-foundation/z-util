@@ -139,4 +139,22 @@ public class DateUtilsTest {
         int result = DateUtils.compareDate("2023-01-01", "2023-01-02", "yyyy-MM-dd");
         assertTrue(result < 0);
     }
+    @Test
+    public void testStrToDateNullAndInvalidAreSafe() {
+        assertNull(DateUtils.strToDate(null, "yyyy-MM-dd"));
+        assertNull(DateUtils.strToDate("2023-01-01", null));
+        assertNull(DateUtils.strToDate("not-a-date", "yyyy-MM-dd"));
+        assertNull(DateUtils.strToDate("2023-01-01", "bad[pattern"));
+        assertEquals(0L, DateUtils.strToDateMillisTimestamp("not-a-date", "yyyy-MM-dd"));
+    }
+
+    @Test
+    public void testCompareDateNullSafe() {
+        Date date = new Date(1000);
+        assertEquals(0, DateUtils.compareDate((Date) null, (Date) null));
+        assertEquals(-1, DateUtils.compareDate(null, date));
+        assertEquals(1, DateUtils.compareDate(date, null));
+        assertEquals(0, DateUtils.compareDate("bad", (String) null, "yyyy-MM-dd"));
+    }
+
 }

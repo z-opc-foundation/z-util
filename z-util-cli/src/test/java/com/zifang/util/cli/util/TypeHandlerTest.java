@@ -651,4 +651,34 @@ public class TypeHandlerTest {
         TypeHandler.cast("value", Object.class);
         });
     }
+    @Test
+    public void testToNumberInvalidThrowsParseExceptionNotNFE() {
+        assertThrows(ParseException.class, () -> TypeHandler.toNumber("abc", Integer.class));
+        assertThrows(ParseException.class, () -> TypeHandler.toNumber("1.2", Integer.class));
+        assertThrows(ParseException.class, () -> TypeHandler.toNumber("abc", Double.class));
+        assertThrows(ParseException.class, () -> TypeHandler.toNumber("abc", Float.class));
+        assertThrows(ParseException.class, () -> TypeHandler.toNumber("abc", Short.class));
+        assertThrows(ParseException.class, () -> TypeHandler.toNumber("abc", Byte.class));
+    }
+
+    @Test
+    public void testDoubleParsingIsLocaleIndependent() throws ParseException, MalformedURLException, ClassNotFoundException {
+        java.util.Locale original = java.util.Locale.getDefault();
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMANY);
+            Number result = TypeHandler.toNumber("3.14", Double.class);
+            assertEquals(3.14, result.doubleValue(), 0.00001);
+            assertEquals(3.14, TypeHandler.cast("3.14", Double.class), 0.00001);
+        } finally {
+            java.util.Locale.setDefault(original);
+        }
+    }
+
+    @Test
+    public void testCastBooleanIsStrict() {
+        assertThrows(ParseException.class, () -> TypeHandler.cast("yes", Boolean.class));
+        assertThrows(ParseException.class, () -> TypeHandler.cast("1", Boolean.class));
+        assertThrows(ParseException.class, () -> TypeHandler.cast("anything", Boolean.TYPE));
+    }
+
 }

@@ -50,9 +50,16 @@ public class SendMailUtil {
         try {
             MimeMessage message = createMessage(session, config, mail);
             Transport transport = session.getTransport("smtp");
-            transport.connect(config.getHost(), config.getUsername(), config.getPassword());
-            transport.sendMessage(message, message.getAllRecipients());
-            transport.close();
+            try {
+                transport.connect(config.getHost(), config.getUsername(), config.getPassword());
+                transport.sendMessage(message, message.getAllRecipients());
+            } finally {
+                try {
+                    transport.close();
+                } catch (MessagingException ignored) {
+                    // close 失败不应覆盖 send 的主结果/主异常
+                }
+            }
 
             if (callback != null) {
                 callback.onSuccess(mail);

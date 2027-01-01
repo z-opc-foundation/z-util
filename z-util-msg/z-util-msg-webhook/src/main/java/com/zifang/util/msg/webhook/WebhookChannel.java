@@ -1,6 +1,7 @@
 package com.zifang.util.msg.webhook;
 
 import com.zifang.util.json.JsonUtil;
+import com.zifang.util.json.model.JsonObject;
 import com.zifang.util.msg.Msg;
 import com.zifang.util.msg.MsgChannel;
 import com.zifang.util.msg.MsgException;
@@ -37,6 +38,61 @@ public abstract class WebhookChannel implements MsgChannel {
     /** 组装请求体（各平台 JSON 口径），返回的 Map 会经自研 JSON 序列化 */
     protected abstract Map<String, Object> body(Msg message);
 
+    /**
+     * 业务码判定：HTTP 2xx 后部分平台（钉钉/飞书/企微）仍会在响应体中返回非 0 业务码。
+     * 返回 null 表示业务成功，否则返回失败原因。
+     */
+    protected String businessError(String responseBody) {
+        return null;
+    }
+
+    /**
+     * 从响应 JSON 中检查指定业务码字段，非 0 即失败。无法解析为 JSON 对象时视为无业务码。
+     *
+     * @param responseBody 响应体
+     * @param codeKeys     业务码字段名（按顺序检查）
+     * @return 失败描述；业务成功返回 null
+     */
+    protected static String nonZeroBusinessCode(String responseBody, String... codeKeys) {
+        JsonObject obj = JsonUtil.parseObjectQuietly(responseBody);
+        if (obj == null) {
+            return null;
+        }
+        for (String key : codeKeys) {
+            if (!obj.containsKey(key)) {
+                continue;
+            }
+            Object raw = obj.get(key);
+            if (raw == null || isZeroCode(raw)) {
+                continue;
+            }
+            Object msg = obj.get("errmsg");
+            if (msg == null) {
+                msg = obj.get("msg");
+            }
+            if (msg == null) {
+                msg = obj.get("StatusMessage");
+            }
+            return key + "=" + raw + (msg == null ? "" : ", " + msg);
+        }
+        return null;
+    }
+
+    private static boolean isZeroCode(Object raw) {
+        if (raw instanceof Number) {
+            return ((Number) raw).doubleValue() == 0.0d;
+        }
+        String text = String.valueOf(raw).trim();
+        if (text.isEmpty()) {
+            return false;
+        }
+        try {
+            return new java.math.BigDecimal(text).compareTo(java.math.BigDecimal.ZERO) == 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     @Override
     public MsgResult send(Msg message) {
         if (message.getContent() == null || message.getContent().isEmpty()) {
@@ -52,6 +108,10 @@ public abstract class WebhookChannel implements MsgChannel {
             HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 return MsgResult.fail(name(), "HTTP " + response.statusCode() + ": " + response.body());
+            }
+            String businessError = businessError(response.body());
+            if (businessError != null) {
+                return MsgResult.fail(name(), businessError);
             }
             return MsgResult.ok(name());
         } catch (MsgException e) {

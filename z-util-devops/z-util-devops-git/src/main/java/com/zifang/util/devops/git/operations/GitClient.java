@@ -130,13 +130,27 @@ public final class GitClient {
         return GitResult.fail("JGit 失败: " + prev.getMessage() + " | shell 失败: " + r.getStderr());
     }
 
-    private static String injectAuth(String url, String username, String password) {
-        // 形如 https://github.com/x/y.git -> https://user:pwd@github.com/x/y.git
+    /**
+     * 把凭据注入 URL：https://github.com/x/y.git -> https://user:pwd@github.com/x/y.git。
+     * 用户名与口令都必须按 RFC 3986 做百分号编码（URLEncoder 会把空格编码成 '+'，这里还原为 %20），
+     * 否则含 {@code @ : / # %} 等字符的口令会破坏 URL 语义或截断。
+     */
+    static String injectAuth(String url, String username, String password) {
+        if (url == null) {
+            return null;
+        }
         int schemeEnd = url.indexOf("://");
         if (schemeEnd < 0) {
             return url;
         }
-        return url.substring(0, schemeEnd + 3) + username + ":" + password + "@" + url.substring(schemeEnd + 3);
+        String encodedUser = encodeUserInfo(username == null ? "" : username);
+        String encodedPass = encodeUserInfo(password == null ? "" : password);
+        return url.substring(0, schemeEnd + 3) + encodedUser + ":" + encodedPass + "@" + url.substring(schemeEnd + 3);
+    }
+
+    private static String encodeUserInfo(String raw) {
+        return java.net.URLEncoder.encode(raw, java.nio.charset.StandardCharsets.UTF_8)
+                .replace("+", "%20");
     }
 
     /**

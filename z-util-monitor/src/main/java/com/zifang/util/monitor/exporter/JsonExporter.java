@@ -101,14 +101,50 @@ public class JsonExporter {
         return "\"" + escapeJson(value.toString()) + "\"";
     }
 
-    private String escapeJson(String str) {
+    /**
+     * JSON 字符串转义：除引号/反斜杠/常见空白外，其余控制字符（&lt; 0x20、0x7F）
+     * 也必须转成 Unicode 转义序列，否则手工拼接出的 JSON 非法。
+     *
+     * @param str 原始字符串
+     * @return 转义后的字符串
+     */
+    public static String escapeJson(String str) {
         if (str == null) {
             return "";
         }
-        return str.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                .replace("\t", "\\t");
+        StringBuilder sb = new StringBuilder(str.length() + 8);
+        for (int i = 0; i < str.length(); i++) {
+            char c = str.charAt(i);
+            switch (c) {
+                case '\\':
+                    sb.append("\\\\");
+                    break;
+                case '"':
+                    sb.append("\\\"");
+                    break;
+                case '\b':
+                    sb.append("\\b");
+                    break;
+                case '\f':
+                    sb.append("\\f");
+                    break;
+                case '\n':
+                    sb.append("\\n");
+                    break;
+                case '\r':
+                    sb.append("\\r");
+                    break;
+                case '\t':
+                    sb.append("\\t");
+                    break;
+                default:
+                    if (c < 0x20 || c == 0x7f) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+            }
+        }
+        return sb.toString();
     }
 }

@@ -5,7 +5,6 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.text.DateFormat;
-import java.text.NumberFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -28,23 +27,31 @@ public class TypeHandler {
         if (value == null) {
             return null;
         }
-        if (targetClass == Integer.class || targetClass == Integer.TYPE) {
-            return Integer.decode(value);
-        }
-        if (targetClass == Long.class || targetClass == Long.TYPE) {
-            return Long.decode(value);
-        }
-        if (targetClass == Double.class || targetClass == Double.TYPE) {
-            return NumberFormat.getInstance().parse(value);
-        }
-        if (targetClass == Float.class || targetClass == Float.TYPE) {
-            return Float.parseFloat(value);
-        }
-        if (targetClass == Short.class || targetClass == Short.TYPE) {
-            return Short.decode(value);
-        }
-        if (targetClass == Byte.class || targetClass == Byte.TYPE) {
-            return Byte.decode(value);
+        try {
+            if (targetClass == Integer.class || targetClass == Integer.TYPE) {
+                return Integer.decode(value);
+            }
+            if (targetClass == Long.class || targetClass == Long.TYPE) {
+                return Long.decode(value);
+            }
+            if (targetClass == Double.class || targetClass == Double.TYPE) {
+                // 与区域设置无关的小数解析
+                return Double.parseDouble(value);
+            }
+            if (targetClass == Float.class || targetClass == Float.TYPE) {
+                return Float.parseFloat(value);
+            }
+            if (targetClass == Short.class || targetClass == Short.TYPE) {
+                return Short.decode(value);
+            }
+            if (targetClass == Byte.class || targetClass == Byte.TYPE) {
+                return Byte.decode(value);
+            }
+        } catch (NumberFormatException e) {
+            ParseException pe = new ParseException(
+                    "Cannot parse value '" + value + "' as " + targetClass.getName(), 0);
+            pe.initCause(e);
+            throw pe;
         }
         throw new ParseException("Cannot parse value as " + targetClass.getName(), 0);
     }
@@ -144,7 +151,13 @@ public class TypeHandler {
             return (T) value;
         }
         if (targetClass == Boolean.class || targetClass == Boolean.TYPE) {
-            return (T) Boolean.valueOf(value);
+            if ("true".equalsIgnoreCase(value)) {
+                return (T) Boolean.TRUE;
+            }
+            if ("false".equalsIgnoreCase(value)) {
+                return (T) Boolean.FALSE;
+            }
+            throw new ParseException("Cannot parse value '" + value + "' as boolean", 0);
         }
         if (targetClass == Integer.class || targetClass == Integer.TYPE) {
             return (T) toNumber(value, targetClass);

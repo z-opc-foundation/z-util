@@ -61,6 +61,10 @@ public class SnowflakeIdWorker {
      * 上次生成ID的时间截
      */
     private long lastTimestamp = -1L;
+    /**
+     * 允许的时钟回退容忍上限（毫秒）。回退不超过该值时等待时钟追平，超过则拒绝生成。
+     */
+    private final long maxBackwardToleranceMs;
     //==============================Constructors====================
 
     /**
@@ -70,6 +74,20 @@ public class SnowflakeIdWorker {
      * @param datacenterId 数据中心ID (0~31)
      */
     public SnowflakeIdWorker(long workerId, long datacenterId) {
+        this(workerId, datacenterId, 5L);
+    }
+
+    /**
+     * 构造函数（可配置时钟回退容忍上限）
+     *
+     * @param workerId               工作ID (0~31)
+     * @param datacenterId           数据中心ID (0~31)
+     * @param maxBackwardToleranceMs 允许的时钟回退容忍毫秒数（>=0）
+     */
+    public SnowflakeIdWorker(long workerId, long datacenterId, long maxBackwardToleranceMs) {
+        if (maxBackwardToleranceMs < 0) {
+            throw new IllegalArgumentException("maxBackwardToleranceMs must be >= 0");
+        }
         if (workerId > maxWorkerId || workerId < 0) {
             throw new IllegalArgumentException(String.format("worker Id can't be greater than %d or less than 0", maxWorkerId));
         }
@@ -78,20 +96,9 @@ public class SnowflakeIdWorker {
         }
         this.workerId = workerId;
         this.datacenterId = datacenterId;
+        this.maxBackwardToleranceMs = maxBackwardToleranceMs;
     }
     // ==============================Methods=================================
-
-    /**
-     * 测试
-     */
-    public static void main(String[] args) {
-        SnowflakeIdWorker idWorker = new SnowflakeIdWorker(0, 0);
-        for (int i = 0; i < 1000; i++) {
-            long id = idWorker.nextId();
-            System.out.println(Long.toBinaryString(id));
-            System.out.println(id);
-        }
-    }
 
     /**
      * 获得下一个ID (该方法是线程安全的)
@@ -100,10 +107,14 @@ public class SnowflakeIdWorker {
      */
     public synchronized long nextId() {
         long timestamp = timeGen();
-        //如果当前时间小于上一次ID生成的时间戳，说明系统时钟回退过这个时候应当抛出异常
+        // 时钟回退：容忍窗口内等待时钟追平；超过容忍上限则拒绝生成
         if (timestamp < lastTimestamp) {
-            throw new RuntimeException(
-                    String.format("Clock moved backwards.  Refusing to generate id for %d milliseconds", lastTimestamp - timestamp));
+            long offset = lastTimestamp - timestamp;
+            if (offset > maxBackwardToleranceMs) {
+                throw new IllegalStateException(String.format(
+                        "Clock moved backwards.  Refusing to generate id for %d milliseconds", offset));
+            }
+            timestamp = tilNextMillis(lastTimestamp);
         }
         //如果是同一时间生成的，则进行毫秒内序列
         if (lastTimestamp == timestamp) {

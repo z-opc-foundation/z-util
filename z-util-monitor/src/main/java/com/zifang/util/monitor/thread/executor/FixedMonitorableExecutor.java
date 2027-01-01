@@ -74,9 +74,14 @@ public class FixedMonitorableExecutor extends ThreadPoolExecutor implements Moni
      *      * @param command Runnable类型参数
      */
     public void execute(Runnable command) {
-        //任务提交数+1
+        //任务提交数+1（被拒绝时回滚，避免把未入队任务算作已提交）
         this.status.getSubmitCount().getAndIncrement();
-        super.execute(command);
+        try {
+            super.execute(command);
+        } catch (RuntimeException e) {
+            this.status.getSubmitCount().decrementAndGet();
+            throw e;
+        }
     }
 
     @Override
@@ -92,7 +97,7 @@ public class FixedMonitorableExecutor extends ThreadPoolExecutor implements Moni
         workerThreadTimeRecorder.set(this.status.getLastStartTime().get());
         // 记录工作线程首次启动时间
         Map<String, Object> threadStatus = this.status.getThreadStatusMap()
-                .computeIfAbsent(t, k -> new HashMap<>());
+                .computeIfAbsent(t, k -> new ConcurrentHashMap<>());
         threadStatus.putIfAbsent(MonitorConstant.THREAD_START_TIME, TimeUtil.getMillisTimestamp());
         //线程状态执行前动作。
         taskStatusPreExecuteConfig(r);
@@ -111,33 +116,45 @@ public class FixedMonitorableExecutor extends ThreadPoolExecutor implements Moni
      * @param t Throwable类型参数
      */
     protected void afterExecute(Runnable r, Throwable t) {
+        boolean success = false;
         if (t == null && r instanceof Future<?>) {
             try {
                 Future<?> future = (Future<?>) r;
                 if (future.isDone()) {
                     //get方法可以返回正常结束的执行结果，也可以抛出执行的异常。
                     future.get();
-                    //成功执行次数+1
-                    this.status.getSucessCount().getAndIncrement();
+                    success = true;
+                } else if (future.isCancelled()) {
+                    t = new CancellationException("task cancelled");
                 }
             } catch (CancellationException ce) {
                 t = ce;
             } catch (ExecutionException ee) {
-                t = ee.getCause();
+                t = ee.getCause() != null ? ee.getCause() : ee;
             } catch (InterruptedException ie) {
                 Thread.currentThread().interrupt();
+                t = ie;
             } catch (Throwable e) {
-                t = e.getCause();
+                t = e;
             }
+        } else if (t == null) {
+            // execute() 提交的普通 Runnable：无异常即成功
+            success = true;
         }
         if (t != null) {
             //失败执行次数+1
             this.status.getFailCount().getAndIncrement();
             LOGGER.error(t.getMessage(), t);
+        } else if (success) {
+            // 只有真正执行结束的任务才计入成功，排队中/执行中的任务不算
+            this.status.getSucessCount().getAndIncrement();
         }
-        this.status.getLastFinishTime().getAndSet(TimeUtil.getMillisTimestamp());
-        this.status.getTotalTimeConsuming().addAndGet(TimeUtil.getMillisTimestamp() -
-                workerThreadTimeRecorder.get());
+        long now = TimeUtil.getMillisTimestamp();
+        this.status.getLastFinishTime().getAndSet(now);
+        Long start = workerThreadTimeRecorder.get();
+        if (start != null) {
+            this.status.getTotalTimeConsuming().addAndGet(Math.max(0L, now - start));
+        }
         taskStatusAfterExecuteConfig(r);
     }
 
@@ -160,11 +177,13 @@ public class FixedMonitorableExecutor extends ThreadPoolExecutor implements Moni
      * @return 线程池状态。
      */
     private Status generatePoolStatus() {
-        long submit = this.getTaskCount();
+        long submit = this.status.getSubmitCount().get();
+        long started = this.status.getStartCount().get();
         long active = this.getActiveCount();
         long fail = this.status.getFailCount().get();
-        long success = submit - fail - active;
+        long success = this.status.getSucessCount().get();
         long waiting = this.getQueue().size();
+        long finished = success + fail;
         status.setLevel(StatusLevel.OK);
         //当最后一个启动的任务超过1个小时没有结束时，该线程池已经异常。
         if (this.threadPoolConfigUnit.getAlarmPolicy().needAlarm(status)) {
@@ -178,8 +197,9 @@ public class FixedMonitorableExecutor extends ThreadPoolExecutor implements Moni
         jsonObject.put("lastFinishJobTime", DateUtils.getDateTimeString(
                 status.getLastFinishTime().get(), DateUtils.DEFAULT_DATE_TIME_FORMAT));
         jsonObject.put("totalTimeConsuming", status.getTotalTimeConsuming().get());
-        jsonObject.put("avgTimeConsuming", submit != 0 ? status.getTotalTimeConsuming().get() / submit : 0);
+        jsonObject.put("avgTimeConsuming", finished != 0 ? status.getTotalTimeConsuming().get() / finished : 0);
         jsonObject.put("submitCount", submit);
+        jsonObject.put("startCount", started);
         jsonObject.put("successCount", success);
         jsonObject.put("failCount", fail);
         jsonObject.put("watingCount", waiting);
@@ -225,7 +245,12 @@ public class FixedMonitorableExecutor extends ThreadPoolExecutor implements Moni
             for (Iterator<Map.Entry<Runnable, Map<String, Object>>> iterator = taskStatusMap.entrySet().iterator();
                  iterator.hasNext(); ) {
                 Map.Entry<Runnable, Map<String, Object>> entry = iterator.next();
-                if (TimeUtil.getMillisTimestamp() - ((long) entry.getValue().get(MonitorConstant.TASK_START_TIME))
+                Map<String, Object> taskStatus = entry.getValue();
+                Object startObj = taskStatus == null ? null : taskStatus.get(MonitorConstant.TASK_START_TIME);
+                if (!(startObj instanceof Number)) {
+                    continue;
+                }
+                if (TimeUtil.getMillisTimestamp() - ((Number) startObj).longValue()
                         >= threadPoolConfigUnit.getThreadOvertimeThreshhold()) {
                     //当任务超时时
                     if (entry.getKey() instanceof RunnableFuture) {
@@ -255,11 +280,7 @@ public class FixedMonitorableExecutor extends ThreadPoolExecutor implements Moni
     private void taskStatusPreExecuteConfig(Runnable r) {
         //每一个任务被执行之前都要设置自己的状态。状态是一个map。
         Map<Runnable, Map<String, Object>> taskStatusMap = this.status.getTaskStatusMap();
-        Map<String, Object> currentTaskStatus = taskStatusMap.get(r);
-        if (currentTaskStatus == null) {
-            currentTaskStatus = new HashMap<>();
-            taskStatusMap.put(r, currentTaskStatus);
-        }
+        Map<String, Object> currentTaskStatus = taskStatusMap.computeIfAbsent(r, k -> new ConcurrentHashMap<>());
         if (currentTaskStatus.get(MonitorConstant.TASK_START_TIME) == null ||
                 currentTaskStatus.get(MonitorConstant.TASK_START_TIME) == MonitorConstant.INIT_STATUS) {
             //设置任务开始执行时间。

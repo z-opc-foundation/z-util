@@ -116,10 +116,12 @@ public class HttpSmsChannel implements MsgChannel {
      */
     private String sendToMobile(Msg message, String mobile) {
         String lastError = null;
+        Duration nextBackoff = retryBackoff;
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
-            if (attempt > 0 && !sleepBackoff()) {
+            if (attempt > 0 && !sleepBackoff(nextBackoff)) {
                 return "发送被中断";
             }
+            nextBackoff = retryBackoff;
             try {
                 Map<String, Object> payload = new LinkedHashMap<>();
                 payload.put("mobile", mobile);
@@ -142,6 +144,12 @@ public class HttpSmsChannel implements MsgChannel {
                 if (!isRetryableStatus(status)) {
                     return lastError;
                 }
+                if (status == 429) {
+                    Duration retryAfter = parseRetryAfter(response.headers().firstValue("Retry-After").orElse(null));
+                    if (retryAfter != null) {
+                        nextBackoff = retryAfter;
+                    }
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return "发送被中断";
@@ -159,12 +167,46 @@ public class HttpSmsChannel implements MsgChannel {
         return status == 408 || status == 429 || (status >= 500 && status < 600);
     }
 
-    private boolean sleepBackoff() {
-        if (retryBackoff.isZero() || retryBackoff.isNegative()) {
+    /**
+     * 解析 429 响应的 Retry-After 头：支持秒数（含 0）与 RFC 1123 HTTP-date。
+     * 非负数才生效，并做上限保护（60s）避免恶意的超长等待。
+     */
+    static Duration parseRetryAfter(String header) {
+        if (header == null) {
+            return null;
+        }
+        String value = header.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        try {
+            long seconds = Long.parseLong(value);
+            if (seconds < 0) {
+                return null;
+            }
+            return Duration.ofSeconds(Math.min(seconds, 60L));
+        } catch (NumberFormatException ignored) {
+            // 可能是 HTTP-date
+        }
+        try {
+            java.time.ZonedDateTime date = java.time.ZonedDateTime.parse(
+                    value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME);
+            long millis = date.toInstant().toEpochMilli() - System.currentTimeMillis();
+            if (millis < 0) {
+                millis = 0;
+            }
+            return Duration.ofMillis(Math.min(millis, 60_000L));
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private boolean sleepBackoff(Duration backoff) {
+        if (backoff == null || backoff.isZero() || backoff.isNegative()) {
             return true;
         }
         try {
-            Thread.sleep(retryBackoff.toMillis());
+            Thread.sleep(backoff.toMillis());
             return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

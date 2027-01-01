@@ -123,11 +123,14 @@ public final class DateUtils {
      * @return 解析后的Date对象，如果解析失败返回null
      */
     public static Date strToDate(String dateStr, String formatStr) {
+        if (dateStr == null || formatStr == null) {
+            return null;
+        }
         Date date = null;
         try {
             SimpleDateFormat format = new SimpleDateFormat(formatStr);
             date = format.parse(dateStr);
-        } catch (ParseException e) {
+        } catch (ParseException | IllegalArgumentException e) {
             log.warn("日期解析失败: dateStr={}, format={}", dateStr, formatStr, e);
         }
         return date;
@@ -184,6 +187,16 @@ public final class DateUtils {
      * @return 比较结果：0-相同，1-前者大，-1或2-后者大
      */
     public static int compareDate(Date sDate, Date eDate) {
+        if (sDate == null && eDate == null) {
+            return 0;
+        }
+        // null 视为最小时间：避免解析失败返回 null 时 Calendar.setTime(null) 抛 NPE
+        if (sDate == null) {
+            return -1;
+        }
+        if (eDate == null) {
+            return 1;
+        }
         Calendar sC = Calendar.getInstance();
         sC.setTime(sDate);
         Calendar eC = Calendar.getInstance();

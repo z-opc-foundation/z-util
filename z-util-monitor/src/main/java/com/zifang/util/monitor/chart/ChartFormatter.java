@@ -16,6 +16,10 @@ public final class ChartFormatter {
 
     private static final String[] BYTE_UNITS = {"B", "KB", "MB", "GB", "TB", "PB"};
     private static final String[] TIME_UNITS = {"ms", "s", "min", "h", "d"};
+    /**
+     * 相邻时间单位之间的换算系数：ms→s=1000，s→min=60，min→h=60，h→d=24。
+     */
+    private static final double[] TIME_FACTORS = {1000.0, 60.0, 60.0, 24.0};
 
     private ChartFormatter() {
     }
@@ -85,8 +89,8 @@ public final class ChartFormatter {
         }
         double value = millis;
         int index = 0;
-        while (value >= 1000 && index < TIME_UNITS.length - 1) {
-            value /= 1000;
+        while (index < TIME_FACTORS.length && value >= TIME_FACTORS[index]) {
+            value /= TIME_FACTORS[index];
             index++;
         }
         if (index == 0) {

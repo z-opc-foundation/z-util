@@ -285,4 +285,37 @@ public class CronExpressionTest {
             assertTrue(expected.getMessage().contains("?"));
         }
     }
+    @Test
+    public void posixRejectsQuestionMark() {
+        for (String expr : new String[]{"? * * * *", "0 ? * * *", "0 0 ? * *", "0 0 * ? *", "0 0 * * ?"}) {
+            try {
+                CronExpression.parsePosix(expr);
+                fail("POSIX 不允许 '?': " + expr);
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("?"), expected.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void quartzAllowsQuestionOnlyInDayFields() {
+        // 日/周字段（第 4/6 段）允许 '?'
+        for (String expr : new String[]{"* * * ? * ?", "* * * * * ?", "0 0 0 ? * *"}) {
+            try {
+                CronExpression.parseQuartz(expr);
+            } catch (IllegalArgumentException e) {
+                fail("Quartz 日/周字段应允许 '?': " + expr + " -> " + e.getMessage());
+            }
+        }
+        // 秒/分/时/月字段不允许 '?'
+        for (String expr : new String[]{"? * * * * *", "* ? * * * *", "* * ? * * *", "* * * * ? *"}) {
+            try {
+                CronExpression.parseQuartz(expr);
+                fail("Quartz 非日/周字段不允许 '?': " + expr);
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("?"), expected.getMessage());
+            }
+        }
+    }
+
 }

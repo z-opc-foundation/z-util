@@ -300,8 +300,10 @@ public class JGitExecutor {
             out.setHeadSha(head == null ? null : head.name());
             String branch = git.getRepository().getBranch();
             out.setBranch(branch);
-            // detached 判定：HEAD 是 SHA 而不是 ref
-            out.setDetached(branch != null && !branch.startsWith("refs/heads/"));
+            // detached 判定：getBranch() 在 detached 时返回短 SHA，正常分支返回短名（不含 refs/heads/），
+            // 因此不能用前缀判断；以 getFullBranch() 是否直接是对象 ID 为准。
+            String fullBranch = git.getRepository().getFullBranch();
+            out.setDetached(fullBranch != null && ObjectId.isId(fullBranch));
             return GitResult.success(out);
         } catch (Exception e) {
             return GitResult.fail("status 失败: " + e.getMessage());
@@ -504,6 +506,7 @@ public class JGitExecutor {
     public GitResult<List<GitBranch>> branchList(GitRepository repo, GitBranch.Type type) {
         try (Git git = openGit(repo)) {
             ListBranchCommand cmd = git.branchList();
+            // JGit 没有 LOCAL 模式：LOCAL 需要先取 ALL 再过滤掉 refs/remotes/*
             if (type == GitBranch.Type.REMOTE) {
                 cmd = cmd.setListMode(ListBranchCommand.ListMode.REMOTE);
             } else {
@@ -513,6 +516,9 @@ public class JGitExecutor {
             String currentFull = git.getRepository().getFullBranch();
             List<GitBranch> out = new ArrayList<>();
             for (Ref ref : refs) {
+                if (type == GitBranch.Type.LOCAL && ref.getName().startsWith(Constants.R_REMOTES)) {
+                    continue;
+                }
                 GitBranch b = new GitBranch();
                 b.setFullName(ref.getName());
                 b.setSha(ref.getObjectId() == null ? null : ref.getObjectId().name());
@@ -759,6 +765,10 @@ public class JGitExecutor {
                 cmd.setCredentialsProvider(new UsernamePasswordCredentialsProvider(username, password));
             }
             Iterable<PushResult> r = cmd.call();
+            String rejection = checkPushRejections(r);
+            if (rejection != null) {
+                return GitResult.fail("push 被拒绝: " + rejection);
+            }
             return GitResult.success(r);
         } catch (Exception e) {
             return GitResult.fail("push 失败: " + e.getMessage());
@@ -766,6 +776,37 @@ public class JGitExecutor {
     }
 
     // ==================== 内部 ====================
+
+    /**
+     * 检查 PushResult 中每个远程引用的更新状态：非 OK/UP_TO_DATE/NOT_ATTEMPTED 即视为被拒绝
+     * （例如非快进推送 REJECTED_NONFASTFORWARD、远端保护 REJECTED_OTHER_REASON）。
+     *
+     * @return 全部成功返回 null，否则返回拒绝明细
+     */
+    private String checkPushRejections(Iterable<PushResult> results) {
+        if (results == null) {
+            return null;
+        }
+        StringBuilder rejected = new StringBuilder();
+        for (PushResult result : results) {
+            for (RemoteRefUpdate update : result.getRemoteUpdates()) {
+                RemoteRefUpdate.Status status = update.getStatus();
+                if (status == RemoteRefUpdate.Status.OK
+                        || status == RemoteRefUpdate.Status.UP_TO_DATE
+                        || status == RemoteRefUpdate.Status.NOT_ATTEMPTED) {
+                    continue;
+                }
+                if (rejected.length() > 0) {
+                    rejected.append("; ");
+                }
+                rejected.append(update.getRemoteName()).append(" -> ").append(status);
+                if (update.getMessage() != null && !update.getMessage().isEmpty()) {
+                    rejected.append(" (").append(update.getMessage()).append(')');
+                }
+            }
+        }
+        return rejected.length() == 0 ? null : rejected.toString();
+    }
 
     /**
      * merge方法。

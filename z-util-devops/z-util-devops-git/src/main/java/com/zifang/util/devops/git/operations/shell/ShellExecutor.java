@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * git shell 命令执行器
@@ -32,6 +33,11 @@ public class ShellExecutor {
      * git 可执行文件名
      */
     public static final String GIT_CMD = "git";
+
+    /**
+     * URL 中的 userinfo 段（scheme://user:pass@host）——用于日志/异常脱敏。
+     */
+    private static final Pattern URL_USERINFO = Pattern.compile("(?i)([a-z][a-z0-9+.-]*://)([^/@\\s]+)@");
 
     private final String gitBinary;
     private final long timeoutSeconds;
@@ -140,7 +146,7 @@ public class ShellExecutor {
             boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
                 process.destroyForcibly();
-                throw new GitException("git 命令执行超时（" + timeoutSeconds + "s）: " + String.join(" ", command));
+                throw new GitException("git 命令执行超时（" + timeoutSeconds + "s）: " + sanitize(String.join(" ", command)));
             }
             tOut.join(2000);
             tErr.join(2000);
@@ -148,15 +154,26 @@ public class ShellExecutor {
             if (exit == 0) {
                 return GitResult.success(out.toString().trim(), exit);
             }
-            return GitResult.<String>fail(exit, err.toString().trim());
+            // git 的错误输出常回显带凭据的远程 URL，返回前必须脱敏
+            return GitResult.<String>fail(exit, sanitize(err.toString().trim()));
         } catch (GitException e) {
             throw e;
         } catch (Exception e) {
             if (process != null) {
                 process.destroyForcibly();
             }
-            throw new GitException("执行 git 命令失败: " + String.join(" ", command), e);
+            throw new GitException("执行 git 命令失败: " + sanitize(String.join(" ", command)), e);
         }
+    }
+
+    /**
+     * 日志/异常脱敏：把 URL 中的 userinfo 替换为 {@code ***}。
+     */
+    static String sanitize(String text) {
+        if (text == null || text.isEmpty()) {
+            return text;
+        }
+        return URL_USERINFO.matcher(text).replaceAll("$1***@");
     }
 
     /**

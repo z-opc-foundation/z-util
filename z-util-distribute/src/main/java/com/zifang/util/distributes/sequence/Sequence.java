@@ -26,6 +26,9 @@ public class Sequence {
     private long datacenterId;
     private long sequence = 0L;
     private long lastTimestamp = -1L;
+    private final long maxBackwardToleranceMs;
+
+    private static final long DEFAULT_MAX_BACKWARD_TOLERANCE_MS = 5L;
 
     /**
      * 构造函数，初始化分布式ID生成器
@@ -35,6 +38,20 @@ public class Sequence {
      * @throws IllegalArgumentException 如果workerId或datacenterId超出有效范围
      */
     public Sequence(long workerId, long datacenterId) {
+        this(workerId, datacenterId, DEFAULT_MAX_BACKWARD_TOLERANCE_MS);
+    }
+
+    /**
+     * 构造函数（可配置时钟回退容忍上限）
+     *
+     * @param workerId               工作机器ID，有效范围：0 ~ 31
+     * @param datacenterId           数据中心ID，有效范围：0 ~ 31
+     * @param maxBackwardToleranceMs 允许的时钟回退容忍毫秒数（>=0）
+     */
+    public Sequence(long workerId, long datacenterId, long maxBackwardToleranceMs) {
+        if (maxBackwardToleranceMs < 0) {
+            throw new IllegalArgumentException("maxBackwardToleranceMs must be >= 0");
+        }
         if (workerId > maxWorkerId || workerId < 0) {
             throw new IllegalArgumentException(
                     String.format("worker Id can't be greater than %d or less than 0", maxWorkerId));
@@ -45,6 +62,7 @@ public class Sequence {
         }
         this.workerId = workerId;
         this.datacenterId = datacenterId;
+        this.maxBackwardToleranceMs = maxBackwardToleranceMs;
     }
 
     /**
@@ -59,8 +77,12 @@ public class Sequence {
     public synchronized long nextId() {
         long timestamp = timeGen();
         if (timestamp < lastTimestamp) {
-            throw new RuntimeException(String.format(
-                    "Clock moved backwards. Refusing to generate id for %d milliseconds", lastTimestamp - timestamp));
+            long offset = lastTimestamp - timestamp;
+            if (offset > maxBackwardToleranceMs) {
+                throw new IllegalStateException(String.format(
+                        "Clock moved backwards. Refusing to generate id for %d milliseconds", offset));
+            }
+            timestamp = tilNextMillis(lastTimestamp);
         }
         if (lastTimestamp == timestamp) {
             sequence = (sequence + 1) & sequenceMask;

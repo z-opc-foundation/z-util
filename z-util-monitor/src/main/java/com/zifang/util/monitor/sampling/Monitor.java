@@ -8,6 +8,8 @@ import com.zifang.util.monitor.os.DiskMonitor;
 import com.zifang.util.monitor.os.OsMonitor;
 import com.zifang.util.monitor.sampling.store.InMemorySampleStore;
 import com.zifang.util.monitor.sampling.store.SampleStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -59,6 +61,7 @@ public final class Monitor implements AutoCloseable {
 
     private static final long DEFAULT_INTERVAL_MILLIS = 1000L;
     private static final int DEFAULT_MAX_SAMPLES = 3600;
+    private static final Logger LOG = LoggerFactory.getLogger(Monitor.class);
 
     private final List<MetricsSampler> samplers;
     private final List<SampleStore> stores;
@@ -353,8 +356,9 @@ public final class Monitor implements AutoCloseable {
         for (SampleStore store : stores) {
             try {
                 store.close();
-            } catch (Exception ignored) {
+            } catch (Exception e) {
                 // 关闭失败不影响其它存储
+                LOG.warn("关闭存储 {} 失败", store.getClass().getSimpleName(), e);
             }
         }
     }
@@ -367,7 +371,8 @@ public final class Monitor implements AutoCloseable {
         try {
             sampleNow();
         } catch (Throwable e) {
-            // 单次采样失败不应中断后续采样
+            // 单次采样失败不应中断后续采样，但必须留下日志
+            LOG.warn("定时采样失败", e);
         }
     }
 
@@ -391,7 +396,8 @@ public final class Monitor implements AutoCloseable {
             try {
                 sampler.sample(sink);
             } catch (Throwable e) {
-                // 单个采集器失败不影响其它采集器
+                // 单个采集器失败不影响其它采集器，但要记录
+                LOG.warn("采集器 {} 采样失败", sampler.id(), e);
             }
         }
         return builder.build();
@@ -402,15 +408,17 @@ public final class Monitor implements AutoCloseable {
         for (SampleStore store : stores) {
             try {
                 store.append(sample);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
                 // 单个存储写失败不影响其它存储
+                LOG.warn("样本写入存储 {} 失败", store.getClass().getSimpleName(), e);
             }
         }
         for (Consumer<Sample> listener : listeners) {
             try {
                 listener.accept(sample);
-            } catch (Exception ignored) {
+            } catch (RuntimeException e) {
                 // 监听器异常不影响采样主流程
+                LOG.warn("采样监听器执行失败", e);
             }
         }
     }

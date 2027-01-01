@@ -73,7 +73,7 @@ public final class CronExpression implements Serializable {
             this.seconds = singleValueField(0);
             this.minutes = Field.parse(parts[0], 0, 59, null, "分", -1);
             this.hours = Field.parse(parts[1], 0, 23, null, "时", -1);
-            this.daysOfMonth = Field.parse(parts[2], 1, 31, null, "日", -1);
+            this.daysOfMonth = Field.parse(parts[2], 1, 31, null, "日", -1, false);
             this.months = Field.parse(parts[3], 1, 12, MONTH_NAMES, "月", -1);
             this.daysOfWeek = Field.parse(parts[4], 0, 7, DOW_NAMES_POSIX, "周", 7);
             this.years = null;
@@ -84,7 +84,7 @@ public final class CronExpression implements Serializable {
             this.seconds = Field.parse(parts[0], 0, 59, null, "秒", -1);
             this.minutes = Field.parse(parts[1], 0, 59, null, "分", -1);
             this.hours = Field.parse(parts[2], 0, 23, null, "时", -1);
-            this.daysOfMonth = Field.parse(parts[3], 1, 31, null, "日", -1);
+            this.daysOfMonth = Field.parse(parts[3], 1, 31, null, "日", -1, true);
             this.months = Field.parse(parts[4], 1, 12, MONTH_NAMES, "月", -1);
             this.daysOfWeek = Field.parseQuartzDayOfWeek(parts[5], DOW_NAMES_QUARTZ);
             this.years = parts.length == 7 ? Field.parse(parts[6], 1970, 2299, null, "年", -1) : null;

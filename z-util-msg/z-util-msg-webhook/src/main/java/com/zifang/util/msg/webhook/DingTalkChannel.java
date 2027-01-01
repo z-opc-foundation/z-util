@@ -37,7 +37,8 @@ public class DingTalkChannel extends WebhookChannel {
             return webhookUrl;
         }
         long timestamp = System.currentTimeMillis();
-        return webhookUrl + "&timestamp=" + timestamp + "&sign=" + sign(timestamp);
+        String separator = webhookUrl != null && webhookUrl.contains("?") ? "&" : "?";
+        return webhookUrl + separator + "timestamp=" + timestamp + "&sign=" + sign(timestamp);
     }
 
     @Override
@@ -80,4 +81,9 @@ public class DingTalkChannel extends WebhookChannel {
             throw new IllegalStateException("钉钉签名失败", e);
         }
     }
+    @Override
+    protected String businessError(String responseBody) {
+        return nonZeroBusinessCode(responseBody, "errcode");
+    }
+
 }

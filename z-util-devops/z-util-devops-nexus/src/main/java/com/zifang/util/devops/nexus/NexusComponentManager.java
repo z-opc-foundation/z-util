@@ -10,11 +10,14 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -69,9 +72,9 @@ public class NexusComponentManager {
      */
     private final String nexusPassword;
     /**
-     * 成功删除的组件数量
+     * 成功删除的组件数量（并发安全）
      */
-    private int successDeleteTotal;
+    private final AtomicInteger successDeleteTotal = new AtomicInteger();
 
     /**
      * 复用的 JDK HttpClient 客户端（全局共用同一实例，连接复用内建）。
@@ -185,32 +188,48 @@ public class NexusComponentManager {
      * @param token      token，由上一页查询结果中获取，第一次查询传null
      */
     private void search(String repository, List<Component> list, String token) {
-        String url = String.format("%s/service/rest/v1/search?repository=%s", nexusUrl, repository);
-        if (token != null) {
-            url += "&continuationToken=" + token;
-        }
-        try {
-            HttpResponse<String> response = HTTP_CLIENT.send(
-                    authRequest(url).GET().build(), HttpResponse.BodyHandlers.ofString());
-            int status = response.statusCode();
-            String body = response.body() != null ? response.body() : "";
-            if (status == 200) {
+        String encodedRepository = URLEncoder.encode(repository == null ? "" : repository, StandardCharsets.UTF_8);
+        String nextToken = token;
+        // 逐页拉取直到没有 continuationToken（或服务端返回重复 token，防止死循环）。
+        while (true) {
+            String url = String.format("%s/service/rest/v1/search?repository=%s", nexusUrl, encodedRepository);
+            if (nextToken != null && !nextToken.isEmpty()) {
+                url += "&continuationToken=" + URLEncoder.encode(nextToken, StandardCharsets.UTF_8);
+            }
+            try {
+                HttpResponse<String> response = HTTP_CLIENT.send(
+                        authRequest(url).GET().build(), HttpResponse.BodyHandlers.ofString());
+                int status = response.statusCode();
+                String body = response.body() != null ? response.body() : "";
+                if (status != 200) {
+                    LOG.warning(String.format("组件搜索出错，http响应代码：%d", status));
+                    return;
+                }
                 JsonObject jsonObject = JsonUtil.parseObject(body);
                 JsonArray itemsArray = jsonObject.getJsonArray("items");
-                List<Component> temp = JsonUtil.fromJson(itemsArray.toString(), new TypeReference<List<Component>>() {});
-                list.addAll(temp);
-                if (jsonObject.get("continuationToken") != null) {
-                    token = String.valueOf(jsonObject.get("continuationToken"));
-                    //search(repository, groupId, artifactId, list, token);
+                if (itemsArray != null && itemsArray.size() > 0) {
+                    List<Component> temp = JsonUtil.fromJson(itemsArray.toString(), new TypeReference<List<Component>>() {});
+                    if (temp != null) {
+                        list.addAll(temp);
+                    }
                 }
-            } else {
-                LOG.warning(String.format("组件搜索出错，http响应代码：%d", status));
+                Object rawNext = jsonObject.get("continuationToken");
+                if (rawNext == null) {
+                    return;
+                }
+                String candidate = String.valueOf(rawNext);
+                if (candidate.isEmpty() || candidate.equals(nextToken)) {
+                    return;
+                }
+                nextToken = candidate;
+            } catch (IOException e) {
+                LOG.log(Level.WARNING, "组件搜索出错，IO 异常：" + e.getMessage(), e);
+                return;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                LOG.warning("组件搜索被中断");
+                return;
             }
-        } catch (IOException e) {
-            LOG.log(Level.WARNING, "组件搜索出错，IO 异常：" + e.getMessage(), e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            LOG.warning("组件搜索被中断");
         }
     }
 
@@ -220,13 +239,14 @@ public class NexusComponentManager {
      * @param component 组件对象
      */
     public void delete(Component component) {
-        String url = String.format("%s/service/rest/v1/components/%s", nexusUrl, component.getId());
+        String encodedId = URLEncoder.encode(component.getId() == null ? "" : component.getId(), StandardCharsets.UTF_8);
+        String url = String.format("%s/service/rest/v1/components/%s", nexusUrl, encodedId);
         try {
             HttpResponse<String> response = HTTP_CLIENT.send(
                     authRequest(url).DELETE().build(), HttpResponse.BodyHandlers.ofString());
             int status = response.statusCode();
             if (status == 204) {
-                successDeleteTotal++;
+                successDeleteTotal.incrementAndGet();
             } else {
                 LOG.warning(String.format("组件【%s-%s-%s】删除失败，http响应代码：%d",
                         component.getRepository(), component.getGroup(), component.getName(), component.getVersion(), status));
@@ -253,7 +273,9 @@ public class NexusComponentManager {
         List<Component> list = search(respository);
 
         List<Component> filted = list.stream()
-                .filter(e -> e.getGroup().equals(groupId) && e.getName().equals(artifactId) && e.getVersion().equals(version))
+                .filter(e -> Objects.equals(e.getGroup(), groupId)
+                        && Objects.equals(e.getName(), artifactId)
+                        && Objects.equals(e.getVersion(), version))
                 .collect(Collectors.toList());
 
         if (filted.size() == 1) {
@@ -275,7 +297,9 @@ public class NexusComponentManager {
         List<Component> list = search(respository);
 
         List<Component> filted = list.stream()
-                .filter(e -> e.getGroup().equals(groupId) && e.getName().equals(artifactId) && e.getVersion().equals(version))
+                .filter(e -> Objects.equals(e.getGroup(), groupId)
+                        && Objects.equals(e.getName(), artifactId)
+                        && Objects.equals(e.getVersion(), version))
                 .collect(Collectors.toList());
         if (filted.size() == 0) {
             return false;

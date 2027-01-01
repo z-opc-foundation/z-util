@@ -6,6 +6,8 @@ import com.zifang.util.json.model.JsonArray;
 import com.zifang.util.json.model.JsonObject;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,7 +33,8 @@ public class PullRequestApiWrapper {
     /** GET /repos/{owner}/{repo}/pulls?state=... */
     public List<PullRequest> list(String state) throws IOException {
         String path = "/repos/" + this.owner + "/" + this.repo + "/pulls"
-                + (state == null || state.isEmpty() ? "" : "?state=" + state);
+                + (state == null || state.isEmpty() ? ""
+                : "?state=" + URLEncoder.encode(state, StandardCharsets.UTF_8));
         JsonArray arr = client.getJsonArray(path);
         return toPRs(arr);
     }

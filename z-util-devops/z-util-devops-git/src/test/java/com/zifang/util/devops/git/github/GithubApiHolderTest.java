@@ -126,4 +126,53 @@ public class GithubApiHolderTest {
     private GithubApiHolder holder() {
         return GithubApiHolder.getInstance();
     }
+    @Test
+    public void testDefaultHolderProvidesAnonymousClient() {
+        GithubApiHolder.reset();
+        GithubApiHolder holder = GithubApiHolder.getInstance();
+        assertNotNull(holder.getGithub());
+        assertNotNull(GithubApiWrapper.repo());
+        assertNull(holder.getConfig());
+    }
+
+    @Test
+    public void testConcurrentInitOnlyOneWins() throws Exception {
+        GithubApiHolder.reset();
+        int threads = 8;
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(threads);
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger success = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger already = new java.util.concurrent.atomic.AtomicInteger();
+        Thread[] workers = new Thread[threads];
+        for (int i = 0; i < threads; i++) {
+            final int index = i;
+            workers[i] = new Thread(() -> {
+                ready.countDown();
+                try {
+                    go.await();
+                    GithubApiHolder.init(GithubConfig.of("token-" + index));
+                    success.incrementAndGet();
+                } catch (IllegalStateException e) {
+                    already.incrementAndGet();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            workers[i].start();
+        }
+        ready.await();
+        go.countDown();
+        for (Thread t : workers) {
+            t.join();
+        }
+        assertEquals(1, success.get());
+        assertEquals(threads - 1, already.get());
+    }
+
+    @Test
+    public void testInitRejectsNullConfig() {
+        GithubApiHolder.reset();
+        assertThrows(IllegalArgumentException.class, () -> GithubApiHolder.init(null));
+    }
+
 }

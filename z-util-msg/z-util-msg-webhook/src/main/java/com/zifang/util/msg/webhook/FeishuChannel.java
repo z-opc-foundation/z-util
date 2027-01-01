@@ -65,4 +65,9 @@ public class FeishuChannel extends WebhookChannel {
             throw new IllegalStateException("飞书签名失败", e);
         }
     }
+    @Override
+    protected String businessError(String responseBody) {
+        return nonZeroBusinessCode(responseBody, "code", "StatusCode");
+    }
+
 }

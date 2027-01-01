@@ -10,10 +10,19 @@ import com.zifang.util.devops.docker.dto.NetworkDTO;
 import com.zifang.util.devops.docker.dto.VolumeDTO;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Docker 命令封装客户端
@@ -25,6 +34,13 @@ import java.util.List;
  * @version 1.0.0
  */
 public class DockerClient {
+
+    private static final Logger LOGGER = Logger.getLogger(DockerClient.class.getName());
+    /** 常规 docker 命令超时（秒） */
+    private static final long DEFAULT_TIMEOUT_SECONDS = 60L;
+    /** 拉取/推送/构建等可能较慢的命令超时（秒） */
+    private static final long LONG_TIMEOUT_SECONDS = 600L;
+    private static final Pattern SIZE_PATTERN = Pattern.compile("^([0-9]+(?:\\.[0-9]+)?)\\s*([A-Z]*)$");
 
     private final String dockerHost;
 
@@ -46,62 +62,187 @@ public class DockerClient {
 
     // ==================== 内部工具方法 ====================
 
-    private String[] dockerCmd(String... args) {
+    /**
+     * 构造 docker 命令行：dockerHost 非空时统一注入 {@code -H <host>}，
+     * 同时支持 unix:// 与 tcp://（以及 ssh://）等所有 docker context 形式。
+     */
+    String[] dockerCmd(String... args) {
         List<String> cmd = new ArrayList<>();
         cmd.add("docker");
-        if (dockerHost != null && dockerHost.startsWith("unix://")) {
+        if (dockerHost != null && !dockerHost.trim().isEmpty()) {
             cmd.add("-H");
-            cmd.add(dockerHost);
+            cmd.add(dockerHost.trim());
         }
         cmd.addAll(Arrays.asList(args));
         return cmd.toArray(new String[0]);
     }
 
     private String execToString(String... cmd) {
-        StringBuilder sb = new StringBuilder();
-        try {
-            ProcessBuilder pb = new ProcessBuilder(cmd);
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    sb.append(line).append("\n");
-                }
-            }
-            p.waitFor();
-        } catch (Exception e) {
-            throw new RuntimeException("执行 docker 命令失败: " + String.join(" ", cmd), e);
-        }
-        return sb.toString().trim();
+        return runCapturing(DEFAULT_TIMEOUT_SECONDS, true, null, cmd);
     }
 
     private String execToStringSilently(String... cmd) {
-        try {
-            ProcessBuilder pb = new ProcessBuilder(cmd);
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    sb.append(line).append("\n");
-                }
-            }
-            p.waitFor();
-            return sb.toString().trim();
-        } catch (Exception e) {
-            return "";
-        }
+        return runCapturing(DEFAULT_TIMEOUT_SECONDS, false, null, cmd);
+    }
+
+    private String execToString(long timeoutSeconds, String... cmd) {
+        return runCapturing(timeoutSeconds, true, null, cmd);
+    }
+
+    private String execToStringSilently(long timeoutSeconds, String... cmd) {
+        return runCapturing(timeoutSeconds, false, null, cmd);
     }
 
     private int execExitCode(String... cmd) {
+        return execExitCode(DEFAULT_TIMEOUT_SECONDS, null, cmd);
+    }
+
+    /**
+     * 标准输入喂给子进程（用于 {@code docker login --password-stdin}，避免口令进 argv）。
+     */
+    private int execExitCodeWithStdin(String stdin, String... cmd) {
+        return execExitCode(DEFAULT_TIMEOUT_SECONDS, stdin, cmd);
+    }
+
+    private int execExitCode(long timeoutSeconds, String stdin, String... cmd) {
+        Process process = null;
         try {
-            Process p = new ProcessBuilder(cmd).start();
-            p.waitFor();
-            return p.exitValue();
-        } catch (Exception e) {
+            ProcessBuilder pb = new ProcessBuilder(cmd);
+            pb.redirectErrorStream(true);
+            pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            process = pb.start();
+            if (stdin != null) {
+                try (OutputStream os = process.getOutputStream()) {
+                    os.write(stdin.getBytes(StandardCharsets.UTF_8));
+                    os.write('\n');
+                }
+            } else {
+                process.getOutputStream().close();
+            }
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                LOGGER.warning("docker 命令执行超时（" + timeoutSeconds + "s）: " + String.join(" ", cmd));
+                return -1;
+            }
+            return process.exitValue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            if (process != null) {
+                process.destroyForcibly();
+            }
             return -1;
+        } catch (Exception e) {
+            if (process != null) {
+                process.destroyForcibly();
+            }
+            LOGGER.log(Level.WARNING, "执行 docker 命令失败: " + String.join(" ", cmd), e);
+            return -1;
+        }
+    }
+
+    /**
+     * 执行命令并捕获 stdout+stderr（并发读取，带超时；关闭子进程 stdin 防止 hang）。
+     *
+     * @param timeoutSeconds 超时秒数
+     * @param throwOnFailure true 时异常/超时抛 RuntimeException；false 时记日志并返回空串
+     * @param stdin          写入 stdin 的内容（可空）
+     * @param cmd            完整命令行
+     */
+    private String runCapturing(long timeoutSeconds, boolean throwOnFailure, String stdin, String... cmd) {
+        Process process = null;
+        try {
+            ProcessBuilder pb = new ProcessBuilder(cmd);
+            pb.redirectErrorStream(true);
+            process = pb.start();
+            Process proc = process;
+            if (stdin != null) {
+                try (OutputStream os = proc.getOutputStream()) {
+                    os.write(stdin.getBytes(StandardCharsets.UTF_8));
+                    os.write('\n');
+                }
+            } else {
+                proc.getOutputStream().close();
+            }
+            StringBuilder sb = new StringBuilder();
+            Thread reader = new Thread(() -> {
+                try (BufferedReader br = new BufferedReader(
+                        new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        synchronized (sb) {
+                            sb.append(line).append('\n');
+                        }
+                    }
+                } catch (IOException ignored) {
+                    // 进程被销毁/流关闭
+                }
+            }, "docker-cli-reader");
+            reader.setDaemon(true);
+            reader.start();
+
+            boolean finished;
+            try {
+                finished = proc.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                proc.destroyForcibly();
+                if (throwOnFailure) {
+                    throw new RuntimeException("执行 docker 命令被中断: " + String.join(" ", cmd), e);
+                }
+                return "";
+            }
+            if (!finished) {
+                proc.destroyForcibly();
+                reader.join(1000);
+                String msg = "执行 docker 命令超时（" + timeoutSeconds + "s）: " + String.join(" ", cmd);
+                if (throwOnFailure) {
+                    throw new RuntimeException(msg);
+                }
+                LOGGER.warning(msg);
+                return "";
+            }
+            reader.join(2000);
+            String output;
+            synchronized (sb) {
+                output = sb.toString().trim();
+            }
+            int exit = proc.exitValue();
+            if (exit != 0) {
+                String msg = "docker 命令返回非零退出码 " + exit + ": " + String.join(" ", cmd)
+                        + (output.isEmpty() ? "" : " | " + output);
+                LOGGER.log(Level.WARNING, msg);
+                if (throwOnFailure) {
+                    throw new RuntimeException(msg);
+                }
+            }
+            return output;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            if (process != null) {
+                process.destroyForcibly();
+            }
+            if (throwOnFailure) {
+                throw new RuntimeException("执行 docker 命令失败: " + String.join(" ", cmd), e);
+            }
+            return "";
+        } catch (IOException e) {
+            if (process != null) {
+                process.destroyForcibly();
+            }
+            if (throwOnFailure) {
+                throw new RuntimeException("执行 docker 命令失败: " + String.join(" ", cmd), e);
+            }
+            LOGGER.log(Level.WARNING, "执行 docker 命令失败: " + String.join(" ", cmd), e);
+            return "";
+        } catch (RuntimeException e) {
+            if (process != null) {
+                process.destroyForcibly();
+            }
+            if (throwOnFailure) {
+                throw e;
+            }
+            LOGGER.log(Level.WARNING, "执行 docker 命令失败: " + String.join(" ", cmd), e);
+            return "";
         }
     }
 
@@ -155,13 +296,26 @@ public class DockerClient {
      * @return 容器ID
      */
     public String createContainer(String image, String name, String... cmd) {
-        List<String> cmdList = new ArrayList<>(Arrays.asList("docker", "-H", dockerHost, "run", "-d", "--name", name));
-        for (String c : cmd) {
-            cmdList.add(c);
+        return execToString(createContainerCmd(image, name, cmd)).trim();
+    }
+
+    /**
+     * 构造 {@code docker run -d --name <name> [options...] <image> <container cmd...>}。
+     * 顺序必须遵守 docker CLI 语法：镜像名之后的参数才是容器内命令。
+     */
+    String[] createContainerCmd(String image, String name, String... cmd) {
+        List<String> args = new ArrayList<>();
+        args.add("run");
+        args.add("-d");
+        args.add("--name");
+        args.add(name);
+        args.add(image);
+        if (cmd != null) {
+            for (String c : cmd) {
+                args.add(c);
+            }
         }
-        cmdList.add(image);
-        String[] fullCmd = cmdList.toArray(new String[0]);
-        return execToString(fullCmd).trim();
+        return dockerCmd(args.toArray(new String[0]));
     }
 
     /**
@@ -289,18 +443,24 @@ public class DockerClient {
      * 容器内执行命令
      */
     public String execContainer(String containerIdOrName, String... command) {
-        List<String> cmdList = new ArrayList<>(Arrays.asList("docker", "-H", dockerHost, "exec", containerIdOrName));
-        cmdList.addAll(Arrays.asList(command));
-        return execToString(cmdList.toArray(new String[0]));
+        List<String> args = new ArrayList<>();
+        args.add("exec");
+        args.add(containerIdOrName);
+        args.addAll(Arrays.asList(command));
+        return execToString(dockerCmd(args.toArray(new String[0])));
     }
 
     /**
      * 在容器内交互式执行命令
      */
     public String execContainerInteractive(String containerIdOrName, String... command) {
-        List<String> cmdList = new ArrayList<>(Arrays.asList("docker", "-H", dockerHost, "exec", "-i", containerIdOrName));
-        cmdList.addAll(Arrays.asList(command));
-        return execToString(cmdList.toArray(new String[0]));
+        List<String> args = new ArrayList<>();
+        args.add("exec");
+        args.add("-i");
+        args.add(containerIdOrName);
+        args.addAll(Arrays.asList(command));
+        // runCapturing 会立即关闭子进程 stdin：没有调用方输入通道时 exec -i 不再永久阻塞
+        return execToString(dockerCmd(args.toArray(new String[0])));
     }
 
     /**
@@ -395,14 +555,14 @@ public class DockerClient {
      * 拉取镜像
      */
     public void pullImage(String image, String tag) {
-        execToStringSilently(dockerCmd("pull", image + ":" + tag));
+        execToStringSilently(LONG_TIMEOUT_SECONDS, dockerCmd("pull", image + ":" + tag));
     }
 
     /**
      * 推送镜像
      */
     public void pushImage(String image, String tag) {
-        execToStringSilently(dockerCmd("push", image + ":" + tag));
+        execToStringSilently(LONG_TIMEOUT_SECONDS, dockerCmd("push", image + ":" + tag));
     }
 
     /**
@@ -469,8 +629,20 @@ public class DockerClient {
      * @return 镜像ID
      */
     public String buildImage(String dockerFilePath, String imageName, String tag) {
-        String[] cmd = dockerCmd("build", "-t", imageName + ":" + tag, "-f", dockerFilePath, ".");
-        return execToString(cmd);
+        return execToString(LONG_TIMEOUT_SECONDS, buildImageCmd(dockerFilePath, imageName, tag));
+    }
+
+    /**
+     * 构建上下文取 Dockerfile 所在目录，而不是固定 "."。
+     */
+    String[] buildImageCmd(String dockerFilePath, String imageName, String tag) {
+        String context = ".";
+        if (dockerFilePath != null) {
+            java.io.File dockerFile = new java.io.File(dockerFilePath);
+            java.io.File parent = dockerFile.getParentFile();
+            context = parent == null ? "." : parent.getPath();
+        }
+        return dockerCmd("build", "-t", imageName + ":" + tag, "-f", dockerFilePath, context);
     }
 
     /**
@@ -484,14 +656,20 @@ public class DockerClient {
      * 登录镜像仓库
      */
     public int login(String registry, String username, String password) {
-        return execExitCode("docker", "-H", dockerHost, "login", registry, "-u", username, "-p", password);
+        // 口令走 stdin（--password-stdin），避免出现在 argv / ps 输出里
+        return execExitCodeWithStdin(password == null ? "" : password,
+                loginCmd(registry, username));
+    }
+
+    String[] loginCmd(String registry, String username) {
+        return dockerCmd("login", registry, "-u", username, "--password-stdin");
     }
 
     /**
      * 登出镜像仓库
      */
     public int logout(String registry) {
-        return execExitCode("docker", "-H", dockerHost, "logout", registry);
+        return execExitCode(dockerCmd("logout", registry));
     }
 
     /**
@@ -535,13 +713,13 @@ public class DockerClient {
      * @param subnet 子网
      */
     public String createNetwork(String name, String driver, String subnet) {
-        List<String> cmdList = new ArrayList<>(Arrays.asList("docker", "-H", dockerHost, "network", "create", "--driver", driver));
+        List<String> args = new ArrayList<>(Arrays.asList("network", "create", "--driver", driver));
         if (StringUtil.isNotBlank(subnet)) {
-            cmdList.add("--subnet");
-            cmdList.add(subnet);
+            args.add("--subnet");
+            args.add(subnet);
         }
-        cmdList.add(name);
-        return execToString(cmdList.toArray(new String[0]));
+        args.add(name);
+        return execToString(dockerCmd(args.toArray(new String[0])));
     }
 
     /**
@@ -730,40 +908,31 @@ public class DockerClient {
      * 启动 compose 服务
      */
     public void composeUp(String composeFile, String projectName) {
-        List<String> cmd = new ArrayList<>(Arrays.asList("docker", "-H", dockerHost, "compose", "-f", composeFile));
-        if (StringUtil.isNotBlank(projectName)) {
-            cmd.add("-p");
-            cmd.add(projectName);
-        }
-        cmd.add("up");
-        cmd.add("-d");
-        execToStringSilently(cmd.toArray(new String[0]));
+        execToStringSilently(composeCmd(composeFile, projectName, "up", "-d"));
     }
 
     /**
      * 停止 compose 服务
      */
     public void composeDown(String composeFile, String projectName) {
-        List<String> cmd = new ArrayList<>(Arrays.asList("docker", "-H", dockerHost, "compose", "-f", composeFile));
-        if (StringUtil.isNotBlank(projectName)) {
-            cmd.add("-p");
-            cmd.add(projectName);
-        }
-        cmd.add("down");
-        execToStringSilently(cmd.toArray(new String[0]));
+        execToStringSilently(composeCmd(composeFile, projectName, "down"));
     }
 
     /**
      * 查看 compose 服务状态
      */
     public String composePs(String composeFile, String projectName) {
-        List<String> cmd = new ArrayList<>(Arrays.asList("docker", "-H", dockerHost, "compose", "-f", composeFile));
+        return execToString(composeCmd(composeFile, projectName, "ps"));
+    }
+
+    private String[] composeCmd(String composeFile, String projectName, String... tail) {
+        List<String> args = new ArrayList<>(Arrays.asList("compose", "-f", composeFile));
         if (StringUtil.isNotBlank(projectName)) {
-            cmd.add("-p");
-            cmd.add(projectName);
+            args.add("-p");
+            args.add(projectName);
         }
-        cmd.add("ps");
-        return execToString(cmd.toArray(new String[0]));
+        args.addAll(Arrays.asList(tail));
+        return dockerCmd(args.toArray(new String[0]));
     }
 
     // ==================== 工具方法 ====================
@@ -795,29 +964,45 @@ public class DockerClient {
     }
 
     private long parseSize(String str) {
-        if (str == null || str.isEmpty()) {
+        if (str == null || str.trim().isEmpty()) {
             return 0;
         }
-        str = str.trim().toUpperCase();
-        try {
-            if (str.endsWith("GB")) {
-                return (long) (Double.parseDouble(str.replace("GB", "").trim()) * 1024 * 1024 * 1024);
-            } else if (str.endsWith("MB")) {
-                return (long) (Double.parseDouble(str.replace("MB", "").trim()) * 1024 * 1024);
-            } else if (str.endsWith("KB")) {
-                return (long) (Double.parseDouble(str.replace("KB", "").trim()) * 1024);
-            } else if (str.endsWith("B")) {
-                return Long.parseLong(str.replace("B", "").trim());
-            } else if (str.endsWith("G")) {
-                return (long) (Double.parseDouble(str.replace("G", "").trim()) * 1024 * 1024 * 1024);
-            } else if (str.endsWith("M")) {
-                return (long) (Double.parseDouble(str.replace("M", "").trim()) * 1024 * 1024);
-            } else if (str.endsWith("K")) {
-                return (long) (Double.parseDouble(str.replace("K", "").trim()) * 1024);
-            }
+        String normalized = str.trim().toUpperCase(Locale.ROOT);
+        Matcher matcher = SIZE_PATTERN.matcher(normalized);
+        if (!matcher.matches()) {
             return 0;
+        }
+        String unit = matcher.group(2);
+        if (unit.isEmpty()) {
+            return 0;
+        }
+        double number;
+        try {
+            number = Double.parseDouble(matcher.group(1));
         } catch (NumberFormatException e) {
             return 0;
+        }
+        switch (unit) {
+            case "B":
+                return (long) number;
+            case "K":
+            case "KB":
+            case "KIB":
+                return (long) (number * 1024L);
+            case "M":
+            case "MB":
+            case "MIB":
+                return (long) (number * 1024L * 1024L);
+            case "G":
+            case "GB":
+            case "GIB":
+                return (long) (number * 1024L * 1024L * 1024L);
+            case "T":
+            case "TB":
+            case "TIB":
+                return (long) (number * 1024L * 1024L * 1024L * 1024L);
+            default:
+                return 0;
         }
     }
 

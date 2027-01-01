@@ -65,6 +65,9 @@ public class DockerClientUtilTest {
     public void testParseSizeGB() {
         assertEquals(2L * 1024 * 1024 * 1024, parseSize("2GB"));
         assertEquals((long) (1.25 * 1024 * 1024 * 1024), parseSize("1.25GB"));
+        assertEquals(1024L * 1024L, parseSize("1MiB"));
+        assertEquals(1024L * 1024L * 1024L, parseSize("1GiB"));
+        assertEquals(1024L * 1024L * 1024L * 1024L, parseSize("1TiB"));
     }
 
     @Test

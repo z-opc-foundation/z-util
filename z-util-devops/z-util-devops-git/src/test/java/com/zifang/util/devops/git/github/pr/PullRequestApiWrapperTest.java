@@ -95,4 +95,14 @@ public class PullRequestApiWrapperTest {
             assertEquals(1, files.size());
         }
     }
+    @Test
+    public void list_encodesStateQueryParameter() throws Exception {
+        try (MockGithubServer mock = MockGithubServer.respondTo(
+                "GET", "/repos/o/r/pulls", "[]", 200)) {
+            new PullRequestApiWrapper(mock.newClient(), "o", "r").list("open state&x=1");
+            String rawQuery = mock.exchanges().get(0).getRequestURI().getRawQuery();
+            assertEquals("state=open+state%26x%3D1", rawQuery);
+        }
+    }
+
 }

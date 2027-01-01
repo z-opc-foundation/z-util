@@ -18,9 +18,11 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
@@ -67,14 +69,24 @@ public class MonitorServer {
      */
     public static final long DEFAULT_WINDOW_MILLIS = 5 * 60 * 1000L;
 
+    /**
+     * 默认只监听回环地址：避免把 JVM 指标无鉴权地暴露到所有网卡。
+     */
+    public static final String DEFAULT_HOST = "127.0.0.1";
+
     private final int port;
+    private final String host;
+    private final String authToken;
     private final MetricsCollector collector;
     private final Monitor monitor;
     private HttpServer httpServer;
+    private ExecutorService executor;
     private volatile boolean started = false;
 
-    private MonitorServer(int port, Monitor monitor) {
+    private MonitorServer(int port, String host, Monitor monitor, String authToken) {
         this.port = port;
+        this.host = host == null || host.isEmpty() ? DEFAULT_HOST : host;
+        this.authToken = authToken == null || authToken.isEmpty() ? null : authToken;
         this.monitor = monitor;
         this.collector = new MetricsCollector();
     }
@@ -156,26 +168,36 @@ public class MonitorServer {
             throw new IllegalStateException("Server already started");
         }
 
-        httpServer = HttpServer.create(new InetSocketAddress(port), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress(host, port), 0);
+        httpServer = server;
 
         // 注册路由
-        httpServer.createContext("/", new IndexHandler(this));
-        httpServer.createContext("/json", new JsonHandler(this));
-        httpServer.createContext("/health", new HealthHandler(this));
-        httpServer.createContext("/metrics", new MetricsHandler(this));
-        httpServer.createContext("/prometheus", new PrometheusHandler(this));
-        httpServer.createContext("/charts", new ChartsHandler(this));
-        httpServer.createContext("/chart.svg", new ChartSvgHandler(this));
-        httpServer.createContext("/series", new SeriesHandler(this));
+        server.createContext("/", guard(new IndexHandler(this)));
+        server.createContext("/json", guard(new JsonHandler(this)));
+        server.createContext("/health", guard(new HealthHandler(this)));
+        server.createContext("/metrics", guard(new MetricsHandler(this)));
+        server.createContext("/prometheus", guard(new PrometheusHandler(this)));
+        server.createContext("/charts", guard(new ChartsHandler(this)));
+        server.createContext("/chart.svg", guard(new ChartSvgHandler(this)));
+        server.createContext("/series", guard(new SeriesHandler(this)));
 
-        // 设置线程池
-        httpServer.setExecutor(Executors.newFixedThreadPool(4));
+        // 设置线程池（stop 时关闭，避免 restart 反复泄漏线程）
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        this.executor = pool;
+        server.setExecutor(pool);
 
         // 启动服务器
-        httpServer.start();
+        try {
+            server.start();
+        } catch (RuntimeException e) {
+            pool.shutdownNow();
+            this.executor = null;
+            this.httpServer = null;
+            throw e;
+        }
         started = true;
 
-        log.info("MonitorServer started on http://localhost:{}", port);
+        log.info("MonitorServer started on http://{}:{}", host, getPort());
         log.info("  - Web UI: http://localhost:{}/", port);
         log.info("  - JSON API: http://localhost:{}/json", port);
         log.info("  - Prometheus: http://localhost:{}/prometheus", port);
@@ -191,10 +213,19 @@ public class MonitorServer {
      * 停止服务器
      */
     public void stop() {
-        if (!started || httpServer == null) {
+        if (!started && httpServer == null) {
             return;
         }
-        httpServer.stop(0);
+        HttpServer server = httpServer;
+        httpServer = null;
+        if (server != null) {
+            server.stop(0);
+        }
+        ExecutorService pool = executor;
+        executor = null;
+        if (pool != null) {
+            pool.shutdownNow();
+        }
         started = false;
         log.info("MonitorServer stopped");
     }
@@ -204,8 +235,41 @@ public class MonitorServer {
      */
     public MonitorServer restart() throws IOException {
         stop();
-        Thread.yield();
         return start();
+    }
+
+    /**
+     * 是否需要鉴权以及请求是否通过：未配置 token 时全部放行；
+     * 配置后校验 {@code Authorization: Bearer <token>} 或查询参数 {@code token}。
+     */
+    private boolean authorized(HttpExchange exchange) {
+        if (authToken == null) {
+            return true;
+        }
+        String header = exchange.getRequestHeaders().getFirst("Authorization");
+        if (header != null && header.startsWith("Bearer ")
+                && constantTimeEquals(header.substring("Bearer ".length()).trim(), authToken)) {
+            return true;
+        }
+        String queryToken = parseQuery(exchange.getRequestURI().getRawQuery()).get("token");
+        return queryToken != null && constantTimeEquals(queryToken, authToken);
+    }
+
+    private static boolean constantTimeEquals(String a, String b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private HttpHandler guard(HttpHandler delegate) {
+        return exchange -> {
+            if (!authorized(exchange)) {
+                sendError(exchange, 401, "Unauthorized");
+                return;
+            }
+            delegate.handle(exchange);
+        };
     }
 
     /**
@@ -447,9 +511,9 @@ public class MonitorServer {
             MetricDefinition definition = server.monitor.definition(metric);
 
             StringBuilder json = new StringBuilder(1024);
-            json.append("{\"metric\":\"").append(metric).append("\",");
+            json.append("{\"metric\":\"").append(JsonExporter.escapeJson(metric)).append("\",");
             json.append("\"unit\":").append(definition == null || definition.getUnit() == null
-                    ? "null" : "\"" + definition.getUnit() + "\"").append(",");
+                    ? "null" : "\"" + JsonExporter.escapeJson(definition.getUnit()) + "\"").append(",");
             json.append("\"from\":").append(from).append(",");
             json.append("\"to\":").append(to).append(",");
             json.append("\"points\":[");
@@ -470,6 +534,8 @@ public class MonitorServer {
 
     public static class Builder {
         private int port = DEFAULT_PORT;
+        private String host = DEFAULT_HOST;
+        private String authToken;
         private boolean registerDefaultMonitor = false;
         private Monitor monitor;
 
@@ -481,6 +547,24 @@ public class MonitorServer {
          */
         public Builder port(int port) {
             this.port = port;
+            return this;
+        }
+
+        /**
+         * 绑定地址（默认 127.0.0.1，仅本机可达）。需要对外暴露时显式指定，
+         * 并建议同时配置 {@link #authToken(String)}。
+         */
+        public Builder host(String host) {
+            this.host = host;
+            return this;
+        }
+
+        /**
+         * 访问令牌：配置后所有路由要求 {@code Authorization: Bearer <token>}
+         * 或查询参数 {@code token}，为空表示不鉴权（仅建议回环绑定时使用）。
+         */
+        public Builder authToken(String authToken) {
+            this.authToken = authToken;
             return this;
         }
 
@@ -510,7 +594,7 @@ public class MonitorServer {
          * @return MonitorServer类型返回值
          */
         public MonitorServer build() {
-            MonitorServer server = new MonitorServer(port, monitor);
+            MonitorServer server = new MonitorServer(port, host, monitor, authToken);
             if (registerDefaultMonitor) {
                 server.collector.enableAll();
             }

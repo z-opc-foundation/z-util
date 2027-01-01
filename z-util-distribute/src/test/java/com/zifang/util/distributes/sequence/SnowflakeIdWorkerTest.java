@@ -139,4 +139,53 @@ public class SnowflakeIdWorkerTest {
 
         assertEquals( 2000,  ids.size(), "All IDs from different workers should be unique");
     }
+    private static class FakeClockWorker extends SnowflakeIdWorker {
+        long now;
+        long nextWait;
+
+        FakeClockWorker(long workerId, long datacenterId, long tolerance) {
+            super(workerId, datacenterId, tolerance);
+        }
+
+        @Override
+        protected long timeGen() {
+            return now;
+        }
+
+        @Override
+        protected long tilNextMillis(long lastTimestamp) {
+            return nextWait;
+        }
+    }
+
+    @Test
+    public void testNextId_ToleratedClockRollbackWaitsAndStaysMonotonic() {
+        FakeClockWorker worker = new FakeClockWorker(1, 2, 5);
+        worker.now = 1_000_000L;
+        long first = worker.nextId();
+
+        worker.now = 999_997L; // 回退 3ms，在 5ms 容忍窗口内
+        worker.nextWait = 1_000_001L;
+        long second = worker.nextId();
+
+        assertTrue(second > first, "回退容忍后仍应生成更大 ID");
+        assertTrue(Long.toBinaryString(second).length() > 0);
+    }
+
+    @Test
+    public void testNextId_ExcessiveClockRollbackRejected() {
+        FakeClockWorker worker = new FakeClockWorker(1, 2, 5);
+        worker.now = 1_000_000L;
+        worker.nextId();
+
+        worker.now = 999_000L; // 回退 1000ms，超过容忍上限
+        IllegalStateException ex = assertThrows(IllegalStateException.class, worker::nextId);
+        assertTrue(ex.getMessage().contains("Clock moved backwards"), ex.getMessage());
+    }
+
+    @Test
+    public void testConstructor_NegativeToleranceRejected() {
+        assertThrows(IllegalArgumentException.class, () -> new SnowflakeIdWorker(0, 0, -1));
+    }
+
 }

@@ -706,4 +706,45 @@ public class DefaultParserTest {
         assertTrue(cmd.hasOptions());
         assertEquals(2, cmd.getOptions().size());
     }
+    @Test
+    public void testMutexGroupAllowsRepeatingSameOption() throws ParseException {
+        Options options = new Options();
+        OptionGroup group = new OptionGroup();
+        group.addOption(Option.builder().opt("a").description("A").build());
+        group.addOption(Option.builder().opt("b").description("B").build());
+        options.addOptionGroup(group);
+
+        CommandLine cmd = parser.parse(options, new String[]{"-a", "-a"});
+        assertTrue(cmd.hasOption("a"));
+        assertFalse(cmd.hasOption("b"));
+    }
+
+    @Test
+    public void testNegativeNumericOptionValues() throws ParseException {
+        Options options = new Options();
+        options.addOption(Option.builder().opt("n").hasArg(true).argName("num").build());
+        Option num = Option.builder().longOpt("num").hasArg(true).argName("num").build();
+        options.addOption(num);
+
+        CommandLine cmd = parser.parse(options, new String[]{"-n", "-5", "--num=-1.5"});
+        assertEquals("-5", cmd.getOptionValue("n"));
+        assertEquals("-1.5", cmd.getOptionValue("num"));
+
+        CommandLine scientific = parser.parse(options, new String[]{"-n", "-1e3"});
+        assertEquals("-1e3", scientific.getOptionValue("n"));
+
+        CommandLine attached = parser.parse(options, new String[]{"-n-2.5"});
+        assertEquals("-2.5", attached.getOptionValue("n"));
+    }
+
+    @Test
+    public void testFlattenUnknownShortClusterKeepsLeadingDash() throws ParseException {
+        Options options = new Options();
+        options.addOption("a", false, "A");
+        DefaultParser local = new DefaultParser();
+        local.parse(options, new String[]{});
+        String[] flat = local.flatten(new String[]{"-az"}, false);
+        assertArrayEquals(new String[]{"-a", "-z"}, flat);
+    }
+
 }

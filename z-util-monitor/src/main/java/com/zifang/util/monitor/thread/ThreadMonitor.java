@@ -11,5 +11,36 @@ package com.zifang.util.monitor.thread;
  * @see MonitorManager
  * @see Monitorable
  */
-public class ThreadMonitor {
+public class ThreadMonitor implements Monitorable {
+
+    private final String componentName;
+
+    public ThreadMonitor() {
+        this("thread");
+    }
+
+    public ThreadMonitor(String componentName) {
+        this.componentName = (componentName == null || componentName.isEmpty()) ? "thread" : componentName;
+    }
+
+    @Override
+    public Status status() {
+        ThreadGroup group = Thread.currentThread().getThreadGroup();
+        int active = group == null ? 0 : group.activeCount();
+        int peak = group == null ? 0 : group.activeGroupCount();
+        Status status = new Status();
+        status.setLevel(StatusLevel.OK);
+        status.setStatus("activeThreads=" + active + ", estimatedThreadGroups=" + peak);
+        return status;
+    }
+
+    @Override
+    public String componentName() {
+        return componentName;
+    }
+
+    @Override
+    public void alarm() {
+        // 线程监控当前仅采集状态，告警由外部 AlarmService 策略决定
+    }
 }

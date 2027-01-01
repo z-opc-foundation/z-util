@@ -47,4 +47,9 @@ public class WecomChannel extends WebhookChannel {
         }
         return payload;
     }
+    @Override
+    protected String businessError(String responseBody) {
+        return nonZeroBusinessCode(responseBody, "errcode");
+    }
+
 }
