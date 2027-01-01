@@ -38,69 +38,104 @@ public class NodeIdAllocator {
     /**
      * 分配节点号
      *
-     * @param specifiedNodeId 指定节点号（小于 0 表示自动分配）
+     * @param specifiedNodeId 指定节点号（小于 0 表示自动分配，0 ~ 1023 为合法手动指定）
      * @return 节点号（0 ~ 1023）
      */
     public static long allocate(long specifiedNodeId) {
-        if (specifiedNodeId >= 0 && specifiedNodeId <= MAX_NODE_ID) {
-            log.info("使用手动指定节点号: {}", specifiedNodeId);
-            return specifiedNodeId;
+        if (specifiedNodeId < 0) {
+            return allocateAuto();
         }
-        return allocateAuto();
+        if (specifiedNodeId > MAX_NODE_ID) {
+            throw new IllegalArgumentException(
+                    String.format("nodeId 必须在 [%d, %d] 范围内，当前值: %d", 0, MAX_NODE_ID, specifiedNodeId));
+        }
+        log.info("使用手动指定节点号: {}", specifiedNodeId);
+        return specifiedNodeId;
     }
 
     private static long allocateAuto() {
         Path filePath = getNodeIdFilePath();
-        Properties props = loadOrCreateProps(filePath);
+        Path lockPath = filePath.resolveSibling(filePath.getFileName().toString() + ".lock");
+        try {
+            Files.createDirectories(filePath.getParent());
+            Files.createDirectories(lockPath.getParent());
+            try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(
+                    lockPath, java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.WRITE);
+                 java.nio.channels.FileLock ignored = channel.lock()) {
+                return allocateAutoLocked(filePath);
+            }
+        } catch (IOException e) {
+            log.warn("获取节点号文件锁失败: {}", lockPath, e);
+            throw new SequenceException("分配节点号失败: " + filePath, e);
+        }
+    }
 
+    private static long allocateAutoLocked(Path filePath) throws IOException {
+        Properties props = loadProps(filePath);
         String nodeIdStr = props.getProperty(KEY_NODE_ID);
-
         if (nodeIdStr != null) {
-            long nodeId = Long.parseLong(nodeIdStr);
-            String nodeUuid = props.getProperty(KEY_NODE_UUID, "unknown");
-            log.info("从本地文件加载节点号: nodeId={}, nodeUuid={}", nodeId, nodeUuid);
-            return nodeId;
+            try {
+                long nodeId = Long.parseLong(nodeIdStr.trim());
+                if (!isValid(nodeId)) {
+                    throw new NumberFormatException("nodeId 超出范围: " + nodeIdStr);
+                }
+                String nodeUuid = props.getProperty(KEY_NODE_UUID, "unknown");
+                log.info("从本地文件加载节点号: nodeId={}, nodeUuid={}", nodeId, nodeUuid);
+                return nodeId;
+            } catch (NumberFormatException e) {
+                log.warn("本地节点号文件内容非法, nodeId={}, 将重新分配: {}", nodeIdStr, filePath, e);
+            }
         }
 
-        // 首次启动，随机分配并持久化
         long nodeId = allocateRandomNodeId();
         props.setProperty(KEY_NODE_ID, String.valueOf(nodeId));
         props.setProperty(KEY_NODE_UUID, generateNodeUuid());
-
-        try {
-            Files.createDirectories(filePath.getParent());
-            try (java.io.OutputStream os = Files.newOutputStream(filePath)) {
-                props.store(os, "Snowflake Node ID Configuration");
-            }
-            log.info("节点号已分配并保存: nodeId={}", nodeId);
-        } catch (IOException e) {
-            log.warn("保存节点号文件失败，但节点号已分配: nodeId={}", nodeId, e);
-        }
-
+        storePropsAtomically(filePath, props);
+        log.info("节点号已分配并保存: nodeId={}", nodeId);
         return nodeId;
     }
 
+    private static void storePropsAtomically(Path filePath, Properties props) throws IOException {
+        Files.createDirectories(filePath.getParent());
+        Path temp = filePath.resolveSibling(filePath.getFileName().toString() + "." + System.nanoTime() + ".tmp");
+        try {
+            try (java.io.OutputStream os = Files.newOutputStream(temp)) {
+                props.store(os, "Snowflake Node ID Configuration");
+                os.flush();
+            }
+            try {
+                Files.move(temp, filePath, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(temp, filePath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
     /**
-     * 随机分配一个节点号（简单策略，适合单节点部署）
+     * 随机分配一个节点号（适合单节点部署）
      * 生产环境建议手动指定 nodeId 避免多机冲突
      */
     private static long allocateRandomNodeId() {
-        long nodeId = (long) (Math.random() * (MAX_NODE_ID + 1));
+        long nodeId = java.util.concurrent.ThreadLocalRandom.current().nextLong(MAX_NODE_ID + 1);
         log.warn("自动分配节点号: {}（生产环境建议手动指定唯一节点号）", nodeId);
         return nodeId;
     }
 
-    private static Properties loadOrCreateProps(Path filePath) {
+    private static Properties loadProps(Path filePath) {
+        Properties props = new Properties();
         if (Files.exists(filePath)) {
-            Properties props = new Properties();
             try (java.io.InputStream is = Files.newInputStream(filePath)) {
                 props.load(is);
-                return props;
             } catch (IOException e) {
                 log.warn("读取节点号文件失败，将重新创建: {}", filePath, e);
+                return new Properties();
             }
         }
-        return new Properties();
+        return props;
     }
 
     private static Path getNodeIdFilePath() {

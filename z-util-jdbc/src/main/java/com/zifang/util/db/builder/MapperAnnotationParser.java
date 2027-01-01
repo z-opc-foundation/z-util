@@ -127,10 +127,17 @@ public class MapperAnnotationParser {
                     if (v != null) return String.valueOf(v);
                 }
             }
-        } catch (Exception ignored) {
-            // provider 调用失败则忽略
+            throw new IllegalStateException("Provider 方法未返回 SQL: " + providerType.getName() + "." + methodName);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            throw new IllegalStateException("调用 Mapper Provider 失败: " + providerType.getName()
+                    + "." + methodName, cause);
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("调用 Mapper Provider 失败: " + providerType.getName()
+                    + "." + methodName, e);
         }
-        return null;
     }
 
     private void applyOptions(Method method, Annotation[] anns, MappedStatement ms) {

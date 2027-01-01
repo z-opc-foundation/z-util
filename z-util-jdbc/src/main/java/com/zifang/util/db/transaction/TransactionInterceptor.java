@@ -6,6 +6,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Method;
+import java.util.ArrayDeque;
+import java.util.Deque;
 
 /**
  * 事务拦截器，实现 {@link Aspect} 接口，
@@ -30,6 +32,9 @@ public class TransactionInterceptor implements Aspect {
 
     private final TransactionManager transactionManager;
 
+    /** 每次拦截调用是否拥有（负责提交/回滚）当前事务帧，支持嵌套调用。 */
+    private final ThreadLocal<Deque<Boolean>> frames = ThreadLocal.withInitial(ArrayDeque::new);
+
     public TransactionInterceptor(TransactionManager transactionManager) {
         this.transactionManager = transactionManager;
     }
@@ -41,18 +46,18 @@ public class TransactionInterceptor implements Aspect {
             return true; // 不拦截无 @Transactional 标注的方法
         }
 
-        boolean isNewTransaction = !transactionManager.isActive();
-        if (isNewTransaction) {
-            transactionManager.begin(
-                    transactional.propagation(),
-                    transactional.isolation(),
-                    transactional.readOnly()
-            );
-            log.debug("事务拦截器开启事务: method={}, propagation={}, isolation={}",
-                    method.getName(), transactional.propagation(), transactional.isolation());
-        } else {
-            log.debug("事务拦截器加入已存在事务: method={}", method.getName());
-        }
+        int depthBefore = transactionManager.getDepth();
+        boolean activeBefore = transactionManager.isActive();
+        transactionManager.begin(
+                transactional.propagation(),
+                transactional.isolation(),
+                transactional.readOnly()
+        );
+        boolean owns = transactionManager.getDepth() > depthBefore
+                || (!activeBefore && transactionManager.isActive());
+        frames.get().push(owns);
+        log.debug("事务拦截器处理事务帧: method={}, propagation={}, isolation={}, owns={}",
+                method.getName(), transactional.propagation(), transactional.isolation(), owns);
         return true;
     }
 
@@ -60,7 +65,8 @@ public class TransactionInterceptor implements Aspect {
     public boolean after(Object target, Method method, Object[] args, Object returnVal) {
         Transactional transactional = findTransactional(target.getClass(), method);
         if (transactional == null) return true;
-        if (transactionManager.isActive()) {
+        Boolean owns = popOwns();
+        if (owns == null ? transactionManager.isActive() : owns) {
             try {
                 transactionManager.commit();
             } catch (Exception e) {
@@ -76,25 +82,38 @@ public class TransactionInterceptor implements Aspect {
         Transactional transactional = findTransactional(target.getClass(), method);
         if (transactional == null) return true;
 
+        Boolean owns = popOwns();
         boolean shouldRollback = shouldRollback(transactional, e);
+        boolean owner = owns == null ? transactionManager.isActive() : owns;
+        if (!owner) {
+            // 加入外层事务：不提交/回滚外层，仅按异常标记回滚状态
+            if (shouldRollback) {
+                transactionManager.setRollbackOnly();
+            }
+            log.debug("参与外层事务的调用异常: method={}, shouldRollback={}", method.getName(), shouldRollback);
+            return true;
+        }
         if (shouldRollback) {
             log.warn("事务回滚，method={}, exception={}", method.getName(), e.getMessage());
-            if (transactionManager.isActive()) {
-                transactionManager.rollback();
-            }
+            transactionManager.rollback();
         } else {
             log.debug("异常不在回滚范围内，尝试提交: method={}, exception={}",
                     method.getName(), e.getMessage());
-            if (transactionManager.isActive()) {
-                try {
-                    transactionManager.commit();
-                } catch (Exception commitEx) {
-                    log.error("提交失败（异常后）: method={}", method.getName(), commitEx);
-                    throw new TransactionManager.TransactionException("提交失败", commitEx);
-                }
+            try {
+                transactionManager.commit();
+            } catch (Exception commitEx) {
+                log.error("提交失败（异常后）: method={}", method.getName(), commitEx);
+                throw new TransactionManager.TransactionException("提交失败", commitEx);
             }
         }
         return true;
+    }
+
+    private Boolean popOwns() {
+        Deque<Boolean> stack = frames.get();
+        Boolean owns = stack.isEmpty() ? null : stack.pop();
+        if (stack.isEmpty()) frames.remove();
+        return owns;
     }
 
     private Transactional findTransactional(Class<?> clazz, Method method) {

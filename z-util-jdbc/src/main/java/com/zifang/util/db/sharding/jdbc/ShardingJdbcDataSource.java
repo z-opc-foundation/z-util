@@ -19,7 +19,9 @@ import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.logging.Logger;
@@ -432,22 +434,42 @@ public class ShardingJdbcDataSource implements DataSource {
 
     private PreparedStatement preparedStatementProxy(final String sql) {
         final ShardingBinder binder = new ShardingBinder();
+        final List<ShardingBinder> batch = new ArrayList<ShardingBinder>();
         final QueryResult[] lastResult = {null};
         final boolean[] closed = {false};
         InvocationHandler handler = new InvocationHandler() {
             @Override
             public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
                 String name = method.getName();
-                if (name.equals("setObject") || name.equals("setString") || name.equals("setLong")
-                        || name.equals("setInt") || name.equals("setDouble") || name.equals("setFloat")
-                        || name.equals("setShort") || name.equals("setBoolean") || name.equals("setBigDecimal")
-                        || name.equals("setDate") || name.equals("setTimestamp") || name.equals("setNull")) {
-                    binder.set(((Integer) args[0]) - 1, args[1]);
+                if (name.startsWith("set") && args != null && args.length >= 2 && args[0] instanceof Integer) {
+                    int index = ((Integer) args[0]) - 1;
+                    if (name.equals("setNull")) {
+                        binder.set(index, null);
+                    } else {
+                        binder.set(index, args[1]);
+                    }
                     return null;
                 }
                 if (name.equals("clearParameters")) {
                     binder.clear();
                     return null;
+                }
+                if (name.equals("addBatch")) {
+                    batch.add(binder.copy());
+                    return null;
+                }
+                if (name.equals("clearBatch")) {
+                    batch.clear();
+                    return null;
+                }
+                if (name.equals("executeBatch")) {
+                    int[] counts = new int[batch.size()];
+                    for (int i = 0; i < batch.size(); i++) {
+                        counts[i] = executor.executeUpdate(sql, batch.get(i));
+                    }
+                    lastResult[0] = QueryResult.updateCount(batch.isEmpty() ? 0 : counts[batch.size() - 1]);
+                    batch.clear();
+                    return counts;
                 }
                 if (name.equals("executeQuery")) {
                     lastResult[0] = executor.executeQuery(sql, binder);
@@ -519,12 +541,30 @@ public class ShardingJdbcDataSource implements DataSource {
 
     private Statement statementProxy() {
         final QueryResult[] lastResult = {null};
+        final List<String> batch = new ArrayList<String>();
         final boolean[] closed = {false};
         InvocationHandler handler = new InvocationHandler() {
             @Override
             public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
                 String name = method.getName();
                 try {
+                    if (name.equals("addBatch") && args != null && args[0] instanceof String) {
+                        batch.add((String) args[0]);
+                        return null;
+                    }
+                    if (name.equals("clearBatch")) {
+                        batch.clear();
+                        return null;
+                    }
+                    if (name.equals("executeBatch")) {
+                        int[] counts = new int[batch.size()];
+                        for (int i = 0; i < batch.size(); i++) {
+                            counts[i] = executor.executeUpdate(batch.get(i), new ShardingBinder());
+                        }
+                        lastResult[0] = QueryResult.updateCount(batch.isEmpty() ? 0 : counts[batch.size() - 1]);
+                        batch.clear();
+                        return counts;
+                    }
                     if (name.equals("executeQuery") && args != null && args[0] instanceof String) {
                         lastResult[0] = executor.executeQuery((String) args[0], new ShardingBinder());
                         return JdbcProxies.resultSet(lastResult[0]);

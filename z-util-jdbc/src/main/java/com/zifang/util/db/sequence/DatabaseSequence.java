@@ -47,19 +47,17 @@ public class DatabaseSequence implements Sequence {
                     "description VARCHAR(255)" +
                     ")";
 
-    private static final String UPSERT_SQL =
-            "INSERT INTO sequence_info (name, current_value, increment_by, description) " +
-                    "VALUES (?, ?, ?, ?) " +
-                    "ON DUPLICATE KEY UPDATE name = name";
-
     private static final String SELECT_SQL =
             "SELECT current_value FROM sequence_info WHERE name = ? FOR UPDATE";
 
     private static final String UPDATE_SQL =
             "UPDATE sequence_info SET current_value = current_value + ? WHERE name = ?";
 
-    private static final String INIT_SQL =
-            "INSERT IGNORE INTO sequence_info (name, current_value, increment_by) VALUES (?, 0, 1)";
+    private static final String INSERT_SQL =
+            "INSERT INTO sequence_info (name, current_value, increment_by) VALUES (?, 0, 1)";
+
+    private static final String EXISTS_SQL =
+            "SELECT COUNT(*) FROM sequence_info WHERE name = ?";
 
     private final DataSource dataSource;
     private final String name;
@@ -67,6 +65,8 @@ public class DatabaseSequence implements Sequence {
     private final AtomicLong currentValue;
     private final AtomicLong nextValue;
     private volatile boolean initialized = false;
+    /** 是否已从数据库申请到可用号段（受 next()/reset() 同步保护）。 */
+    private boolean hasRange = false;
 
     /**
      * 创建数据库序列生成器（批量大小=1）
@@ -105,7 +105,7 @@ public class DatabaseSequence implements Sequence {
     /**
      * 初始化序列（建表+插入记录）
      */
-    public void initializeIfNotExists() {
+    public synchronized void initializeIfNotExists() {
         if (initialized) {
             return;
         }
@@ -116,15 +116,33 @@ public class DatabaseSequence implements Sequence {
             throw new SequenceException("创建序列表失败", e);
         }
 
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(INIT_SQL)) {
-            ps.setString(1, name);
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            log.debug("序列记录可能已存在: {}", name);
+        if (!rowExists()) {
+            try (Connection conn = dataSource.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
+                ps.setString(1, name);
+                ps.executeUpdate();
+            } catch (SQLException e) {
+                // 并发初始化时可能已被其它实例插入：必须复查记录确实存在，否则显式抛出
+                if (!rowExists()) {
+                    throw new SequenceException("初始化序列记录失败: " + name, e);
+                }
+                log.info("序列记录已由其它实例初始化: {}", name);
+            }
         }
         initialized = true;
         log.info("数据库序列初始化完成: name={}, batchSize={}", name, batchSize);
+    }
+
+    private boolean rowExists() {
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement ps = conn.prepareStatement(EXISTS_SQL)) {
+            ps.setString(1, name);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getLong(1) > 0;
+            }
+        } catch (SQLException e) {
+            throw new SequenceException("查询序列记录失败: " + name, e);
+        }
     }
 
     /**
@@ -139,14 +157,11 @@ public class DatabaseSequence implements Sequence {
         if (!initialized) {
             initializeIfNotExists();
         }
-
-        long value = nextValue.getAndIncrement();
-        if (value >= currentValue.get()) {
-            // 需要从数据库获取新的号段
+        if (!hasRange || nextValue.get() > currentValue.get()) {
+            // 号段已用尽（含首次），从数据库申请新的号段
             fetchNextBatch();
-            value = nextValue.getAndIncrement();
         }
-        return value;
+        return nextValue.getAndIncrement();
     }
 
     /**
@@ -194,14 +209,19 @@ public class DatabaseSequence implements Sequence {
                             throw new SequenceException("更新序列失败: " + name);
                         }
                     }
-
+                    conn.commit();
                     currentValue.set(newValue);
                     nextValue.set(current + 1);
-                    conn.commit();
+                    hasRange = true;
                     log.debug("从数据库获取号段: name={}, start={}, end={}", name, current + 1, newValue);
                 }
             } catch (SQLException e) {
-                conn.rollback();
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                    log.warn("回滚序列号段事务失败: name={}", name, rollbackError);
+                }
                 throw new SequenceException("从数据库获取序列号失败: " + name, e);
             }
         } catch (SQLException e) {
@@ -226,7 +246,7 @@ public class DatabaseSequence implements Sequence {
     /**
      * 重置序列（慎用）
      */
-    public void reset(long startValue) {
+    public synchronized void reset(long startValue) {
         try (Connection conn = dataSource.getConnection();
              PreparedStatement ps = conn.prepareStatement(
                      "UPDATE sequence_info SET current_value = ? WHERE name = ?")) {
@@ -235,6 +255,7 @@ public class DatabaseSequence implements Sequence {
             ps.executeUpdate();
             currentValue.set(startValue);
             nextValue.set(startValue);
+            hasRange = false;
             log.warn("序列已重置: name={}, startValue={}", name, startValue);
         } catch (SQLException e) {
             throw new SequenceException("重置序列失败: " + name, e);

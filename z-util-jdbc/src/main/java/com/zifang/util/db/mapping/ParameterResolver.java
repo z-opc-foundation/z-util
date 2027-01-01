@@ -44,8 +44,8 @@ public final class ParameterResolver {
         }
         try {
             return ExpressionEvaluator.evalObject(property, parameterObject, variables);
-        } catch (Exception ignored) {
-            return null;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("解析参数表达式失败: " + property, e);
         }
     }
 

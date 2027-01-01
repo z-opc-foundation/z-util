@@ -46,7 +46,7 @@ public final class SqlStatementParser {
         switch (first.upper()) {
             case "SELECT":
                 stmt = new SqlStatement(sql, tokens, SqlStatement.Type.SELECT);
-                parseSelect(stmt);
+                parseSelect(stmt, binder, questionIndex);
                 break;
             case "INSERT":
             case "REPLACE":
@@ -98,7 +98,7 @@ public final class SqlStatementParser {
 
     // ------------------------------------------------------------------ SELECT
 
-    private static void parseSelect(SqlStatement stmt) {
+    private static void parseSelect(SqlStatement stmt, ParameterBinder binder, int[] questionIndex) {
         List<SqlToken> tokens = stmt.getTokens();
         int n = tokens.size();
         int i = 1;
@@ -152,25 +152,89 @@ public final class SqlStatementParser {
         }
         int limitIdx = findTopLevelWord(tokens, 0, n, "LIMIT");
         int offsetIdx = findTopLevelWord(tokens, 0, n, "OFFSET");
-        if (limitIdx >= 0 && limitIdx + 1 < n && tokens.get(limitIdx + 1).getType() == SqlToken.Type.NUMBER) {
-            stmt.setHasLimit(true);
-            stmt.setLimit(Integer.parseInt(tokens.get(limitIdx + 1).getText()));
-            int end = limitIdx + 1;
-            if (limitIdx + 3 < n && tokens.get(limitIdx + 2).isPunct(',')
-                    && tokens.get(limitIdx + 3).getType() == SqlToken.Type.NUMBER) {
-                // LIMIT offset, count
-                stmt.setOffset(Integer.parseInt(tokens.get(limitIdx + 1).getText()));
-                stmt.setLimit(Integer.parseInt(tokens.get(limitIdx + 3).getText()));
-                end = limitIdx + 3;
-            } else if (offsetIdx >= 0 && offsetIdx + 1 < n
-                    && tokens.get(offsetIdx + 1).getType() == SqlToken.Type.NUMBER) {
-                stmt.setOffset(Integer.parseInt(tokens.get(offsetIdx + 1).getText()));
-                end = offsetIdx + 1;
+        if (limitIdx >= 0 && limitIdx + 1 < n) {
+            ParameterBinder b = binder == null ? ParameterBinder.EMPTY : binder;
+            Integer first = resolveLimitValue(tokens, limitIdx + 1, b, questionIndex);
+            boolean commaForm = limitIdx + 3 < n && tokens.get(limitIdx + 2).isPunct(',');
+            if (first != null) {
+                stmt.setHasLimit(true);
+                int end = limitIdx + 1;
+                if (commaForm) {
+                    Integer second = resolveLimitValue(tokens, limitIdx + 3, b, questionIndex);
+                    if (second != null) {
+                        // LIMIT offset, count
+                        stmt.setOffset(first);
+                        stmt.setLimit(second);
+                    }
+                    end = limitIdx + 3;
+                } else if (offsetIdx >= 0 && offsetIdx + 1 < n) {
+                    Integer offVal = resolveLimitValue(tokens, offsetIdx + 1, b, questionIndex);
+                    if (offVal != null) {
+                        stmt.setOffset(offVal);
+                        end = offsetIdx + 1;
+                    }
+                    stmt.setLimit(first);
+                } else {
+                    stmt.setLimit(first);
+                }
+                stmt.setLimitStartToken(limitIdx);
+                stmt.setLimitEndToken(end);
+            } else {
+                // 占位符暂未绑定：仍记录 LIMIT 子句存在与原文区间，供后续改写/绑定使用
+                stmt.setHasLimit(true);
+                int end = limitIdx + 1;
+                if (commaForm) {
+                    end = limitIdx + 3;
+                } else if (offsetIdx >= 0 && offsetIdx + 1 < n) {
+                    end = offsetIdx + 1;
+                }
+                stmt.setLimitStartToken(limitIdx);
+                stmt.setLimitEndToken(end);
             }
-            stmt.setLimitStartToken(limitIdx);
-            stmt.setLimitEndToken(end);
         }
         scanSubquery(stmt);
+    }
+
+    private static Integer resolveLimitValue(List<SqlToken> tokens, int index, ParameterBinder binder,
+                                             int[] questionIndex) {
+        if (index < 0 || index >= tokens.size()) {
+            return null;
+        }
+        SqlToken t = tokens.get(index);
+        if (t.getType() == SqlToken.Type.NUMBER) {
+            try {
+                return Integer.valueOf(t.getText());
+            } catch (NumberFormatException e) {
+                throw new ShardingException("非法的 LIMIT/OFFSET 数值: " + t.getText(), e);
+            }
+        }
+        if (t.getType() == SqlToken.Type.PARAM) {
+            Object value;
+            if (t.is("?")) {
+                int qi = questionIndex == null || index >= questionIndex.length ? -1 : questionIndex[index];
+                if (qi < 0 || !binder.hasValueAt(qi)) {
+                    return null;
+                }
+                value = binder.valueAt(qi);
+            } else {
+                String name = t.getText().substring(1);
+                if (!binder.hasValueOf(name)) {
+                    return null;
+                }
+                value = binder.valueOf(name);
+            }
+            if (value instanceof Number) {
+                return ((Number) value).intValue();
+            }
+            if (value != null) {
+                try {
+                    return Integer.valueOf(value.toString().trim());
+                } catch (NumberFormatException e) {
+                    throw new ShardingException("非法的 LIMIT/OFFSET 参数值: " + value, e);
+                }
+            }
+        }
+        return null;
     }
 
     private static void scanSubquery(SqlStatement stmt) {
@@ -185,7 +249,6 @@ public final class SqlStatementParser {
                     // FROM 子查询：表引用已由 parseTableRefs 记录为 subquery，无逻辑表可路由
                     stmt.setHasSubqueryInWhere(true);
                 }
-                return;
             }
         }
     }
@@ -286,8 +349,7 @@ public final class SqlStatementParser {
         if (i >= n) {
             throw new ShardingException("无效的 INSERT 语句");
         }
-        parseSingleTableRef(stmt, i);
-        i++;
+        i = parseSingleTableRef(stmt, i);
         if (i < n && tokens.get(i).isPunct('(')) {
             int close = closingParen(tokens, i);
             stmt.setInsertColumnsOpenToken(i);
@@ -395,8 +457,7 @@ public final class SqlStatementParser {
         if (i >= n) {
             throw new ShardingException("无效的 UPDATE 语句");
         }
-        parseSingleTableRef(stmt, i);
-        i++;
+        i = parseSingleTableRef(stmt, i);
         int setIdx = findTopLevelWord(tokens, i, n, "SET");
         if (setIdx >= 0) {
             int setEnd = findTopLevelWord(tokens, setIdx + 1, n, "WHERE");
@@ -435,7 +496,7 @@ public final class SqlStatementParser {
         if (i >= n) {
             throw new ShardingException("无效的 DELETE 语句");
         }
-        parseSingleTableRef(stmt, i);
+        i = parseSingleTableRef(stmt, i);
         int whereIdx = findTopLevelWord(tokens, i, n, "WHERE");
         if (whereIdx >= 0) {
             stmt.setWhereStartToken(whereIdx + 1);
@@ -448,55 +509,91 @@ public final class SqlStatementParser {
     private static void parseTableRefs(SqlStatement stmt, int start, int end) {
         List<SqlToken> tokens = stmt.getTokens();
         int i = start;
+        boolean expectTable = true;
         while (i < end) {
             SqlToken t = tokens.get(i);
-            if (t.isPunct('(')) {
-                int close = closingParen(tokens, i);
-                boolean sub = i + 1 < close && tokens.get(i + 1).is("SELECT");
-                String alias = null;
-                int k = close + 1;
-                if (k < end && tokens.get(k).is("AS")) {
-                    k++;
+            if (expectTable) {
+                if (t.isPunct('(')) {
+                    int close = closingParen(tokens, i);
+                    if (close < 0 || close > end) {
+                        break;
+                    }
+                    boolean sub = i + 1 < close && tokens.get(i + 1).is("SELECT");
+                    String alias = null;
+                    int k = close + 1;
+                    if (k < end && tokens.get(k).is("AS")) {
+                        k++;
+                    }
+                    if (k < end && tokens.get(k).isWord() && !isTableKeyword(tokens.get(k))) {
+                        alias = unquote(tokens.get(k).getText());
+                        k++;
+                    }
+                    if (sub) {
+                        stmt.getTableRefs().add(new SqlStatement.TableRef(null, alias, true, t));
+                    }
+                    i = k;
+                    expectTable = false;
+                    continue;
                 }
-                if (k < end && tokens.get(k).isWord() && !isTableKeyword(tokens.get(k))) {
-                    alias = unquote(tokens.get(k).getText());
-                    k++;
+                if (t.isWord() && !isTableKeyword(t)) {
+                    String tableName = unquote(t.getText());
+                    SqlToken tableToken = t;
+                    int k = i + 1;
+                    if (k + 1 < end && tokens.get(k).isPunct('.') && tokens.get(k + 1).isWord()) {
+                        tableName = unquote(tokens.get(k + 1).getText());
+                        tableToken = tokens.get(k + 1);
+                        k += 2;
+                    }
+                    String alias = null;
+                    if (k < end && tokens.get(k).is("AS")) {
+                        k++;
+                    }
+                    if (k < end && tokens.get(k).isWord() && !isTableKeyword(tokens.get(k))) {
+                        alias = unquote(tokens.get(k).getText());
+                        k++;
+                    }
+                    stmt.getTableRefs().add(new SqlStatement.TableRef(tableName, alias, false, tableToken));
+                    i = k;
+                    expectTable = false;
+                    continue;
                 }
-                if (sub) {
-                    stmt.getTableRefs().add(new SqlStatement.TableRef(null, alias, true, t));
-                }
-                i = k;
+                i++;
                 continue;
             }
-            if (t.isWord() && !isTableKeyword(t) && !t.isPunct(',')) {
-                if (i > start && tokens.get(i - 1).isPunct(',')) {
-                    // 前一个表已记录，继续解析
+            if (t.isPunct(',')) {
+                expectTable = true;
+                i++;
+                continue;
+            }
+            if (t.is("JOIN")) {
+                expectTable = true;
+                i++;
+                continue;
+            }
+            if (t.is("ON") || t.is("USING")) {
+                // 跳过连接条件：仅按顶层括号深度扫描，直到下一个 JOIN/逗号或 FROM 区间结束
+                i++;
+                int depth = 0;
+                while (i < end) {
+                    SqlToken x = tokens.get(i);
+                    if (x.isPunct('(')) {
+                        depth++;
+                    } else if (x.isPunct(')')) {
+                        if (depth > 0) {
+                            depth--;
+                        }
+                    } else if (depth == 0 && (x.isPunct(',') || x.is("JOIN"))) {
+                        break;
+                    }
+                    i++;
                 }
-                String tableName = unquote(t.getText());
-                SqlToken tableToken = t;
-                int k = i + 1;
-                if (k + 1 < end && tokens.get(k).isPunct('.') && tokens.get(k + 1).isWord()) {
-                    tableName = unquote(tokens.get(k + 1).getText());
-                    tableToken = tokens.get(k + 1);
-                    k += 2;
-                }
-                String alias = null;
-                if (k < end && tokens.get(k).is("AS")) {
-                    k++;
-                }
-                if (k < end && tokens.get(k).isWord() && !isTableKeyword(tokens.get(k))) {
-                    alias = unquote(tokens.get(k).getText());
-                    k++;
-                }
-                stmt.getTableRefs().add(new SqlStatement.TableRef(tableName, alias, false, tableToken));
-                i = k;
                 continue;
             }
             i++;
         }
     }
 
-    private static void parseSingleTableRef(SqlStatement stmt, int start) {
+    private static int parseSingleTableRef(SqlStatement stmt, int start) {
         List<SqlToken> tokens = stmt.getTokens();
         int i = start;
         String tableName = unquote(tokens.get(i).getText());
@@ -515,8 +612,10 @@ public final class SqlStatementParser {
                 && !tokens.get(i).is("SET") && !tokens.get(i).is("VALUES") && !tokens.get(i).is("VALUE")
                 && !tokens.get(i).is("WHERE")) {
             alias = unquote(tokens.get(i).getText());
+            i++;
         }
         stmt.getTableRefs().add(new SqlStatement.TableRef(tableName, alias, false, tableToken));
+        return i;
     }
 
     private static boolean isTableKeyword(SqlToken t) {
@@ -1070,8 +1169,13 @@ public final class SqlStatementParser {
                 continue;
             }
             int last = span[1] - 1;
-            String name = unquote(tokens.get(last).getText());
-            out.add(name);
+            if (span[1] - span[0] == 1) {
+                out.add(unquote(tokens.get(span[0]).getText()));
+            } else if (span[1] - span[0] == 3 && tokens.get(span[0] + 1).isPunct('.')) {
+                out.add(unquote(tokens.get(last).getText()));
+            } else {
+                out.add(unquote(rawSpan(tokens, span[0], span[1]).trim()));
+            }
         }
     }
 

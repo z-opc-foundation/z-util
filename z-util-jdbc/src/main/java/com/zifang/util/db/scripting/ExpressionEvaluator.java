@@ -112,6 +112,7 @@ public final class ExpressionEvaluator {
         final Object root;
         final Map<String, Object> vars;
         int pos;
+        int skipDepth;
 
         Parser(List<String> tokens, Object root, Map<String, Object> vars) {
             this.tokens = tokens;
@@ -129,10 +130,31 @@ public final class ExpressionEvaluator {
         Object parseTernary() {
             Object cond = parseOr();
             if (match("?")) {
-                Object a = parseTernary();
+                boolean condTruth = truthy(cond);
+                Object a;
+                if (condTruth) {
+                    a = parseTernary();
+                } else {
+                    skipDepth++;
+                    try {
+                        a = parseTernary();
+                    } finally {
+                        skipDepth--;
+                    }
+                }
                 if (!match(":")) throw new IllegalArgumentException("缺少 ':'");
-                Object b = parseTernary();
-                return truthy(cond) ? a : b;
+                Object b;
+                if (condTruth) {
+                    skipDepth++;
+                    try {
+                        b = parseTernary();
+                    } finally {
+                        skipDepth--;
+                    }
+                } else {
+                    b = parseTernary();
+                }
+                return condTruth ? a : b;
             }
             return cond;
         }
@@ -141,8 +163,19 @@ public final class ExpressionEvaluator {
             Object left = parseAnd();
             while (peek() != null && (peek().equals("||") || peek().equals("or"))) {
                 next();
-                Object right = parseAnd();
-                left = truthy(left) || truthy(right);
+                boolean leftTruth = truthy(left);
+                Object right;
+                if (leftTruth) {
+                    skipDepth++;
+                    try {
+                        right = parseAnd();
+                    } finally {
+                        skipDepth--;
+                    }
+                } else {
+                    right = parseAnd();
+                }
+                left = leftTruth || truthy(right);
             }
             return left;
         }
@@ -151,8 +184,19 @@ public final class ExpressionEvaluator {
             Object left = parseEquality();
             while (peek() != null && (peek().equals("&&") || peek().equals("and"))) {
                 next();
-                Object right = parseEquality();
-                left = truthy(left) && truthy(right);
+                boolean leftTruth = truthy(left);
+                Object right;
+                if (!leftTruth) {
+                    skipDepth++;
+                    try {
+                        right = parseEquality();
+                    } finally {
+                        skipDepth--;
+                    }
+                } else {
+                    right = parseEquality();
+                }
+                left = leftTruth && truthy(right);
             }
             return left;
         }
@@ -162,8 +206,10 @@ public final class ExpressionEvaluator {
             while (peek() != null && (peek().equals("==") || peek().equals("!=") || peek().equals("eq") || peek().equals("neq"))) {
                 String op = next();
                 Object right = parseRelational();
-                boolean eq = equalsValue(left, right);
-                left = (op.equals("!=") || op.equals("neq")) ? !eq : eq;
+                if (skipDepth == 0) {
+                    boolean eq = equalsValue(left, right);
+                    left = (op.equals("!=") || op.equals("neq")) ? !eq : eq;
+                }
             }
             return left;
         }
@@ -174,7 +220,9 @@ public final class ExpressionEvaluator {
                     || peek().equals("lt") || peek().equals("lte") || peek().equals("gt") || peek().equals("gte"))) {
                 String op = next();
                 Object right = parseAdditive();
-                left = compare(left, right, op);
+                if (skipDepth == 0) {
+                    left = compare(left, right, op);
+                }
             }
             return left;
         }
@@ -184,7 +232,9 @@ public final class ExpressionEvaluator {
             while (peek() != null && (peek().equals("+") || peek().equals("-"))) {
                 String op = next();
                 Object right = parseMultiplicative();
-                left = arithmetic(left, right, op);
+                if (skipDepth == 0) {
+                    left = arithmetic(left, right, op);
+                }
             }
             return left;
         }
@@ -194,7 +244,9 @@ public final class ExpressionEvaluator {
             while (peek() != null && (peek().equals("*") || peek().equals("/") || peek().equals("%"))) {
                 String op = next();
                 Object right = parseUnary();
-                left = arithmetic(left, right, op);
+                if (skipDepth == 0) {
+                    left = arithmetic(left, right, op);
+                }
             }
             return left;
         }
@@ -276,7 +328,7 @@ public final class ExpressionEvaluator {
 
         @SuppressWarnings("unchecked")
         Object property(Object target, String name) {
-            if (target == null) return null;
+            if (skipDepth > 0 || target == null) return null;
             if (target instanceof Map) {
                 Map<Object, Object> m = (Map<Object, Object>) target;
                 return m.get(name);
@@ -286,7 +338,7 @@ public final class ExpressionEvaluator {
 
         @SuppressWarnings("unchecked")
         Object index(Object target, Object idx) {
-            if (target == null || idx == null) return null;
+            if (skipDepth > 0 || target == null || idx == null) return null;
             if (target instanceof Map) return ((Map<Object, Object>) target).get(idx);
             if (target instanceof List) {
                 int i = ((Number) idx).intValue();
@@ -306,7 +358,7 @@ public final class ExpressionEvaluator {
 
         @SuppressWarnings("unchecked")
         Object invoke(Object target, String name, List<Object> args) {
-            if (target == null) return null;
+            if (skipDepth > 0 || target == null) return null;
             if (target instanceof Map) {
                 if ("size".equals(name)) return ((Map<?, ?>) target).size();
                 if ("isEmpty".equals(name)) return ((Map<?, ?>) target).isEmpty();
@@ -321,6 +373,7 @@ public final class ExpressionEvaluator {
             if ("isEmpty".equals(name) && target instanceof Collection) return ((Collection<?>) target).isEmpty();
             if ("isEmpty".equals(name) && target instanceof String) return ((String) target).isEmpty();
             if ("toString".equals(name) && args.isEmpty()) return String.valueOf(target);
+            IllegalArgumentException lastConversionError = null;
             for (Method m : target.getClass().getMethods()) {
                 if (!m.getName().equals(name) || m.getParameterCount() != args.size()) continue;
                 try {
@@ -338,9 +391,20 @@ public final class ExpressionEvaluator {
                         } else converted[i] = a;
                     }
                     return m.invoke(target, converted);
-                } catch (Exception ignored) {
-                    // try next overload
+                } catch (java.lang.reflect.InvocationTargetException e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    if (cause instanceof RuntimeException) {
+                        throw (RuntimeException) cause;
+                    }
+                    throw new IllegalStateException("表达式调用方法失败: " + name, cause);
+                } catch (IllegalArgumentException e) {
+                    lastConversionError = e;
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException("表达式方法不可访问: " + name, e);
                 }
+            }
+            if (lastConversionError != null) {
+                throw new IllegalStateException("表达式方法参数转换失败: " + name, lastConversionError);
             }
             return null;
         }

@@ -86,7 +86,12 @@ public class TransactionManager {
             TransactionContext.unbind(dataSource);
         } else {
             Connection top = stack.peek().conn;
-            TransactionContext.bind(dataSource, top);
+            if (top == null) {
+                // 栈顶为 NOT_SUPPORTED 挂起标记：当前作用域不绑定事务连接
+                TransactionContext.unbind(dataSource);
+            } else {
+                TransactionContext.bind(dataSource, top);
+            }
         }
     }
 
@@ -100,7 +105,9 @@ public class TransactionManager {
 
     public void begin(Propagation propagation, Isolation isolation, boolean readOnly) {
         Deque<ConnectionHolder> stack = stack();
-        ConnectionHolder outer = stack.peek();
+        ConnectionHolder top = stack.peek();
+        // 栈顶为挂起标记时，外层事务处于挂起态，当前作用域视为无活动事务
+        ConnectionHolder outer = (top != null && !top.suspended) ? top : null;
 
         if (outer != null) {
             switch (propagation) {
@@ -112,6 +119,9 @@ public class TransactionManager {
                 case NEVER:
                     throw new TransactionException("已有活动事务，但传播行为为 NEVER");
                 case NOT_SUPPORTED:
+                    // 挂起当前事务：压入标记并解绑当前连接，后续操作不参与外层事务
+                    stack.push(ConnectionHolder.suspended());
+                    TransactionContext.unbind(dataSource);
                     return;
                 case REQUIRES_NEW: {
                     ConnectionHolder holder = openConnection(isolation, readOnly, true);
@@ -130,7 +140,15 @@ public class TransactionManager {
             }
         }
 
-        if (propagation == Propagation.NEVER || propagation == Propagation.NOT_SUPPORTED) {
+        if (top != null && top.suspended) {
+            if (propagation == Propagation.NEVER || propagation == Propagation.NOT_SUPPORTED) {
+                return;
+            }
+        } else if (propagation == Propagation.NEVER || propagation == Propagation.NOT_SUPPORTED) {
+            return;
+        }
+        if (propagation == Propagation.SUPPORTS) {
+            // 无活动事务时 SUPPORTS 以非事务方式执行
             return;
         }
         if (propagation == Propagation.MANDATORY) {
@@ -142,8 +160,9 @@ public class TransactionManager {
     }
 
     private ConnectionHolder openConnection(Isolation isolation, boolean readOnly, boolean owner) {
+        Connection conn = null;
         try {
-            Connection conn = acquireConnection(readOnly);
+            conn = acquireConnection(readOnly);
             conn.setAutoCommit(false);
             if (readOnly) {
                 conn.setReadOnly(true);
@@ -153,6 +172,7 @@ public class TransactionManager {
             }
             return new ConnectionHolder(conn, owner);
         } catch (SQLException e) {
+            closeQuietly(conn);
             throw new TransactionException("无法从 DataSource 获取 Connection: " + e.getMessage(), e);
         }
     }
@@ -175,7 +195,7 @@ public class TransactionManager {
 
     public boolean isActive() {
         Deque<ConnectionHolder> stack = existingStack();
-        return stack != null && !stack.isEmpty();
+        return stack != null && !stack.isEmpty() && !stack.peek().suspended;
     }
 
     public int getDepth() {
@@ -186,13 +206,16 @@ public class TransactionManager {
     public void setRollbackOnly() {
         Deque<ConnectionHolder> stack = existingStack();
         if (stack == null || stack.isEmpty()) return;
-        for (ConnectionHolder h : stack) h.rollbackOnly = true;
+        for (ConnectionHolder h : stack) {
+            if (!h.suspended) h.rollbackOnly = true;
+        }
     }
 
     public boolean isRollbackOnly() {
         Deque<ConnectionHolder> stack = existingStack();
         if (stack == null || stack.isEmpty()) return false;
-        return stack.peek().rollbackOnly;
+        ConnectionHolder top = stack.peek();
+        return !top.suspended && top.rollbackOnly;
     }
 
     public Connection currentConnection() {
@@ -207,26 +230,45 @@ public class TransactionManager {
             throw new TransactionException("没有活动事务，无法提交");
         }
         ConnectionHolder top = stack.peek();
-        if (top.savepoint != null) {
-            top.releaseSavepoint();
+        if (top.suspended) {
+            // NOT_SUPPORTED 挂起帧结束时仅恢复外层事务绑定
             stack.pop();
             cleanupIfEmpty(stack);
             return;
         }
+        if (top.savepoint != null) {
+            Throwable failure = null;
+            try {
+                top.releaseSavepoint();
+            } catch (RuntimeException e) {
+                failure = e;
+            } finally {
+                stack.pop();
+                cleanupIfEmpty(stack);
+            }
+            if (failure != null) {
+                throw new TransactionException("提交失败: " + failure.getMessage(), failure);
+            }
+            return;
+        }
+        SQLException failure = null;
         try {
             if (top.rollbackOnly) {
                 top.conn.rollback();
             } else {
                 top.conn.commit();
             }
-            boolean owner = top.owner;
+        } catch (SQLException e) {
+            failure = e;
+        } finally {
             stack.pop();
-            if (owner) {
+            if (top.owner) {
                 closeQuietly(top.conn);
             }
             cleanupIfEmpty(stack);
-        } catch (SQLException e) {
-            throw new TransactionException("提交失败: " + e.getMessage(), e);
+        }
+        if (failure != null) {
+            throw new TransactionException("提交失败: " + failure.getMessage(), failure);
         }
     }
 
@@ -236,23 +278,41 @@ public class TransactionManager {
             throw new TransactionException("没有活动事务，无法回滚");
         }
         ConnectionHolder top = stack.peek();
-        try {
-            if (top.savepoint != null) {
+        if (top.suspended) {
+            stack.pop();
+            cleanupIfEmpty(stack);
+            return;
+        }
+        if (top.savepoint != null) {
+            SQLException failure = null;
+            try {
                 top.conn.rollback(top.savepoint);
+            } catch (SQLException e) {
+                failure = e;
+            } finally {
                 top.savepoint = null;
                 stack.pop();
                 cleanupIfEmpty(stack);
-                return;
             }
+            if (failure != null) {
+                throw new TransactionException("回滚失败: " + failure.getMessage(), failure);
+            }
+            return;
+        }
+        SQLException failure = null;
+        try {
             top.conn.rollback();
-            boolean owner = top.owner;
+        } catch (SQLException e) {
+            failure = e;
+        } finally {
             stack.pop();
-            if (owner) {
+            if (top.owner) {
                 closeQuietly(top.conn);
             }
             cleanupIfEmpty(stack);
-        } catch (SQLException e) {
-            throw new TransactionException("回滚失败: " + e.getMessage(), e);
+        }
+        if (failure != null) {
+            throw new TransactionException("回滚失败: " + failure.getMessage(), failure);
         }
     }
 
@@ -266,20 +326,30 @@ public class TransactionManager {
     private static void closeQuietly(Connection conn) {
         try {
             if (conn != null) conn.close();
-        } catch (SQLException ignored) {
-            // ignore
+        } catch (SQLException e) {
+            log.warn("关闭事务 Connection 失败", e);
         }
     }
 
     private static class ConnectionHolder {
         final Connection conn;
         final boolean owner;
+        final boolean suspended;
         Savepoint savepoint;
         boolean rollbackOnly;
 
         ConnectionHolder(Connection conn, boolean owner) {
+            this(conn, owner, false);
+        }
+
+        ConnectionHolder(Connection conn, boolean owner, boolean suspended) {
             this.conn = conn;
             this.owner = owner;
+            this.suspended = suspended;
+        }
+
+        static ConnectionHolder suspended() {
+            return new ConnectionHolder(null, false, true);
         }
 
         void createSavepoint() {

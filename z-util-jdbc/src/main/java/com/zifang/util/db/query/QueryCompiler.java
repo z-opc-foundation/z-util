@@ -199,6 +199,9 @@ public final class QueryCompiler {
                 return column + " BETWEEN ? AND ?";
             case IN:
             case NOT_IN:
+                if (criterion.values().isEmpty()) {
+                    throw new IllegalArgumentException("IN/NOT IN 条件值不能为空: " + criterion.column());
+                }
                 StringBuilder holders = new StringBuilder();
                 for (Object value : criterion.values()) {
                     if (holders.length() > 0) {
@@ -215,8 +218,31 @@ public final class QueryCompiler {
     }
 
     private static void requireCondition(Predicate where, String action) {
-        if (where == null) {
+        if (where == null || isImplicitEmptyCondition(where)) {
             throw new IllegalArgumentException("全表 " + action + " 被拒绝, 确有需要请显式传 Criteria.alwaysTrue()");
         }
+    }
+
+    /**
+     * 空条件组（Criteria.and()/or()）或仅由空条件组组成的 AND 组在写操作中视为无条件，
+     * 必须显式传入 Criteria.alwaysTrue() 才允许全表写。
+     */
+    private static boolean isImplicitEmptyCondition(Predicate predicate) {
+        if (!(predicate instanceof PredicateGroup)) {
+            return false;
+        }
+        PredicateGroup group = (PredicateGroup) predicate;
+        if (group.children().isEmpty()) {
+            return true;
+        }
+        if (group.logic() == Logic.AND) {
+            for (Predicate child : group.children()) {
+                if (!isImplicitEmptyCondition(child)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 }

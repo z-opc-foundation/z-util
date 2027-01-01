@@ -11,6 +11,8 @@ import com.zifang.util.db.sharding.rule.ShardingRule;
 import com.zifang.util.db.sharding.rule.TableRule;
 import com.zifang.util.db.sharding.sql.SqlStatement;
 import com.zifang.util.db.sharding.sql.SqlStatementParser;
+import com.zifang.util.db.sharding.sql.SqlLexer;
+import com.zifang.util.db.sharding.sql.SqlToken;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -78,9 +80,6 @@ public final class ShardingJdbcExecutor {
         List<QueryResult> shardResults = new ArrayList<QueryResult>();
         for (ShardingRouter.RouteUnit unit : units) {
             DataSource ds = resolveDataSource(unit.getDataSourceName());
-            if (ds == null) {
-                continue;
-            }
             shardResults.add(executeOnDataSource(ds, unit.getSql(), b));
         }
         if (shardResults.isEmpty()) {
@@ -88,8 +87,8 @@ public final class ShardingJdbcExecutor {
         }
         if (shardResults.size() == 1) {
             QueryResult only = shardResults.get(0);
-            // 单分片也走归并，统一处理 AVG 改写与 DISTINCT/ORDER/LIMIT 语义
-            return ResultMerger.merge(parsed, Collections.singletonList(only));
+            // 单分片数据库已完成 DISTINCT/ORDER BY/LIMIT，仅需处理 AVG 等聚合改写，避免二次分页
+            return ResultMerger.merge(parsed, Collections.singletonList(only), false);
         }
         return ResultMerger.merge(parsed, shardResults);
     }
@@ -131,9 +130,6 @@ public final class ShardingJdbcExecutor {
         int affected = 0;
         for (ShardingRouter.RouteUnit unit : units) {
             DataSource ds = resolveDataSource(unit.getDataSourceName());
-            if (ds == null) {
-                continue;
-            }
             affected += executeUpdateOnDataSource(ds, unit.getSql(), b);
         }
         return affected;
@@ -151,16 +147,17 @@ public final class ShardingJdbcExecutor {
     // ------------------------------------------------------------------ 物理执行
 
     private DataSource resolveDataSource(String name) {
-        if (name != null) {
+        if (name != null && !name.isEmpty()) {
             DataSource ds = dataSources.get(name);
-            if (ds != null) {
-                return ds;
+            if (ds == null) {
+                throw new ShardingException("未知数据源: " + name + "，可用数据源: " + dataSourceOrder);
             }
+            return ds;
         }
         if (!dataSourceOrder.isEmpty()) {
             return dataSources.get(dataSourceOrder.get(0));
         }
-        return null;
+        throw new ShardingException("未配置任何可用数据源");
     }
 
     /**
@@ -270,8 +267,9 @@ public final class ShardingJdbcExecutor {
     }
 
     private QueryResult executeOnDataSource(DataSource ds, String sql, ShardingBinder binder) throws SQLException {
-        try (Connection conn = ds.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            bindParameters(ps, binder);
+        PreparedSql prepared = prepareSql(sql, binder);
+        try (Connection conn = ds.getConnection(); PreparedStatement ps = conn.prepareStatement(prepared.sql)) {
+            bindValues(ps, prepared.values);
             try (ResultSet rs = ps.executeQuery()) {
                 return QueryResult.from(rs);
             }
@@ -279,9 +277,67 @@ public final class ShardingJdbcExecutor {
     }
 
     private int executeUpdateOnDataSource(DataSource ds, String sql, ShardingBinder binder) throws SQLException {
-        try (Connection conn = ds.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            bindParameters(ps, binder);
+        PreparedSql prepared = prepareSql(sql, binder);
+        try (Connection conn = ds.getConnection(); PreparedStatement ps = conn.prepareStatement(prepared.sql)) {
+            bindValues(ps, prepared.values);
             return ps.executeUpdate();
+        }
+    }
+
+    private static final class PreparedSql {
+        final String sql;
+        final List<Object> values;
+
+        PreparedSql(String sql, List<Object> values) {
+            this.sql = sql;
+            this.values = values;
+        }
+    }
+
+    /**
+     * 把 SQL 中的占位符统一转换为 JDBC 的 {@code ?} 并按出现顺序收集绑定值：
+     * {@code ?} 按位置从 binder 取，{@code :name} 按名称从 binder 取（重复出现重复绑定）。
+     */
+    private static PreparedSql prepareSql(String sql, ShardingBinder binder) throws SQLException {
+        if (sql == null) {
+            throw new SQLException("SQL 不能为空");
+        }
+        List<SqlToken> tokens = SqlLexer.tokenize(sql);
+        ShardingBinder b = binder == null ? new ShardingBinder() : binder;
+        StringBuilder sb = new StringBuilder(sql.length());
+        List<Object> values = new ArrayList<Object>();
+        int last = 0;
+        int positionalIndex = 0;
+        for (SqlToken token : tokens) {
+            if (token.getType() != SqlToken.Type.PARAM) {
+                continue;
+            }
+            Object value;
+            if ("?".equals(token.getText())) {
+                if (!b.hasValueAt(positionalIndex)) {
+                    throw new SQLException("缺少第 " + (positionalIndex + 1) + " 个位置参数");
+                }
+                value = b.valueAt(positionalIndex);
+                positionalIndex++;
+                values.add(value);
+                continue;
+            }
+            String name = token.getText().substring(1);
+            if (!b.hasValueOf(name)) {
+                throw new SQLException("缺少命名参数: " + name);
+            }
+            value = b.valueOf(name);
+            sb.append(sql, last, token.getStart()).append('?');
+            last = token.getEnd();
+            values.add(value);
+        }
+        sb.append(sql, last, sql.length());
+        return new PreparedSql(sb.toString(), values);
+    }
+
+    private static void bindValues(PreparedStatement ps, List<Object> values) throws SQLException {
+        for (int i = 0; i < values.size(); i++) {
+            ps.setObject(i + 1, values.get(i));
         }
     }
 

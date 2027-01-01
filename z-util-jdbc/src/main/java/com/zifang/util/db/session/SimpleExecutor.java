@@ -17,10 +17,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * 简单执行器：每次语句新建 StatementHandler 并在连接上执行，支持插件链与主键回填。
  */
 public class SimpleExecutor implements Executor {
+
+    private static final Logger log = LoggerFactory.getLogger(SimpleExecutor.class);
 
     private final Configuration configuration;
     private final ConnectionAccessor connectionAccessor;
@@ -200,8 +205,9 @@ public class SimpleExecutor implements Executor {
         Object converted = ResultSetMapper.convert(configuration, value, propertyType, null);
         try {
             new MetaObject(target).setValue(property, converted);
-        } catch (Exception ignored) {
-            // 回填失败不阻断主流程
+        } catch (Exception e) {
+            throw new PersistenceException("主键回填失败: "
+                    + target.getClass().getName() + "." + property, e);
         }
     }
 
@@ -241,8 +247,8 @@ public class SimpleExecutor implements Executor {
         if (closeable == null) return;
         try {
             closeable.close();
-        } catch (Exception ignored) {
-            // ignore
+        } catch (Exception e) {
+            log.warn("关闭 JDBC 资源失败: {}", closeable.getClass().getName(), e);
         }
     }
 }

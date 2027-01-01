@@ -15,15 +15,29 @@ import java.sql.SQLXML;
 import java.sql.Savepoint;
 import java.sql.Statement;
 import java.sql.Struct;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 具体连接代理（无反射/无动态代理分配），结构对齐 HikariCP ProxyConnection：
  * 缓存连接状态、仅在状态真正变更时打脏标记、归还时仅重置脏状态并直接回收池条目。
  */
 final class ZPooledConnection implements Connection {
+
+    private static final Logger log = LoggerFactory.getLogger(ZPooledConnection.class);
 
     private static final int DIRTY_READONLY = 1;
     private static final int DIRTY_AUTOCOMMIT = 2;
@@ -51,6 +65,11 @@ final class ZPooledConnection implements Connection {
     private String schema;
     private int dirtyBits;
     private boolean commitStateDirty;
+    /** 借出期间创建的语句/结果集，归还或关闭连接时统一释放，防止游标/语句泄漏。 */
+    private final Set<Statement> openStatements =
+            Collections.newSetFromMap(new ConcurrentHashMap<Statement, Boolean>());
+    private final Set<ResultSet> openResultSets =
+            Collections.newSetFromMap(new ConcurrentHashMap<ResultSet, Boolean>());
 
     ZPooledConnection(ZConnectionPool pool, ConnectionEntry entry, boolean pooled) {
         this.pool = pool;
@@ -70,14 +89,17 @@ final class ZPooledConnection implements Connection {
     }
 
     long getBorrowTime() {
-        return leakInfo.borrowTime;
+        return leakInfo == null ? 0L : leakInfo.borrowTime;
     }
 
     Throwable getBorrowStack() {
-        return leakInfo.borrowStack;
+        return leakInfo == null ? null : leakInfo.borrowStack;
     }
 
     boolean markLeakReported() {
+        if (leakInfo == null) {
+            return false;
+        }
         if (!leakInfo.reported) {
             leakInfo.reported = true;
             return true;
@@ -87,7 +109,159 @@ final class ZPooledConnection implements Connection {
 
     void markClosedExternally() {
         closed = true;
+        closeOpenResources();
         delegate = null;
+    }
+
+    private void closeOpenResources() {
+        for (ResultSet rs : new ArrayList<>(openResultSets)) {
+            try {
+                rs.close();
+            } catch (SQLException e) {
+                entry.markBroken();
+                log.warn("Failed to close tracked ResultSet on connection release", e);
+            } finally {
+                openResultSets.remove(rs);
+            }
+        }
+        for (Statement st : new ArrayList<>(openStatements)) {
+            try {
+                st.close();
+            } catch (SQLException e) {
+                entry.markBroken();
+                log.warn("Failed to close tracked Statement on connection release", e);
+            } finally {
+                openStatements.remove(st);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T extends Statement> T trackStatement(final T statement, Class<T> iface) {
+        openStatements.add(statement);
+        final boolean[] stmtClosed = {false};
+        final Object[] proxyRef = new Object[1];
+        InvocationHandler handler = new InvocationHandler() {
+            @Override
+            public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+                String name = method.getName();
+                if ("equals".equals(name)) {
+                    return args != null && args.length == 1 && (proxy == args[0] || proxyRef[0] == args[0]);
+                }
+                if ("hashCode".equals(name)) {
+                    return System.identityHashCode(proxy);
+                }
+                if ("toString".equals(name)) {
+                    return statement.toString();
+                }
+                if ("close".equals(name)) {
+                    if (stmtClosed[0]) {
+                        return null;
+                    }
+                    stmtClosed[0] = true;
+                    openStatements.remove(statement);
+                    try {
+                        method.invoke(statement, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                    return null;
+                }
+                if ("isClosed".equals(name)) {
+                    if (stmtClosed[0] || ZPooledConnection.this.closed) {
+                        return true;
+                    }
+                    try {
+                        return method.invoke(statement, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                }
+                if ("getConnection".equals(name)) {
+                    return ZPooledConnection.this;
+                }
+                if (stmtClosed[0] || ZPooledConnection.this.closed) {
+                    throw new SQLException("Statement is closed");
+                }
+                Object result;
+                try {
+                    result = method.invoke(statement, args);
+                } catch (InvocationTargetException e) {
+                    throw e.getCause();
+                }
+                if (result instanceof ResultSet && ResultSet.class.isAssignableFrom(method.getReturnType())) {
+                    return trackResultSet((ResultSet) result, proxy, stmtClosed);
+                }
+                return result;
+            }
+        };
+        T wrapped = (T) Proxy.newProxyInstance(ZPooledConnection.class.getClassLoader(),
+                new Class<?>[]{iface}, handler);
+        proxyRef[0] = wrapped;
+        return wrapped;
+    }
+
+    private ResultSet trackResultSet(final ResultSet resultSet, final Object statementProxy,
+                                     final boolean[] statementClosed) {
+        openResultSets.add(resultSet);
+        final boolean[] rsClosed = {false};
+        final Object[] proxyRef = new Object[1];
+        InvocationHandler handler = new InvocationHandler() {
+            @Override
+            public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+                String name = method.getName();
+                if ("equals".equals(name)) {
+                    return args != null && args.length == 1 && (proxy == args[0] || proxyRef[0] == args[0]);
+                }
+                if ("hashCode".equals(name)) {
+                    return System.identityHashCode(proxy);
+                }
+                if ("toString".equals(name)) {
+                    return resultSet.toString();
+                }
+                if ("close".equals(name)) {
+                    if (rsClosed[0]) {
+                        return null;
+                    }
+                    rsClosed[0] = true;
+                    openResultSets.remove(resultSet);
+                    try {
+                        method.invoke(resultSet, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                    return null;
+                }
+                if ("isClosed".equals(name)) {
+                    if (rsClosed[0] || ZPooledConnection.this.closed) {
+                        return true;
+                    }
+                    try {
+                        return method.invoke(resultSet, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                }
+                if ("getStatement".equals(name)) {
+                    if (statementProxy != null) {
+                        return statementProxy;
+                    }
+                }
+                if (rsClosed[0] || ZPooledConnection.this.closed
+                        || (statementClosed != null && statementClosed[0])) {
+                    throw new SQLException("ResultSet is closed");
+                }
+                try {
+                    return method.invoke(resultSet, args);
+                } catch (InvocationTargetException e) {
+                    throw e.getCause();
+                }
+            }
+        };
+        ResultSet wrapped = (ResultSet) Proxy.newProxyInstance(ZPooledConnection.class.getClassLoader(),
+                new Class<?>[]{ResultSet.class}, handler);
+        proxyRef[0] = wrapped;
+        return wrapped;
     }
 
     private Connection open() throws SQLException {
@@ -116,6 +290,7 @@ final class ZPooledConnection implements Connection {
             return;
         }
         closed = true;
+        closeOpenResources();
         Connection d = delegate;
         delegate = null;
         SQLException failure = null;
@@ -185,6 +360,7 @@ final class ZPooledConnection implements Connection {
             return;
         }
         closed = true;
+        closeOpenResources();
         Connection d = delegate;
         delegate = null;
         entry.markBroken();
@@ -339,7 +515,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().createStatement();
+            return trackStatement(open().createStatement(), Statement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -351,7 +527,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().createStatement(resultSetType, resultSetConcurrency);
+            return trackStatement(open().createStatement(resultSetType, resultSetConcurrency), Statement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -364,7 +540,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().createStatement(resultSetType, resultSetConcurrency, resultSetHoldability);
+            return trackStatement(open().createStatement(resultSetType, resultSetConcurrency, resultSetHoldability), Statement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -376,7 +552,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().prepareStatement(sql);
+            return trackStatement(open().prepareStatement(sql), PreparedStatement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -389,7 +565,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().prepareStatement(sql, resultSetType, resultSetConcurrency);
+            return trackStatement(open().prepareStatement(sql, resultSetType, resultSetConcurrency), PreparedStatement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -402,7 +578,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().prepareStatement(sql, resultSetType, resultSetConcurrency, resultSetHoldability);
+            return trackStatement(open().prepareStatement(sql, resultSetType, resultSetConcurrency, resultSetHoldability), PreparedStatement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -414,7 +590,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().prepareStatement(sql, autoGeneratedKeys);
+            return trackStatement(open().prepareStatement(sql, autoGeneratedKeys), PreparedStatement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -426,7 +602,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().prepareStatement(sql, columnIndexes);
+            return trackStatement(open().prepareStatement(sql, columnIndexes), PreparedStatement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -438,7 +614,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().prepareStatement(sql, columnNames);
+            return trackStatement(open().prepareStatement(sql, columnNames), PreparedStatement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -450,7 +626,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().prepareCall(sql);
+            return trackStatement(open().prepareCall(sql), CallableStatement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -463,7 +639,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().prepareCall(sql, resultSetType, resultSetConcurrency);
+            return trackStatement(open().prepareCall(sql, resultSetType, resultSetConcurrency), CallableStatement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }
@@ -476,7 +652,7 @@ final class ZPooledConnection implements Connection {
             commitStateDirty = true;
         }
         try {
-            return open().prepareCall(sql, resultSetType, resultSetConcurrency, resultSetHoldability);
+            return trackStatement(open().prepareCall(sql, resultSetType, resultSetConcurrency, resultSetHoldability), CallableStatement.class);
         } catch (SQLException e) {
             throw checkException(e);
         }

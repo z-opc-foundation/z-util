@@ -111,7 +111,7 @@ public final class ActualDataNode {
         int fromNum = Integer.parseInt(from);
         int toNum = Integer.parseInt(to);
         int width = Math.max(from.length(), to.length());
-        boolean zeroPad = from.startsWith("0") || to.startsWith("0");
+        boolean zeroPad = (from.length() > 1 && from.startsWith("0")) || (to.length() > 1 && to.startsWith("0"));
         for (int i = fromNum; i <= toNum; i++) {
             String num = zeroPad ? String.format("%0" + width + "d", i) : String.valueOf(i);
             for (String rest : expandRange(suffix)) {

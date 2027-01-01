@@ -10,6 +10,7 @@ import com.zifang.util.db.sharding.rewrite.SqlRewriter;
 import com.zifang.util.db.sharding.rule.ActualDataNode;
 import com.zifang.util.db.sharding.rule.ShardingRule;
 import com.zifang.util.db.sharding.rule.TableRule;
+import com.zifang.util.db.sharding.sql.SqlLexer;
 import com.zifang.util.db.sharding.sql.SqlStatement;
 import com.zifang.util.db.sharding.sql.SqlToken;
 
@@ -49,6 +50,12 @@ public final class ShardingRouter {
      * @param additional     额外参数（INSERT/UPDATE 场景由调用方合并）
      */
     public List<RouteUnit> route(SqlStatement stmt, String contextTable, Map<String, List<Object>> additional) {
+        List<RouteUnit> units = routeInternal(stmt, contextTable, additional);
+        return applyLimitPushdown(stmt, units);
+    }
+
+    private List<RouteUnit> routeInternal(SqlStatement stmt, String contextTable,
+                                          Map<String, List<Object>> additional) {
         String logicTable = contextTable != null ? contextTable : stmt.getPrimaryTable();
         if (logicTable == null) {
             return Collections.singletonList(new RouteUnit(null, null, stmt.getRawSql(),
@@ -67,6 +74,73 @@ public final class ShardingRouter {
         }
         throw new ShardingException("逻辑表 " + logicTable + " 未配置分片规则，拒绝将写操作广播到所有数据源: "
                 + stmt.getRawSql() + "；请显式配置表规则或将其加入 broadcastTables");
+    }
+
+    /**
+     * 多分片 SELECT 分页下推：每个分片最多取 offset+limit 条，归并后再统一 OFFSET/LIMIT。
+     * 单分片不改写，由数据库直接完成分页；无 OFFSET 时 LIMIT 本身即可安全下推，无需改写。
+     */
+    private List<RouteUnit> applyLimitPushdown(SqlStatement stmt, List<RouteUnit> units) {
+        if (stmt == null || !stmt.isSelect() || units.size() <= 1 || !stmt.isHasLimit()
+                || stmt.getLimit() == null || stmt.getLimit() < 0
+                || stmt.getOffset() == null || stmt.getOffset() <= 0) {
+            return units;
+        }
+        int offset = stmt.getOffset();
+        int limit = stmt.getLimit();
+        List<RouteUnit> pushed = new ArrayList<RouteUnit>(units.size());
+        for (RouteUnit unit : units) {
+            String rewritten = rewriteLimitForShard(unit.getSql(), offset, limit);
+            if (rewritten.equals(unit.getSql())) {
+                pushed.add(unit);
+            } else {
+                pushed.add(new RouteUnit(unit.getDataSourceName(), unit.getLogicTable(), unit.getActualTable(),
+                        rewritten, unit.getParameters(), unit.getRowValues()));
+            }
+        }
+        return pushed;
+    }
+
+    /**
+     * 将 SQL 末尾的 LIMIT/OFFSET 子句改写为单分片可下推的 {@code LIMIT offset+limit}。
+     */
+    public static String rewriteLimitForShard(String sql, int offset, int limit) {
+        if (sql == null || offset <= 0 || limit < 0) {
+            return sql;
+        }
+        List<SqlToken> tokens = SqlLexer.tokenize(sql);
+        int depth = 0;
+        int limitIdx = -1;
+        for (int i = 0; i < tokens.size(); i++) {
+            SqlToken token = tokens.get(i);
+            if (token.isPunct('(')) {
+                depth++;
+            } else if (token.isPunct(')')) {
+                depth = Math.max(0, depth - 1);
+            } else if (depth == 0 && token.is("LIMIT")) {
+                limitIdx = i;
+            }
+        }
+        if (limitIdx < 0 || limitIdx + 1 >= tokens.size()) {
+            return sql;
+        }
+        int i = limitIdx + 1;
+        i++; // 第一个数字/占位符
+        if (i < tokens.size() && tokens.get(i).isPunct(',')) {
+            i++;
+            if (i < tokens.size()) {
+                i++;
+            }
+        } else if (i < tokens.size() && tokens.get(i).is("OFFSET")) {
+            i++;
+            if (i < tokens.size()) {
+                i++;
+            }
+        }
+        int start = tokens.get(limitIdx).getStart();
+        int end = tokens.get(i - 1).getEnd();
+        long pushedLimit = (long) offset + (long) limit;
+        return sql.substring(0, start) + "LIMIT " + pushedLimit + sql.substring(end);
     }
 
     // ------------------------------------------------------------------ 广播表/无规则表

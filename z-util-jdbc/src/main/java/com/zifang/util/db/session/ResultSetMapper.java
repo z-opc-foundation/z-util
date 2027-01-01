@@ -27,10 +27,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * ResultSet → Java 对象映射（显式 ResultMap、自动映射、嵌套查询/嵌套结果）。
  */
 public final class ResultSetMapper {
+
+    private static final Logger log = LoggerFactory.getLogger(ResultSetMapper.class);
 
     private ResultSetMapper() {
     }
@@ -181,8 +186,8 @@ public final class ResultSetMapper {
             Object value = convert(config, raw, propertyType, null);
             try {
                 new MetaObject(instance).setValue(property, value);
-            } catch (Exception ignored) {
-                // 跳过不可写属性
+            } catch (Exception e) {
+                throw new PersistenceException("自动映射属性失败: " + type.getName() + "." + property, e);
             }
         }
     }
@@ -211,13 +216,13 @@ public final class ResultSetMapper {
             if (setter != null) return setter.getParameterTypes()[0];
             java.lang.reflect.Field f = MetaObject.findField(type, property);
             if (f != null) return f.getType();
-        } catch (Exception ignored) {
-            // ignore
+        } catch (Exception e) {
+            throw new PersistenceException("解析属性类型失败: " + type.getName() + "." + property, e);
         }
         return Object.class;
     }
 
-    private static Object columnValue(String column, ResultSet rs, Map<String, Object> rowValues) {
+    private static Object columnValue(String column, ResultSet rs, Map<String, Object> rowValues) throws SQLException {
         if (column == null) return null;
         if (rowValues.containsKey(column)) return rowValues.get(column);
         for (Map.Entry<String, Object> e : rowValues.entrySet()) {
@@ -226,15 +231,17 @@ public final class ResultSetMapper {
         try {
             return rs.getObject(column);
         } catch (SQLException e) {
-            return null;
+            log.warn("读取结果列失败: {}", column, e);
+            throw e;
         }
     }
 
     private static void safeSet(Object instance, String property, Object value) {
         try {
             new MetaObject(instance).setValue(property, value);
-        } catch (Exception ignored) {
-            // 嵌套路径父对象为空等场景忽略
+        } catch (Exception e) {
+            throw new PersistenceException("结果映射写入属性失败: "
+                    + (instance == null ? "null" : instance.getClass().getName()) + "." + property, e);
         }
     }
 

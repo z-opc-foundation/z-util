@@ -47,6 +47,14 @@ public final class ShardingBinder implements ParameterBinder {
         named.clear();
     }
 
+    /** 复制当前绑定快照（批处理 addBatch 时使用）。 */
+    public ShardingBinder copy() {
+        ShardingBinder copy = new ShardingBinder();
+        copy.positional.addAll(positional);
+        copy.named.putAll(named);
+        return copy;
+    }
+
     @Override
     public Object valueAt(int index) {
         return index >= 0 && index < positional.size() ? positional.get(index) : null;

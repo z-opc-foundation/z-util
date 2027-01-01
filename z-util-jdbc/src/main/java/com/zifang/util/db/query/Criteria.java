@@ -115,7 +115,7 @@ public final class Criteria {
 
     private static Predicate group(Logic logic, Predicate... children) {
         if (children == null || children.length == 0) {
-            return logic == Logic.AND ? alwaysTrue() : alwaysFalse();
+            return new PredicateGroup(logic, Collections.<Predicate>emptyList());
         }
         return new PredicateGroup(logic, Arrays.asList(children));
     }

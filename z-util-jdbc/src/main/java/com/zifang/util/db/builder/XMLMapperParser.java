@@ -89,8 +89,8 @@ public final class XMLMapperParser {
             }
             return new DynamicSqlSource(new SqlNodeSupport.MixedSqlNode(built.nodes));
         } catch (Exception e) {
-            // XML 非法（例如 SQL 里直接出现 < 比较符）：退回原始 SQL
-            return new RawSqlSource(sql);
+            // 动态脚本解析失败必须显式报错，不能把原始 XML 标签当作 SQL 发给数据库
+            throw new IllegalArgumentException("解析动态 SQL 脚本失败: " + e.getMessage(), e);
         }
     }
 
@@ -200,8 +200,8 @@ public final class XMLMapperParser {
                 // 只登记接口；XML 已解析的语句由 addMapper 的注解解析器跳过
                 configuration.addMapper(type);
             }
-        } catch (Throwable ignored) {
-            // XML-only mapper（无对应接口）允许
+        } catch (ClassNotFoundException | LinkageError e) {
+            // XML-only mapper（无对应接口）允许；其余注册异常向上抛出
         }
     }
 

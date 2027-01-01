@@ -209,7 +209,7 @@ public class SqlExecutor {
      */
     public void updateTable(String tableName, String targetTableName, String targetTableComments) throws RuntimeException {
         executeDML(String.format("ALTER TABLE %s rename to %s", safeTable(tableName), safeTable(targetTableName)));
-        executeDML(String.format("alter TABLE %s comment '%s'", safeTable(tableName), safeComment(targetTableComments)));
+        executeDML(String.format("alter TABLE %s comment '%s'", safeTable(targetTableName), safeComment(targetTableComments)));
     }
 
     /**
@@ -266,7 +266,7 @@ public class SqlExecutor {
      *
      * @param dataSource 数据源
      * @param sqlCnt     COUNT查询语句
-     * @return 记录数，查询失败返回null
+     * @return 记录数，查询失败抛出 BusinessException
      */
     public Integer count(DataSource dataSource, String sqlCnt) {
         try (Connection connection = dataSource.getConnection();
@@ -275,8 +275,8 @@ public class SqlExecutor {
             Object scalar = ResultSetMapper.toScalar(rs);
             return scalar == null ? null : Integer.valueOf(String.valueOf(scalar));
         } catch (SQLException e) {
-            log.error("统计失败：执行的sql:{},错误信息 {}", sqlCnt, e.getMessage());
-            return null;
+            log.error("统计失败：执行的sql:{},错误信息 {}", sqlCnt, e.getMessage(), e);
+            throw new BusinessException(BaseStatusCode.FAIL, "数据库统计失败，请通知值班人员");
         }
     }
 

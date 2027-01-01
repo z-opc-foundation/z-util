@@ -68,31 +68,34 @@ public class TransactionTemplate {
      */
     public <T> T executeWithResult(TransactionFunction<T> action) {
         TransactionManager tm = getTransactionManager();
-        boolean isNewTransaction = !tm.isActive();
-        if (isNewTransaction) {
-            tm.begin(propagation, isolation, readOnly);
-        }
+        int depthBefore = tm.getDepth();
+        boolean activeBefore = tm.isActive();
+        tm.begin(propagation, isolation, readOnly);
+        boolean ownsFrame = tm.getDepth() > depthBefore || (!activeBefore && tm.isActive());
         try {
             T result = action.execute();
-            if (isNewTransaction && tm.isActive()) {
+            if (ownsFrame) {
                 tm.commit();
             }
             return result;
         } catch (RuntimeException e) {
-            if (isNewTransaction && tm.isActive()) {
-                tm.rollback();
-            }
+            rollbackOrMark(tm, ownsFrame);
             throw e;
         } catch (Error e) {
-            if (isNewTransaction && tm.isActive()) {
-                tm.rollback();
-            }
+            rollbackOrMark(tm, ownsFrame);
             throw e;
         } catch (Throwable t) {
-            if (isNewTransaction && tm.isActive()) {
-                tm.rollback();
-            }
+            rollbackOrMark(tm, ownsFrame);
             throw new TransactionManager.TransactionException("事务执行失败: " + t.getMessage(), t);
+        }
+    }
+
+    private static void rollbackOrMark(TransactionManager tm, boolean ownsFrame) {
+        if (ownsFrame) {
+            tm.rollback();
+        } else if (tm.isActive()) {
+            // 参与外层事务：只标记回滚，由外层事务的提交/回滚统一裁决
+            tm.setRollbackOnly();
         }
     }
 

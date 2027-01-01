@@ -31,7 +31,7 @@ public class ZConnectionPool implements AutoCloseable {
     private final ZPoolConfig config;
     private final ConnectionObjectFactory factory;
     private final ConcurrentObjectPool<Connection> objectPool;
-    /** 仅开启泄漏检测时维护，避免热路径哈希表开销。 */
+    /** 维护所有借出中的连接代理：泄漏检测、优雅关闭等待归还均依赖它。 */
     private final Map<ZPooledConnection, Boolean> activeConnections;
 
     private final LongAdder discardedCount = new LongAdder();
@@ -40,8 +40,10 @@ public class ZConnectionPool implements AutoCloseable {
     private final AtomicBoolean fillScheduled = new AtomicBoolean();
 
     private final Object suspendMonitor = new Object();
+    private final Object closeLock = new Object();
     private volatile boolean suspended;
     private volatile boolean closed;
+    private volatile boolean poolClosed;
 
     private ScheduledExecutorService housekeeper;
 
@@ -53,14 +55,14 @@ public class ZConnectionPool implements AutoCloseable {
         PoolConfig poolConfig = config.validateAndToPoolConfig();
         this.factory = new ConnectionObjectFactory(config);
         this.objectPool = new ConcurrentObjectPool<>(factory, poolConfig);
-        this.activeConnections = config.getLeakDetectionThreshold() > 0 ? new ConcurrentHashMap<>() : null;
+        this.activeConnections = new ConcurrentHashMap<>();
         try {
             initialize();
         } catch (RuntimeException e) {
             try {
                 objectPool.close();
-            } catch (Throwable ignored) {
-                // ignore
+            } catch (RuntimeException closeError) {
+                log.warn("{} - Error closing object pool after init failure", config.getPoolName(), closeError);
             }
             throw e;
         }
@@ -114,17 +116,23 @@ public class ZConnectionPool implements AutoCloseable {
         try {
             PooledObject<Connection> borrowed = objectPool.borrowEntry();
             ConnectionEntry entry = (ConnectionEntry) borrowed;
-            if (closed) {
+            ZPooledConnection proxy = new ZPooledConnection(this, entry, true);
+            boolean rejected;
+            synchronized (closeLock) {
+                rejected = closed;
+                if (!rejected) {
+                    activeConnections.put(proxy, Boolean.TRUE);
+                }
+            }
+            if (rejected) {
                 try {
                     objectPool.invalidateEntry(entry);
-                } catch (Throwable ignored) {
-                    // ignore
+                } catch (Exception t) {
+                    log.warn("{} - Failed to invalidate connection borrowed during close: {}",
+                            config.getPoolName(), t.getMessage());
                 }
+                finishCloseIfDrained();
                 throw new SQLException("ZPool " + config.getPoolName() + " has been closed");
-            }
-            ZPooledConnection proxy = new ZPooledConnection(this, entry, true);
-            if (activeConnections != null) {
-                activeConnections.put(proxy, Boolean.TRUE);
             }
             return proxy;
         } catch (NoSuchElementException e) {
@@ -171,29 +179,49 @@ public class ZConnectionPool implements AutoCloseable {
     }
 
     void recycle(ZPooledConnection proxy, ConnectionEntry entry) {
-        if (activeConnections != null) {
-            activeConnections.remove(proxy);
-        }
+        activeConnections.remove(proxy);
         if (closed || entry.isBroken()) {
             discardedCount.increment();
             try {
                 objectPool.invalidateEntry(entry);
-            } catch (Throwable t) {
-                log.debug("{} - Failed to invalidate connection: {}", config.getPoolName(), t.getMessage());
+            } catch (Exception t) {
+                log.warn("{} - Failed to invalidate connection", config.getPoolName(), t);
+            }
+            if (closed) {
+                finishCloseIfDrained();
             }
             return;
         }
         try {
             objectPool.returnEntry(entry);
-        } catch (Throwable t) {
+        } catch (Exception t) {
             discardedCount.increment();
-            log.debug("{} - Failed to return connection, evicting physical connection: {}",
-                    config.getPoolName(), t.getMessage());
+            log.warn("{} - Failed to return connection, evicting physical connection",
+                    config.getPoolName(), t);
             try {
                 objectPool.invalidateEntry(entry);
-            } catch (Throwable ignored) {
-                // ignore
+            } catch (Exception ignored) {
+                log.warn("{} - Failed to invalidate broken connection after return failure",
+                        config.getPoolName(), ignored);
             }
+        }
+    }
+
+    private void finishCloseIfDrained() {
+        boolean shouldClose = false;
+        synchronized (closeLock) {
+            if (closed && !poolClosed && activeConnections.isEmpty()) {
+                poolClosed = true;
+                shouldClose = true;
+            }
+        }
+        if (!shouldClose) {
+            return;
+        }
+        try {
+            objectPool.close();
+        } catch (Exception t) {
+            log.warn("{} - Error while closing object pool", config.getPoolName(), t);
         }
     }
 
@@ -205,7 +233,7 @@ public class ZConnectionPool implements AutoCloseable {
         try {
             objectPool.clear();
         } catch (Exception e) {
-            log.debug("{} - Failed to clear idle connections during suspend: {}", config.getPoolName(), e.getMessage());
+            log.warn("{} - Failed to clear idle connections during suspend", config.getPoolName(), e);
         }
     }
 
@@ -229,7 +257,7 @@ public class ZConnectionPool implements AutoCloseable {
     }
 
     boolean isLeakDetectionEnabled() {
-        return activeConnections != null;
+        return config.getLeakDetectionThreshold() > 0;
     }
 
     private void awaitResume() throws SQLException {
@@ -260,8 +288,8 @@ public class ZConnectionPool implements AutoCloseable {
             }
             ensureMinIdle();
             detectLeaks();
-        } catch (Throwable t) {
-            log.debug("{} - Housekeeper task error: {}", config.getPoolName(), t.getMessage());
+        } catch (RuntimeException t) {
+            log.warn("{} - Housekeeper task error", config.getPoolName(), t);
         }
     }
 
@@ -306,8 +334,8 @@ public class ZConnectionPool implements AutoCloseable {
             int before = objectPool.getNumTotal();
             try {
                 objectPool.addEntry();
-            } catch (Throwable t) {
-                log.debug("{} - Failed to fill minimumIdle: {}", config.getPoolName(), t.getMessage());
+            } catch (Exception t) {
+                log.warn("{} - Failed to fill minimumIdle", config.getPoolName(), t);
                 return;
             }
             if (objectPool.getNumTotal() <= before) {
@@ -317,9 +345,6 @@ public class ZConnectionPool implements AutoCloseable {
     }
 
     private void detectLeaks() {
-        if (activeConnections == null) {
-            return;
-        }
         long threshold = config.getLeakDetectionThreshold();
         if (threshold <= 0) {
             return;
@@ -380,10 +405,12 @@ public class ZConnectionPool implements AutoCloseable {
 
     @Override
     public void close() {
-        if (closed) {
-            return;
+        synchronized (closeLock) {
+            if (closed) {
+                return;
+            }
+            closed = true;
         }
-        closed = true;
         suspended = false;
         synchronized (suspendMonitor) {
             suspendMonitor.notifyAll();
@@ -392,21 +419,12 @@ public class ZConnectionPool implements AutoCloseable {
         if (executor != null) {
             executor.shutdownNow();
         }
-        if (activeConnections != null) {
-            for (ZPooledConnection connection : activeConnections.keySet()) {
-                connection.markClosedExternally();
-                try {
-                    objectPool.invalidateEntry(connection.getEntry());
-                } catch (Throwable ignored) {
-                    // ignore
-                }
-            }
-            activeConnections.clear();
-        }
+        // 先清空空闲连接；仍在借出的连接等待归还时回收，避免底层对象池立即销毁使用中的连接
         try {
-            objectPool.close();
-        } catch (Throwable t) {
-            log.debug("{} - Error while closing object pool: {}", config.getPoolName(), t.getMessage());
+            objectPool.clear();
+        } catch (RuntimeException t) {
+            log.warn("{} - Error clearing idle connections during close", config.getPoolName(), t);
         }
+        finishCloseIfDrained();
     }
 }

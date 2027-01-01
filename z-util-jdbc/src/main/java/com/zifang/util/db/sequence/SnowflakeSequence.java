@@ -141,9 +141,6 @@ public class SnowflakeSequence implements Sequence {
         if (count <= 0) {
             throw new IllegalArgumentException("count 必须大于 0");
         }
-        if (count > MAX_SEQ_PER_MS) {
-            count = MAX_SEQ_PER_MS;
-        }
         long[] ids = new long[count];
         for (int i = 0; i < count; i++) {
             ids[i] = next();

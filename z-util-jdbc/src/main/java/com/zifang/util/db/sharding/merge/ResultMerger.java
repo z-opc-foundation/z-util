@@ -47,6 +47,16 @@ public final class ResultMerger {
      * @param results 各分片返回的结果（列结构应一致，按首份为准）
      */
     public static QueryResult merge(SqlStatement stmt, List<QueryResult> results) {
+        return merge(stmt, results, true);
+    }
+
+    /**
+     * 合并多个分片的查询结果。
+     *
+     * @param applyPagination 是否在归并后再次应用 DISTINCT/ORDER BY/LIMIT；
+     *                        单分片时数据库已处理分页，传入 false 避免二次截断
+     */
+    public static QueryResult merge(SqlStatement stmt, List<QueryResult> results, boolean applyPagination) {
         if (results == null || results.isEmpty()) {
             return QueryResult.empty();
         }
@@ -65,9 +75,11 @@ public final class ResultMerger {
         } else {
             merged = mergeRows(nonEmpty);
         }
-        merged = applyDistinct(stmt, merged);
-        merged = applyOrderBy(stmt, merged);
-        merged = applyLimit(stmt, merged);
+        if (applyPagination) {
+            merged = applyDistinct(stmt, merged);
+            merged = applyOrderBy(stmt, merged);
+            merged = applyLimit(stmt, merged);
+        }
         return merged;
     }
 
@@ -112,13 +124,11 @@ public final class ResultMerger {
         }
         List<Integer> groupIndexes = new ArrayList<Integer>();
         for (String g : groupCols) {
-            int idx = first.indexOf(g);
-            if (idx >= 0) {
-                groupIndexes.add(idx);
+            int idx = resolveGroupIndex(g, first, items, specs);
+            if (idx < 0) {
+                throw new ShardingException("无法定位 GROUP BY 分组列索引: " + g + "，结果列: " + columns);
             }
-        }
-        if (groupIndexes.isEmpty()) {
-            groupIndexes.add(0);
+            groupIndexes.add(idx);
         }
         Map<List<Object>, List<List<Object>>> groups = new LinkedHashMap<List<Object>, List<List<Object>>>();
         for (QueryResult r : results) {
@@ -144,6 +154,50 @@ public final class ResultMerger {
             outRows.add(row);
         }
         return new QueryResult(outColumns, outRows);
+    }
+
+    private static int resolveGroupIndex(String groupCol, QueryResult first,
+                                         List<SqlStatement.SelectItem> items, List<ColSpec> specs) {
+        int idx = first.indexOf(groupCol);
+        if (idx >= 0) {
+            return idx;
+        }
+        String normalizedGroup = normalizeExpr(groupCol);
+        for (int i = 0; i < first.getColumns().size(); i++) {
+            if (normalizeExpr(first.getColumns().get(i)).equals(normalizedGroup)) {
+                return i;
+            }
+        }
+        for (int i = 0; i < items.size(); i++) {
+            SqlStatement.SelectItem item = items.get(i);
+            if (item.getExpression() != null
+                    && normalizeExpr(item.getExpression()).equals(normalizedGroup)) {
+                idx = first.indexOf(item.getOutputName());
+                if (idx < 0) {
+                    for (int c = 0; c < first.getColumns().size(); c++) {
+                        if (normalizeExpr(first.getColumns().get(c)).equals(normalizeExpr(item.getOutputName()))) {
+                            idx = c;
+                            break;
+                        }
+                    }
+                }
+                if (idx >= 0) {
+                    return idx;
+                }
+                if (i < specs.size() && specs.get(i).indexA >= 0) {
+                    return specs.get(i).indexA;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static String normalizeExpr(String text) {
+        if (text == null) {
+            return "";
+        }
+        String normalized = text.replaceAll("\\s+", "").toLowerCase();
+        return normalized.replaceAll("[a-z0-9_]+\\.", "");
     }
 
     private static List<Object> singleRowValues(List<QueryResult> results, ColSpec spec) {
@@ -200,7 +254,7 @@ public final class ResultMerger {
                     }
                 }
                 if (sumIdx >= 0 && countIdx >= 0) {
-                    specs.add(new ColSpec(item.getOutputName(), sumIdx, countIdx, "AVG"));
+                    specs.add(new ColSpec(item.getOutputName(), sumIdx, countIdx, "AVG", false, false));
                     col = Math.max(col, Math.max(sumIdx, countIdx) + 1);
                     continue;
                 }
@@ -208,7 +262,9 @@ public final class ResultMerger {
             if (col >= columns.size()) {
                 return null;
             }
-            specs.add(new ColSpec(item.getOutputName(), col, -1, agg));
+            boolean avgUnrewritten = avg;
+            specs.add(new ColSpec(item.getOutputName(), col, -1, agg,
+                    item.isAggregateDistinct(), avgUnrewritten));
             col++;
         }
         return specs;
@@ -219,12 +275,17 @@ public final class ResultMerger {
         final int indexA;
         final int indexB;
         final String aggregate;
+        final boolean distinct;
+        final boolean avgUnrewritten;
 
-        ColSpec(String outputName, int indexA, int indexB, String aggregate) {
+        ColSpec(String outputName, int indexA, int indexB, String aggregate,
+                boolean distinct, boolean avgUnrewritten) {
             this.outputName = outputName;
             this.indexA = indexA;
             this.indexB = indexB;
             this.aggregate = aggregate;
+            this.distinct = distinct;
+            this.avgUnrewritten = avgUnrewritten;
         }
     }
 
@@ -239,6 +300,24 @@ public final class ResultMerger {
             return null;
         }
         if ("AVG".equals(spec.aggregate)) {
+            if (spec.avgUnrewritten || spec.indexB < 0) {
+                Object only = null;
+                int nonNull = 0;
+                for (Object v : values) {
+                    Object p = unwrap(v);
+                    if (p != null) {
+                        nonNull++;
+                        only = p;
+                    }
+                }
+                if (nonNull == 0) {
+                    return null;
+                }
+                if (nonNull == 1) {
+                    return only;
+                }
+                throw new ShardingException("多分片未改写的 AVG（如 AVG(DISTINCT)）无法精确归并");
+            }
             BigDecimal sum = BigDecimal.ZERO;
             long count = 0;
             boolean any = false;
@@ -262,6 +341,20 @@ public final class ResultMerger {
             primaries.add(unwrap(v));
         }
         if ("COUNT".equals(spec.aggregate)) {
+            if (spec.distinct) {
+                Object only = null;
+                int nonZero = 0;
+                for (Object v : primaries) {
+                    if (v instanceof Number && ((Number) v).longValue() != 0L) {
+                        nonZero++;
+                        only = v;
+                    }
+                }
+                if (nonZero <= 1) {
+                    return nonZero == 1 ? only : 0L;
+                }
+                throw new ShardingException("多分片 COUNT(DISTINCT) 无法精确归并");
+            }
             long sum = 0;
             for (Object v : primaries) {
                 if (v instanceof Number) {
@@ -271,7 +364,67 @@ public final class ResultMerger {
             return sum;
         }
         if ("SUM".equals(spec.aggregate)) {
+            if (spec.distinct) {
+                Object only = null;
+                int nonNull = 0;
+                boolean allZero = true;
+                for (Object v : primaries) {
+                    if (v != null) {
+                        nonNull++;
+                        only = v;
+                        if (toDecimal(v).compareTo(BigDecimal.ZERO) != 0) {
+                            allZero = false;
+                        }
+                    }
+                }
+                if (nonNull == 0) {
+                    return null;
+                }
+                if (nonNull == 1 || allZero) {
+                    return only;
+                }
+                throw new ShardingException("多分片 SUM(DISTINCT) 无法精确归并");
+            }
             return sumNumbers(primaries);
+        }
+        if ("GROUP_CONCAT".equals(spec.aggregate)) {
+            List<String> parts = new ArrayList<String>();
+            for (Object v : primaries) {
+                if (v != null) {
+                    parts.add(String.valueOf(v));
+                }
+            }
+            if (parts.isEmpty()) {
+                return null;
+            }
+            if (parts.size() == 1 && !spec.distinct) {
+                return parts.get(0);
+            }
+            StringBuilder sb = new StringBuilder();
+            if (spec.distinct) {
+                Set<String> seen = new LinkedHashSet<String>();
+                for (String part : parts) {
+                    for (String token : part.split(",")) {
+                        if (token != null && !token.isEmpty()) {
+                            seen.add(token);
+                        }
+                    }
+                }
+                for (String token : seen) {
+                    if (sb.length() > 0) {
+                        sb.append(',');
+                    }
+                    sb.append(token);
+                }
+            } else {
+                for (String part : parts) {
+                    if (sb.length() > 0) {
+                        sb.append(',');
+                    }
+                    sb.append(part);
+                }
+            }
+            return sb.toString();
         }
         if ("MAX".equals(spec.aggregate)) {
             Object best = null;

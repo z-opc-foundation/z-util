@@ -66,7 +66,8 @@ public class BaseRepositoryInvocationHandler implements InvocationHandler {
             return null;
         }
         if (clazz == CrudRepository.class) {
-            return null;
+            throw new UnsupportedOperationException("CrudRepository 方法 " + methodName
+                    + " 暂不支持直接调用，请声明具体 @Select 方法");
         }
         Select select = method.getAnnotation(Select.class);
         if (select == null) {
