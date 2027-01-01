@@ -16,19 +16,6 @@ public class SimpleLexer {
     private List<Token> tokens = null;       //保存解析出来的Token
     private SimpleToken token = null;        //当前正在解析的Token
 
-        /**
-     * 打印所有的Token，用于调试和验证词法分析结果。
-     *
-     * @param tokenReader Token读取器
-     */
-    public static void dump(SimpleTokenReader tokenReader) {
-        System.out.println("text\ttype");
-        Token token = null;
-        while ((token = tokenReader.read()) != null) {
-            System.out.println(token.getText() + "\t\t" + token.getType());
-        }
-    }
-
     //是否是字母
     private boolean isAlpha(int ch) {
         return ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z';
@@ -213,7 +200,7 @@ public class SimpleLexer {
                 initToken(ch);
             }
         } catch (IOException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("CharArrayReader 读取失败", e);
         }
 
         return new SimpleTokenReader(tokens);

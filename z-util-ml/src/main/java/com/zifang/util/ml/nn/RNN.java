@@ -24,11 +24,15 @@ public class RNN extends Module {
     private NdArray[] weightHh;  // Hidden to hidden weights
     private NdArray[] biasH;     // Hidden biases
 
-    private List<NdArray> savedHiddenStates;
-    private List<NdArray> savedInputs;
-    private List<NdArray> savedOutputs;
-    private List<NdArray> savedLayerInputs;
-    private List<NdArray> savedLayerOutputs;
+    private static final class ForwardState {
+        List<NdArray> savedHiddenStates;
+        List<NdArray> savedInputs;
+        List<NdArray> savedOutputs;
+        List<NdArray> savedLayerInputs;
+        List<NdArray> savedLayerOutputs;
+    }
+
+    private final ThreadLocal<ForwardState> forwardState = new ThreadLocal<>();
 
     /**
      * RNN方法。
@@ -84,11 +88,13 @@ public class RNN extends Module {
                     "Input feature mismatch: expected " + inputSize + ", got " + input.getShape().get(2));
         }
 
-        savedHiddenStates = new ArrayList<>();
-        savedInputs = new ArrayList<>();
-        savedOutputs = new ArrayList<>();
-        savedLayerInputs = new ArrayList<>();
-        savedLayerOutputs = new ArrayList<>();
+        forwardState.remove();
+        ForwardState state = new ForwardState();
+        state.savedHiddenStates = new ArrayList<>();
+        state.savedInputs = new ArrayList<>();
+        state.savedOutputs = new ArrayList<>();
+        state.savedLayerInputs = new ArrayList<>();
+        state.savedLayerOutputs = new ArrayList<>();
 
         // Initialize hidden state to zeros
         NdArray[] h_prev = new NdArray[numLayers];
@@ -102,14 +108,14 @@ public class RNN extends Module {
             // Get input at time t: [batch, inputSize]
             NdArray x_t = sliceInput(input, t, batchSize);
 
-            savedInputs.add(x_t.copy());
+            state.savedInputs.add(x_t.copy());
 
             NdArray[] h_current = new NdArray[numLayers];
             NdArray currentInput = x_t;
 
             for (int layer = 0; layer < numLayers; layer++) {
-                savedHiddenStates.add(h_prev[layer].copy());
-                savedLayerInputs.add(currentInput.copy());
+                state.savedHiddenStates.add(h_prev[layer].copy());
+                state.savedLayerInputs.add(currentInput.copy());
 
                 // Compute: h_t = tanh(W_ih @ x + W_hh @ h_{t-1} + b_h)
                 int inFeatures = (layer == 0) ? inputSize : hiddenSize;
@@ -126,30 +132,32 @@ public class RNN extends Module {
 
                 // tanh activation
                 h_current[layer] = tanh(preact);
-                savedLayerOutputs.add(h_current[layer].copy());
+                state.savedLayerOutputs.add(h_current[layer].copy());
 
                 currentInput = h_current[layer];
             }
 
             // Output is the hidden state of the last layer
             allOutputs[t] = h_current[numLayers - 1].copy();
-            savedOutputs.add(allOutputs[t].copy());
+            state.savedOutputs.add(allOutputs[t].copy());
             h_prev = h_current;
         }
 
         // Stack outputs: [seqLen, batch, hiddenSize]
+        forwardState.set(state);
         NdArray output = stack(allOutputs, 0);
         return output;
     }
 
     @Override
     public NdArray backward(NdArray gradOutput) {
-        if (savedHiddenStates == null || savedLayerInputs == null || savedLayerOutputs == null) {
+        ForwardState state = forwardState.get();
+        if (state == null) {
             throw new IllegalStateException("forward must be called before backward");
         }
         if (gradOutput.ndim() != 3
-                || gradOutput.getShape().get(0) != savedOutputs.size()
-                || gradOutput.getShape().get(1) != savedHiddenStates.get(0).getShape().get(0)
+                || gradOutput.getShape().get(0) != state.savedOutputs.size()
+                || gradOutput.getShape().get(1) != state.savedHiddenStates.get(0).getShape().get(0)
                 || gradOutput.getShape().get(2) != hiddenSize) {
             throw new IllegalArgumentException("gradOutput shape must match RNN output");
         }
@@ -178,10 +186,10 @@ public class RNN extends Module {
             for (int layer = numLayers - 1; layer >= 0; layer--) {
                 int stateIdx = t * numLayers + layer;
                 NdArray dh = add(dhUpper, dhNext[layer]);
-                NdArray hOut = savedLayerOutputs.get(stateIdx);
+                NdArray hOut = state.savedLayerOutputs.get(stateIdx);
                 NdArray dpreact = elementwiseMul(dh, tanhDerivative(hOut));
-                NdArray xLayer = savedLayerInputs.get(stateIdx);
-                NdArray hPrev = savedHiddenStates.get(stateIdx);
+                NdArray xLayer = state.savedLayerInputs.get(stateIdx);
+                NdArray hPrev = state.savedHiddenStates.get(stateIdx);
 
                 NdArray gwIh = matmul(dpreact.transpose(), xLayer);
                 NdArray gwHh = matmul(dpreact.transpose(), hPrev);
@@ -205,6 +213,7 @@ public class RNN extends Module {
             storeGradient("weight_hh_l" + layer, totalWeightHhGrad[layer]);
             storeGradient("bias_h_l" + layer, totalBiasGrad[layer]);
         }
+        forwardState.remove();
         return gradInput;
     }
 

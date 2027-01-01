@@ -13,9 +13,12 @@ public class MaxPool2d extends Module {
 
     private final int kernelSize;
     private final int stride;
-    private NdArray savedIndices;  // For backward pass
-    private int[] outputShape;
-    private int[] inputShape;  // Save input shape for backward pass
+    private static final class PoolCache {
+        NdArray indices;
+        int[] inputShape;
+    }
+
+    private final ThreadLocal<PoolCache> forwardCache = new ThreadLocal<>();
 
     /**
      * MaxPool2d方法。
@@ -55,14 +58,14 @@ public class MaxPool2d extends Module {
         int outH = (inH - kernelSize) / stride + 1;
         int outW = (inW - kernelSize) / stride + 1;
 
-        outputShape = new int[]{batchSize, channels, outH, outW};
-        inputShape = new int[]{batchSize, channels, inH, inW};
+        int[] outputShape = new int[]{batchSize, channels, outH, outW};
+        int[] inputShape = new int[]{batchSize, channels, inH, inW};
         NdArray output = NdArray.zeros(new Shape(outputShape), DType.FLOAT32);
-        savedIndices = NdArray.zeros(new Shape(outputShape), DType.INT32);
+        NdArray indices = NdArray.zeros(new Shape(outputShape), DType.INT32);
 
         Object inData = input.getData();
         Object outData = output.getData();
-        Object idxData = savedIndices.getData();
+        Object idxData = indices.getData();
 
         for (int b = 0; b < batchSize; b++) {
             for (int c = 0; c < channels; c++) {
@@ -94,6 +97,10 @@ public class MaxPool2d extends Module {
             }
         }
 
+        PoolCache cache = new PoolCache();
+        cache.indices = indices;
+        cache.inputShape = inputShape;
+        forwardCache.set(cache);
         return output;
     }
 
@@ -104,19 +111,22 @@ public class MaxPool2d extends Module {
      * @return NdArray类型返回值
      */
     public NdArray backward(NdArray gradOutput) {
+        PoolCache cache = forwardCache.get();
+        if (cache == null) {
+            throw new IllegalStateException("forward must be called before backward");
+        }
         int batchSize = gradOutput.getShape().get(0);
         int channels = gradOutput.getShape().get(1);
         int outH = gradOutput.getShape().get(2);
         int outW = gradOutput.getShape().get(3);
 
-        // Use saved input shape, not savedIndices shape
-        int inH = inputShape[2];
-        int inW = inputShape[3];
+        int inH = cache.inputShape[2];
+        int inW = cache.inputShape[3];
 
         NdArray gradInput = NdArray.zeros(new Shape(batchSize, channels, inH, inW), DType.FLOAT32);
         Object gInData = gradInput.getData();
         Object gOutData = gradOutput.getData();
-        Object idxData = savedIndices.getData();
+        Object idxData = cache.indices.getData();
 
         for (int b = 0; b < batchSize; b++) {
             for (int c = 0; c < channels; c++) {
@@ -133,6 +143,7 @@ public class MaxPool2d extends Module {
             }
         }
 
+        forwardCache.remove();
         return gradInput;
     }
 

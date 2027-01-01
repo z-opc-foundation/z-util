@@ -22,11 +22,11 @@ public class ResilienceTest {
     // ===== Retry =====
 
     @Test
-    public void testRetry_succeedsEventually() {
+    public void testRetry_succeedsEventually() throws Exception {
         AtomicInteger calls = new AtomicInteger();
-        String r = Retry.builder().maxAttempts(3).initialDelay(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        String r = Retry.builder().maxAttempts(3).backoff(new Retry.FixedBackoff(1))
                 .retryOn(RuntimeException.class)
-                .build().call(() -> {
+                .build().execute(() -> {
                     if (calls.incrementAndGet() < 3) throw new RuntimeException("not yet");
                     return "ok";
                 });
@@ -35,32 +35,32 @@ public class ResilienceTest {
     }
 
     @Test
-    public void testRetry_exhausted() {
+    public void testRetry_exhausted() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         try {
-            Retry.builder().maxAttempts(2).initialDelay(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+            Retry.builder().maxAttempts(2).backoff(new Retry.FixedBackoff(1))
                     .retryOn(RuntimeException.class)
-                    .build().call(() -> {
+                    .build().execute(() -> {
                         calls.incrementAndGet();
                         throw new RuntimeException("always");
                     });
             fail();
-        } catch (RetryExhaustedException expected) { /* ok */ }
+        } catch (RuntimeException expected) { /* ok */ }
         assertEquals(2, calls.get());
     }
 
     @Test
-    public void testRetry_filterByException() {
+    public void testRetry_filterByException() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         try {
-            Retry.builder().maxAttempts(3).initialDelay(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+            Retry.builder().maxAttempts(3).backoff(new Retry.FixedBackoff(1))
                     .retryOn(IllegalStateException.class)
-                    .build().call(() -> {
+                    .build().execute(() -> {
                         calls.incrementAndGet();
                         throw new IllegalArgumentException("wrong type");
                     });
             fail();
-        } catch (RetryExhaustedException expected) { /* ok */ }
+        } catch (RuntimeException expected) { /* ok */ }
         // 只跑 1 次（异常类型不匹配不重试）
         assertEquals(1, calls.get());
     }

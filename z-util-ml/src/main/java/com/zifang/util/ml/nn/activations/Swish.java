@@ -12,8 +12,8 @@ import com.zifang.util.numpy.NdArray;
  */
 public class Swish extends com.zifang.util.ml.nn.Module {
 
-    private NdArray savedInput;
-    private NdArray savedSigmoid;
+    private final ThreadLocal<NdArray> savedInput = new ThreadLocal<>();
+    private final ThreadLocal<NdArray> savedSigmoid = new ThreadLocal<>();
 
     @Override
     /**
@@ -22,7 +22,7 @@ public class Swish extends com.zifang.util.ml.nn.Module {
      * @return NdArray类型返回值
      */
     public NdArray forward(NdArray input) {
-        savedInput = input.copy();
+        savedInput.set(input.copy());
 
         NdArray output = NdArray.zeros(input.getShape(), DType.FLOAT32);
         NdArray sigmoid = NdArray.zeros(input.getShape(), DType.FLOAT32);
@@ -40,7 +40,7 @@ public class Swish extends com.zifang.util.ml.nn.Module {
             com.zifang.util.numpy.Array.set(sigData, i, sig);
         }
 
-        savedSigmoid = sigmoid;
+        savedSigmoid.set(sigmoid);
         return output;
     }
 
@@ -51,6 +51,12 @@ public class Swish extends com.zifang.util.ml.nn.Module {
      * @return NdArray类型返回值
      */
     public NdArray backward(NdArray gradOutput) {
+        NdArray savedInput = this.savedInput.get();
+        NdArray savedSigmoid = this.savedSigmoid.get();
+        if (savedInput == null || savedSigmoid == null) {
+            throw new IllegalStateException("forward must be called before backward");
+        }
+
         NdArray gradInput = NdArray.zeros(gradOutput.getShape(), DType.FLOAT32);
         Object gInData = gradInput.getData();
         Object gOutData = gradOutput.getData();
@@ -69,6 +75,8 @@ public class Swish extends com.zifang.util.ml.nn.Module {
             com.zifang.util.numpy.Array.set(gInData, i, gOut * dx);
         }
 
+        this.savedInput.remove();
+        this.savedSigmoid.remove();
         return gradInput;
     }
 }

@@ -57,7 +57,7 @@ public class WorkflowRuntimeEngine {
     private AtomicInteger nodeIdGenerator;
     private AbstractEngine abstractEngine;
     private WorkflowPersistencePlugin persistencePlugin;
-    private com.zifang.util.flow.conponents.WorkFlowApplicationContext applicationContext;
+    private com.zifang.util.flow.components.WorkFlowApplicationContext applicationContext;
 
     // -------- 状态机运行时 --------
     private StateMachine<ProcessState, ProcessEvent, Object> processMachine;
@@ -200,7 +200,7 @@ public class WorkflowRuntimeEngine {
     /**
      * 绑定所属应用上下文（执行期传递给共享的引擎服务实例）。
      */
-    public void setApplicationContext(com.zifang.util.flow.conponents.WorkFlowApplicationContext applicationContext) {
+    public void setApplicationContext(com.zifang.util.flow.components.WorkFlowApplicationContext applicationContext) {
         this.applicationContext = applicationContext;
     }
 

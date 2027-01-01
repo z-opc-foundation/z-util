@@ -1,7 +1,7 @@
 package com.zifang.util.core.lang.reflect;
 
-import com.zifang.util.core.pattern.cache.Cache;
-import com.zifang.util.core.pattern.cache.CacheBuilder;
+import com.zifang.util.pattern.cache.Cache;
+import com.zifang.util.pattern.cache.CacheBuilder;
 import com.zifang.util.core.lang.ArraysUtil;
 
 import java.lang.reflect.*;

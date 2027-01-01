@@ -13,7 +13,7 @@ public class Dense extends Module {
     private final int outputFeatures;
     private NdArray weight;  // Shape: (outputFeatures, inputFeatures)
     private NdArray bias;    // Shape: (outputFeatures,)
-    private NdArray savedInput;
+    private final ThreadLocal<NdArray> savedInput = new ThreadLocal<>();
     private NdArray weightGrad;
     private NdArray biasGrad;
 
@@ -55,7 +55,8 @@ public class Dense extends Module {
                         "Input feature size mismatch: expected " + inputFeatures + ", got " + input.getShape().get(1));
             }
         }
-        savedInput = input.copy();
+        NdArray savedInput = input.copy();
+        this.savedInput.set(savedInput);
 
         NdArray output;
         if (input.ndim() == 1) {
@@ -92,6 +93,8 @@ public class Dense extends Module {
 
     @Override
     public NdArray backward(NdArray gradOutput) {
+        NdArray savedInput = this.savedInput.get();
+
         if (savedInput == null) {
             throw new IllegalStateException("forward must be called before backward");
         }
@@ -172,6 +175,7 @@ public class Dense extends Module {
                 }
             }
         }
+        this.savedInput.remove();
         return gradInput;
     }
 

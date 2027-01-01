@@ -6,7 +6,6 @@ import com.zifang.util.bc.bytecode.model.attribute.AbstractAttribute;
 import com.zifang.util.bc.bytecode.model.attribute.AttributeFactory;
 import com.zifang.util.bc.bytecode.model.constantpool.AbstractConstantPool;
 import com.zifang.util.bc.bytecode.model.constantpool.ConstantPoolInfo;
-import com.zifang.util.bc.bytecode.model.inter.InterfaceIndex;
 import com.zifang.util.bc.bytecode.writer.ConstantPoolBuilder;
 import com.zifang.util.bc.bytecode.model.field.FieldTable;
 import com.zifang.util.bc.bytecode.model.inter.InterfaceIndex;
@@ -145,39 +144,6 @@ public class ByteCodeResolver {
         classFile.fieldInfo = new FieldTable(new java.io.ByteArrayInputStream(new byte[0]), pool, 0);
         classFile.methodInfo = new MethodTable(new java.io.ByteArrayInputStream(new byte[0]), pool, 0);
         return classFile;
-    }
-
-    /**
-     * 主方法，用于命令行测试
-     */
-    public static void main(String[] args) {
-        if (args.length == 0) {
-            System.out.println("用法: java ByteCodeResolver <class文件路径>");
-            System.out.println("示例: java ByteCodeResolver /path/to/MyClass.class");
-            return;
-        }
-
-        String filePath = args[0];
-        try {
-            ClassFile classFile = parseFromFile(filePath);
-
-            System.out.println("========== 字节码解析结果 ==========");
-            System.out.println("魔数: " + String.format("0x%08X", classFile.magic.value));
-            System.out.println("版本: " + classFile.majorVersion.value + "." + classFile.minorVersion.value);
-            System.out.println("常量池大小: " + classFile.constantPoolSize.value);
-
-            // 打印常量池内容
-            System.out.println("\n--- 常量池内容 ---");
-            for (int i = 0; i < classFile.poolInfo.getPoolList().size(); i++) {
-                AbstractConstantPool pool = classFile.poolInfo.getPoolList().get(i);
-                System.out.println("[" + (i + 1) + "] " + pool.getClass().getSimpleName() + ": " + pool);
-            }
-
-            System.out.println("\n解析完成: " + filePath);
-        } catch (Exception e) {
-            System.err.println("解析失败: " + e.getMessage());
-            e.printStackTrace();
-        }
     }
 
     /**

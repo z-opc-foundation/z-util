@@ -20,8 +20,8 @@ public class App {
      * @param classPath class 文件路径
      * @param outputDir 输出目录（可选，为 null 则只输出到控制台）
      */
-    public static void decompile(String classPath, String outputDir) {
-        decompileFile(classPath, outputDir);
+    public static String decompile(String classPath, String outputDir) {
+        return decompileFile(classPath, outputDir);
     }
 
     /**
@@ -46,12 +46,13 @@ public class App {
     }
 
     /**
-     * 反编译 class 文件（输出到控制台）
+     * 反编译 class 文件并返回源码。
      *
      * @param classPath class 文件路径
+     * @return 生成的 Java 源码
      */
-    public static void decompile(String classPath) {
-        decompile(classPath, null);
+    public static String decompile(String classPath) {
+        return decompile(classPath, null);
     }
 
     /**
@@ -99,13 +100,13 @@ public class App {
      * @param className   完整类名（如 com.example.MyClass）
      * @param classLoader 类加载器
      */
-    public static void decompileByName(String className, ClassLoader classLoader) {
+    public static String decompileByName(String className, ClassLoader classLoader) {
         String resourcePath = className.replace('.', '/') + ".class";
         try (java.io.InputStream is = classLoader.getResourceAsStream(resourcePath)) {
             if (is == null) {
                 throw new IllegalArgumentException("找不到类: " + className);
             }
-            decompile(is);
+            return decompile(is);
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
@@ -118,8 +119,8 @@ public class App {
      *
      * @param className 完整类名（如 com.example.MyClass）
      */
-    public static void decompileByName(String className) {
-        decompileByName(className, App.class.getClassLoader());
+    public static String decompileByName(String className) {
+        return decompileByName(className, App.class.getClassLoader());
     }
 
     /**
@@ -127,8 +128,8 @@ public class App {
      *
      * @param clazz Class 对象
      */
-    public static void decompile(Class<?> clazz) {
-        decompileByName(clazz.getName(), clazz.getClassLoader());
+    public static String decompile(Class<?> clazz) {
+        return decompileByName(clazz.getName(), clazz.getClassLoader());
     }
 
     /**
@@ -154,7 +155,7 @@ public class App {
         String classPath = args[0];
         String outputDir = args.length > 1 ? args[1] : null;
 
-        String src = decompileFile(classPath, outputDir);
+        String src = decompile(classPath, outputDir);
         System.out.println(src);
         if (outputDir != null && !outputDir.isEmpty()) {
             System.out.println("已生成文件: " + outputDir + "/" + extractClassName2(classPath) + ".java");

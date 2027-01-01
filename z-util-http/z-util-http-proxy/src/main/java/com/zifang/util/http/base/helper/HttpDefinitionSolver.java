@@ -1,6 +1,6 @@
 package com.zifang.util.http.base.helper;
 
-import com.zifang.util.core.lang.annoations.AnnotationUtil;
+import com.zifang.util.core.lang.annotations.AnnotationUtil;
 import com.zifang.util.json.JsonUtil;
 import com.zifang.util.http.base.define.*;
 import com.zifang.util.http.base.pojo.HttpRequestBody;

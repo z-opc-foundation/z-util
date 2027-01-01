@@ -1,8 +1,8 @@
 package com.zifang.util.db.pool;
 
-import com.zifang.util.core.pattern.pool.ConcurrentObjectPool;
-import com.zifang.util.core.pattern.pool.PoolConfig;
-import com.zifang.util.core.pattern.pool.PooledObject;
+import com.zifang.util.pattern.pool.ConcurrentObjectPool;
+import com.zifang.util.pattern.pool.PoolConfig;
+import com.zifang.util.pattern.pool.PooledObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

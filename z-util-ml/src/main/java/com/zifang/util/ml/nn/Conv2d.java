@@ -24,8 +24,8 @@ public class Conv2d extends Module {
     private NdArray weight;  // Shape: (outChannels, inChannels, kernelSize, kernelSize)
     private NdArray bias;    // Shape: (outChannels,)
 
-    private NdArray savedInput;
-    private int[] outputShape;
+    private final ThreadLocal<NdArray> savedInput = new ThreadLocal<>();
+    private final ThreadLocal<int[]> outputShape = new ThreadLocal<>();
     private NdArray weightGrad;
     private NdArray biasGrad;
 
@@ -118,7 +118,7 @@ public class Conv2d extends Module {
         if (batchSize <= 0 || inH <= 0 || inW <= 0) {
             throw new IllegalArgumentException("Input dimensions must be positive");
         }
-        savedInput = input.copy();
+        savedInput.set(input.copy());
 
         // Calculate output dimensions. Default constructor uses "same" padding;
         // for even kernels this requires asymmetric padding (extra row/column at bottom/right).
@@ -146,7 +146,8 @@ public class Conv2d extends Module {
                     "Calculated output size is non-positive: (" + outH + ", " + outW + ")");
         }
 
-        outputShape = new int[]{batchSize, outChannels, outH, outW};
+        int[] outputShape = new int[]{batchSize, outChannels, outH, outW};
+        this.outputShape.set(outputShape);
         NdArray output = NdArray.zeros(new Shape(outputShape), DType.FLOAT32);
 
         Object inData = input.getData();
@@ -198,9 +199,12 @@ public class Conv2d extends Module {
      * @return NdArray类型返回值
      */
     public NdArray backward(NdArray gradOutput) {
+        NdArray savedInput = this.savedInput.get();
+
         if (savedInput == null) {
             throw new IllegalStateException("forward must be called before backward");
         }
+        int[] outputShape = this.outputShape.get();
         if (gradOutput.ndim() != 4 || outputShape == null
                 || gradOutput.getShape().get(0) != outputShape[0]
                 || gradOutput.getShape().get(1) != outputShape[1]
@@ -311,6 +315,8 @@ public class Conv2d extends Module {
             }
         }
 
+        this.savedInput.remove();
+        this.outputShape.remove();
         return gradInput;
     }
 

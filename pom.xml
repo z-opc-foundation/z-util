@@ -127,7 +127,7 @@
                 308MB → 15MB，发布包 268MB → 约 27MB，不再撞 Cloudflare 100 秒上传上限。 -->
         <!-- 1.2.8：两件事，都属于「消费者拿到的东西变了」。
              1) z-util-pattern-validation 的包从 com.zifang.util.validation.*
-                归位到 com.zifang.util.core.pattern.validation.*，与其余 17 个 pattern 模块对齐。
+                归位到 com.zifang.util.pattern.validation.*，与其余 17 个 pattern 模块对齐。
                 这是破坏性变更（已发布的类换了包名），但全仓 + 整个 foundation 实测零外部引用：
                 只有该模块自己的 15 个文件提到旧包名，所以按「归位」而非「迁移」处理。
                 起因不是洁癖：这个包名不一致让按包名做的死码扫描反复漏掉它，
@@ -940,11 +940,6 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-pattern-factory</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-ioc</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>

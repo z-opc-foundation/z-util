@@ -56,17 +56,6 @@ public class TableDTO {
     }
 
     /**
-     * 打印调试信息
-     */
-    public void debugPrint() {
-        System.out.println("=== TableDTO调试 ===");
-        System.out.println("tableName: " + tableName);
-        System.out.println("entityName: " + entityName);
-        System.out.println("字段数: " + columns.size());
-        System.out.println("===================");
-    }
-
-    /**
      * 获取表名
      *
      * @return 表名

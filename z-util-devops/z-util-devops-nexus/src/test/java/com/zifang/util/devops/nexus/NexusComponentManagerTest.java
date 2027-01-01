@@ -69,7 +69,7 @@ public class NexusComponentManagerTest {
      * testRepositoryConstant方法。
      */
     public void testRepositoryConstant() {
-        assertEquals("maven-releases", NexusComponentManager.respository);
+        assertEquals("maven-releases", NexusComponentManager.repository);
     }
 
     @Test
@@ -118,7 +118,7 @@ public class NexusComponentManagerTest {
         // 允许的静态成员只有：环境变量「名」常量（值为大写变量名，不是凭据本身）与
         // 非凭据常量（repository 名、HTTP 客户端）。
         java.util.Set<String> allowed = new java.util.HashSet<>(java.util.Arrays.asList(
-                "ENV_NEXUS_URL", "ENV_NEXUS_USERNAME", "ENV_NEXUS_PASSWORD", "respository", "HTTP_CLIENT", "LOG"));
+                "ENV_NEXUS_URL", "ENV_NEXUS_USERNAME", "ENV_NEXUS_PASSWORD", "repository", "HTTP_CLIENT", "LOG"));
         for (java.lang.reflect.Field field : NexusComponentManager.class.getDeclaredFields()) {
             if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                 continue;

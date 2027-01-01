@@ -12,7 +12,7 @@ import com.zifang.util.numpy.NdArray;
 public class GELU extends com.zifang.util.ml.nn.Module {
 
     private final boolean approximate;
-    private NdArray savedInput;
+    private final ThreadLocal<NdArray> savedInput = new ThreadLocal<>();
 
     /**
      * GELU方法。
@@ -55,7 +55,7 @@ public class GELU extends com.zifang.util.ml.nn.Module {
      * @return NdArray类型返回值
      */
     public NdArray forward(NdArray input) {
-        savedInput = input.copy();
+        savedInput.set(input.copy());
 
         NdArray output = NdArray.zeros(input.getShape(), DType.FLOAT32);
         Object inData = input.getData();
@@ -93,6 +93,11 @@ public class GELU extends com.zifang.util.ml.nn.Module {
      * @return NdArray类型返回值
      */
     public NdArray backward(NdArray gradOutput) {
+        NdArray savedInput = this.savedInput.get();
+        if (savedInput == null) {
+            throw new IllegalStateException("forward must be called before backward");
+        }
+
         NdArray gradInput = NdArray.zeros(gradOutput.getShape(), DType.FLOAT32);
         Object gInData = gradInput.getData();
         Object gOutData = gradOutput.getData();
@@ -132,6 +137,7 @@ public class GELU extends com.zifang.util.ml.nn.Module {
             }
         }
 
+        this.savedInput.remove();
         return gradInput;
     }
 

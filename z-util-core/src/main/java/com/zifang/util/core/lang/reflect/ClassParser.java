@@ -1,8 +1,8 @@
 package com.zifang.util.core.lang.reflect;
 
-import com.zifang.util.core.pattern.composite.tree.ILeaf;
-import com.zifang.util.core.pattern.composite.tree.LeafHelper;
-import com.zifang.util.core.pattern.composite.tree.LeafWrapper;
+import com.zifang.util.pattern.composite.tree.ILeaf;
+import com.zifang.util.pattern.composite.tree.LeafHelper;
+import com.zifang.util.pattern.composite.tree.LeafWrapper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;

@@ -21,8 +21,8 @@ import com.zifang.util.flow.config.Connector;
 import com.zifang.util.flow.engine.interfaces.EngineFactory;
 import com.zifang.util.flow.executor.java.JavaEngine;
 import com.zifang.util.flow.config.WorkflowNode;
-import com.zifang.util.flow.conponents.WorkFlowApplication;
-import com.zifang.util.flow.conponents.WorkFlowApplicationContext;
+import com.zifang.util.flow.components.WorkFlowApplication;
+import com.zifang.util.flow.components.WorkFlowApplicationContext;
 
 
 

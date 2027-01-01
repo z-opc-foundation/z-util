@@ -3,7 +3,7 @@ package com.zifang.util.db.test0;
 import com.zifang.util.json.JsonUtil;
 import com.zifang.util.db.context.DataSourceContext;
 import com.zifang.util.db.context.DatasourceContextManager;
-import com.zifang.util.db.respository.RepositoryProxy;
+import com.zifang.util.db.repository.RepositoryProxy;
 import com.zifang.util.db.transaction.TransactionManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

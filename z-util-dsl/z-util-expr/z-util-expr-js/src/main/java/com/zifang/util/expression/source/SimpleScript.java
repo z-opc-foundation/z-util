@@ -3,28 +3,15 @@ package com.zifang.util.expression.source;
 import com.zifang.util.expression.source.ast.ASTNode;
 import com.zifang.util.expression.source.ast.ASTNodeType;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.util.HashMap;
 
 /**
  * 一个简单的脚本解释器。
  * 所支持的语法，请参见SimpleParser.java
  * <p>
- * 运行脚本：
- * 在命令行下，键入：java SimpleScript
- * 则进入一个REPL界面。你可以依次敲入命令。比如：
- * > 2+3;
- * > int age = 10;
- * > int b;
- * > b = 10*2;
- * > age = age + b;
- * > exit();  //退出REPL界面。
- * <p>
- * 你还可以使用一个参数 -v，让每次执行脚本的时候，都输出AST和整个计算过程。
+ * 通过 {@link ASTNode} 求值并返回计算结果。
  */
 public class SimpleScript {
-    private static boolean verbose = false;
     private HashMap<String, Integer> variables = new HashMap<String, Integer>();
 
         /**
@@ -37,10 +24,6 @@ public class SimpleScript {
      */
     private Integer evaluate(ASTNode node, String indent) throws Exception {
         Integer result = null;
-        if (verbose) {
-            System.out.println(indent + "Calculating: " + node.getType());
-        }
-
         switch (node.getType()) {
             case Programm:
                 for (ASTNode child : node.getChildren()) {
@@ -104,15 +87,6 @@ public class SimpleScript {
             default:
         }
 
-        if (verbose) {
-            System.out.println(indent + "Result: " + result);
-        } else if (indent.equals("")) { // 顶层的语句
-            if (node.getType() == ASTNodeType.IntDeclaration || node.getType() == ASTNodeType.AssignmentStmt) {
-                System.out.println(node.getText() + ": " + result);
-            } else if (node.getType() != ASTNodeType.Programm) {
-                System.out.println(result);
-            }
-        }
         return result;
     }
 

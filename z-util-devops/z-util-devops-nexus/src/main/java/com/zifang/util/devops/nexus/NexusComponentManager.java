@@ -45,7 +45,7 @@ public class NexusComponentManager {
 
     private static final Logger LOG = Logger.getLogger(NexusComponentManager.class.getName());
 
-    public static final String respository = "maven-releases";
+    public static final String repository = "maven-releases";
     /**
      * 环境变量名：Nexus 访问地址
      */
@@ -270,7 +270,7 @@ public class NexusComponentManager {
      */
     public Component findByGav(String groupId, String artifactId, String version) {
 
-        List<Component> list = search(respository);
+        List<Component> list = search(repository);
 
         List<Component> filted = list.stream()
                 .filter(e -> Objects.equals(e.getGroup(), groupId)
@@ -294,7 +294,7 @@ public class NexusComponentManager {
      */
     public Boolean checkExistGav(String groupId, String artifactId, String version) {
 
-        List<Component> list = search(respository);
+        List<Component> list = search(repository);
 
         List<Component> filted = list.stream()
                 .filter(e -> Objects.equals(e.getGroup(), groupId)

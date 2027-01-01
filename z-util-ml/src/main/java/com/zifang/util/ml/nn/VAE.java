@@ -26,12 +26,7 @@ public class VAE extends Module {
     private int latentDim;
     private int inputDim;
 
-    private Random random;
-
-    private NdArray savedMu;
-    private NdArray savedLogVar;
-    private NdArray savedZ;
-    private NdArray savedReconstruction;
+    private final ThreadLocal<Random> random = ThreadLocal.withInitial(() -> new Random(42L));
 
     /**
      * VAE方法。
@@ -43,7 +38,6 @@ public class VAE extends Module {
     public VAE(int inputDim, int latentDim, int[] hiddenDims) {
         this.inputDim = inputDim;
         this.latentDim = latentDim;
-        this.random = new Random(42L);
 
         buildEncoder(inputDim, hiddenDims, latentDim);
         buildDecoder(latentDim, hiddenDims, inputDim);
@@ -82,8 +76,8 @@ public class VAE extends Module {
 
         int batchSize = encoderOutput.getShape().get(0);
 
-        savedMu = NdArray.zeros(new Shape(batchSize, latentDim), DType.FLOAT32);
-        savedLogVar = NdArray.zeros(new Shape(batchSize, latentDim), DType.FLOAT32);
+        NdArray savedMu = NdArray.zeros(new Shape(batchSize, latentDim), DType.FLOAT32);
+        NdArray savedLogVar = NdArray.zeros(new Shape(batchSize, latentDim), DType.FLOAT32);
 
         Object encData = encoderOutput.getData();
         Object muData = savedMu.getData();
@@ -98,8 +92,8 @@ public class VAE extends Module {
             }
         }
 
-        savedZ = sample(savedMu, savedLogVar);
-        savedReconstruction = decoder.forward(savedZ);
+        NdArray savedZ = sample(savedMu, savedLogVar);
+        NdArray savedReconstruction = decoder.forward(savedZ);
 
         NdArray result = concatenate(new NdArray[]{savedReconstruction, savedMu, savedLogVar}, 1);
         return result;
@@ -140,14 +134,15 @@ public class VAE extends Module {
         Object logVarData = logVar.getData();
         Object zData = z.getData();
 
+        Random rng = random.get();
         for (int b = 0; b < batchSize; b++) {
             for (int i = 0; i < latentDim; i++) {
                 float muVal = ((Number) com.zifang.util.numpy.Array.get(muData, b * latentDim + i)).floatValue();
                 float logVarVal = ((Number) com.zifang.util.numpy.Array.get(logVarData, b * latentDim + i)).floatValue();
                 float std = (float) Math.sqrt(Math.exp(logVarVal));
 
-                double u1 = Math.max(random.nextDouble(), Double.MIN_VALUE);
-                double u2 = random.nextDouble();
+                double u1 = Math.max(rng.nextDouble(), Double.MIN_VALUE);
+                double u2 = rng.nextDouble();
                 double epsilon = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
 
                 float zVal = muVal + std * (float) epsilon;
@@ -206,6 +201,7 @@ public class VAE extends Module {
         Object logVarData = logVar.getData();
 
         double klLoss = 0.0;
+        Random rng = random.get();
         for (int b = 0; b < batchSize; b++) {
             for (int i = 0; i < latentDim; i++) {
                 float muVal = ((Number) com.zifang.util.numpy.Array.get(muData, b * latentDim + i)).floatValue();

@@ -13,7 +13,7 @@ public class AvgPool2d extends Module {
 
     private final int kernelSize;
     private final int stride;
-    private int[] inputShape;  // Save input shape for backward pass
+    private final ThreadLocal<int[]> inputShape = new ThreadLocal<>();
 
     /**
      * AvgPool2d方法。
@@ -53,7 +53,7 @@ public class AvgPool2d extends Module {
         int outH = (inH - kernelSize) / stride + 1;
         int outW = (inW - kernelSize) / stride + 1;
 
-        inputShape = new int[]{batchSize, channels, inH, inW};
+        inputShape.set(new int[]{batchSize, channels, inH, inW});
         NdArray output = NdArray.zeros(new Shape(batchSize, channels, outH, outW), DType.FLOAT32);
 
         Object inData = input.getData();
@@ -95,6 +95,10 @@ public class AvgPool2d extends Module {
      * @return NdArray类型返回值
      */
     public NdArray backward(NdArray gradOutput) {
+        int[] inputShape = this.inputShape.get();
+        if (inputShape == null) {
+            throw new IllegalStateException("forward must be called before backward");
+        }
         int batchSize = gradOutput.getShape().get(0);
         int channels = gradOutput.getShape().get(1);
         int outH = gradOutput.getShape().get(2);
@@ -133,6 +137,7 @@ public class AvgPool2d extends Module {
             }
         }
 
+        this.inputShape.remove();
         return gradInput;
     }
 

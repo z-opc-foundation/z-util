@@ -4,7 +4,7 @@
 守卫：断言生产代码中不存在「跨模块的同包同名类」。
 
 背景 —— z-util 曾在 z-util-core 与 z-util-pattern/* 两处各放一份
-com.zifang.util.core.pattern.* 的实现，共 73 个类同包同名。
+com.zifang.util.pattern.* 的实现（旧包名 com.zifang.util.core.pattern.*，现已统一）。
 Maven 对此不报错（它们是不同 jar 里的不同 class），
 但**运行时到底加载哪一个取决于 classpath 顺序**，
 于是同一份代码在不同模块里可能表现出不同行为。

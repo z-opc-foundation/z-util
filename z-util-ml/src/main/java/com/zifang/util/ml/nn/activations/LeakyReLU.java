@@ -11,7 +11,7 @@ import com.zifang.util.numpy.NdArray;
 public class LeakyReLU extends com.zifang.util.ml.nn.Module {
 
     private final float negativeSlope;
-    private NdArray savedInput;
+    private final ThreadLocal<NdArray> savedInput = new ThreadLocal<>();
 
     /**
      * LeakyReLU方法。
@@ -35,7 +35,7 @@ public class LeakyReLU extends com.zifang.util.ml.nn.Module {
      * @return NdArray类型返回值
      */
     public NdArray forward(NdArray input) {
-        savedInput = input.copy();
+        savedInput.set(input.copy());
 
         NdArray output = NdArray.zeros(input.getShape(), DType.FLOAT32);
         Object inData = input.getData();
@@ -57,6 +57,11 @@ public class LeakyReLU extends com.zifang.util.ml.nn.Module {
      * @return NdArray类型返回值
      */
     public NdArray backward(NdArray gradOutput) {
+        NdArray savedInput = this.savedInput.get();
+        if (savedInput == null) {
+            throw new IllegalStateException("forward must be called before backward");
+        }
+
         NdArray gradInput = NdArray.zeros(gradOutput.getShape(), DType.FLOAT32);
         Object gInData = gradInput.getData();
         Object gOutData = gradOutput.getData();
@@ -70,6 +75,7 @@ public class LeakyReLU extends com.zifang.util.ml.nn.Module {
             com.zifang.util.numpy.Array.set(gInData, i, gOut * slope);
         }
 
+        this.savedInput.remove();
         return gradInput;
     }
 

@@ -1,6 +1,6 @@
 package com.zifang.util.flow.engine.interfaces;
 
-import com.zifang.util.core.pattern.register.Register;
+import com.zifang.util.pattern.register.Register;
 import com.zifang.util.flow.config.Engine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

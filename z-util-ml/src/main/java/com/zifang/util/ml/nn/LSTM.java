@@ -49,13 +49,16 @@ public class LSTM extends Module {
     private NdArray[] weightHg;
     private NdArray[] biasIg;
 
-    // Saved states for backward pass
-    private List<NdArray> savedHiddenStates;
-    private List<NdArray> savedCellStates;
-    private List<NdArray> savedInputs;
-    private List<NdArray[]> savedGates;  // For each time step: [i, f, o, g]
-    private List<NdArray> savedCellCurrents;
-    private List<NdArray> savedLayerInputs;
+    private static final class ForwardState {
+        List<NdArray> savedHiddenStates;
+        List<NdArray> savedCellStates;
+        List<NdArray> savedInputs;
+        List<NdArray[]> savedGates;
+        List<NdArray> savedCellCurrents;
+        List<NdArray> savedLayerInputs;
+    }
+
+    private final ThreadLocal<ForwardState> forwardState = new ThreadLocal<>();
 
     /**
      * LSTM方法。
@@ -159,12 +162,14 @@ public class LSTM extends Module {
                     "Input feature mismatch: expected " + inputSize + ", got " + input.getShape().get(2));
         }
 
-        savedHiddenStates = new ArrayList<>();
-        savedCellStates = new ArrayList<>();
-        savedInputs = new ArrayList<>();
-        savedGates = new ArrayList<>();
-        savedCellCurrents = new ArrayList<>();
-        savedLayerInputs = new ArrayList<>();
+        forwardState.remove();
+        ForwardState state = new ForwardState();
+        state.savedHiddenStates = new ArrayList<>();
+        state.savedCellStates = new ArrayList<>();
+        state.savedInputs = new ArrayList<>();
+        state.savedGates = new ArrayList<>();
+        state.savedCellCurrents = new ArrayList<>();
+        state.savedLayerInputs = new ArrayList<>();
 
         // Initialize hidden state and cell state to zeros
         NdArray[] h_prev = new NdArray[numLayers];
@@ -180,14 +185,14 @@ public class LSTM extends Module {
             // Get input at time t
             NdArray x_t = sliceInput(input, t, batchSize);
 
-            savedInputs.add(x_t.copy());
+            state.savedInputs.add(x_t.copy());
             NdArray[] layerHidden = new NdArray[numLayers];
             NdArray[] layerCell = new NdArray[numLayers];
 
             NdArray currentInput = x_t;
 
             for (int layer = 0; layer < numLayers; layer++) {
-                savedLayerInputs.add(currentInput.copy());
+                state.savedLayerInputs.add(currentInput.copy());
                 // Compute gates
                 // i = σ(W_ii @ x + W_hi @ h + b_i)
                 NdArray wx_i = matmul(currentInput, weightIi[layer].transpose());
@@ -224,10 +229,10 @@ public class LSTM extends Module {
                 NdArray h = elementwiseMul(o, tanh(c));
 
                 // Save gates and states
-                savedGates.add(new NdArray[]{i, f, o, g});
-                savedHiddenStates.add(h_prev[layer].copy());
-                savedCellStates.add(c_prev[layer].copy());
-                savedCellCurrents.add(c.copy());
+                state.savedGates.add(new NdArray[]{i, f, o, g});
+                state.savedHiddenStates.add(h_prev[layer].copy());
+                state.savedCellStates.add(c_prev[layer].copy());
+                state.savedCellCurrents.add(c.copy());
 
                 layerHidden[layer] = h;
                 layerCell[layer] = c;
@@ -242,17 +247,19 @@ public class LSTM extends Module {
         }
 
         // Stack outputs: [seqLen, batch, hiddenSize]
+        forwardState.set(state);
         NdArray output = stack(allOutputs, 0);
         return output;
     }
 
     @Override
     public NdArray backward(NdArray gradOutput) {
-        if (savedGates == null || savedCellCurrents == null || savedLayerInputs == null) {
+        ForwardState state = forwardState.get();
+        if (state == null) {
             throw new IllegalStateException("forward must be called before backward");
         }
         if (gradOutput.ndim() != 3 || gradOutput.getShape().get(2) != hiddenSize
-                || gradOutput.getShape().get(0) != savedInputs.size()) {
+                || gradOutput.getShape().get(0) != state.savedInputs.size()) {
             throw new IllegalArgumentException("gradOutput shape must match LSTM output");
         }
         int seqLen = gradOutput.getShape().get(0);
@@ -285,15 +292,15 @@ public class LSTM extends Module {
             NdArray dhUpper = gradOut_t;
             for (int layer = numLayers - 1; layer >= 0; layer--) {
                 int idx = t * numLayers + layer;
-                NdArray[] gates = savedGates.get(idx);
+                NdArray[] gates = state.savedGates.get(idx);
                 NdArray i = gates[0];
                 NdArray f = gates[1];
                 NdArray o = gates[2];
                 NdArray g = gates[3];
-                NdArray cPrev = savedCellStates.get(idx);
-                NdArray cCur = savedCellCurrents.get(idx);
-                NdArray xLayer = savedLayerInputs.get(idx);
-                NdArray hPrev = savedHiddenStates.get(idx);
+                NdArray cPrev = state.savedCellStates.get(idx);
+                NdArray cCur = state.savedCellCurrents.get(idx);
+                NdArray xLayer = state.savedLayerInputs.get(idx);
+                NdArray hPrev = state.savedHiddenStates.get(idx);
 
                 NdArray dh = add(dhUpper, dhNext[layer]);
                 NdArray tanhC = tanh(cCur);
@@ -360,6 +367,7 @@ public class LSTM extends Module {
             storeGradient("weight_hg_l" + layer, gWHg[layer]);
             storeGradient("bias_ig_l" + layer, gBIg[layer]);
         }
+        forwardState.remove();
         return gradInput;
     }
 

@@ -1,8 +1,8 @@
 package com.zifang.util.core.composite;
 
-import com.zifang.util.core.pattern.composite.tree.ILeaf;
-import com.zifang.util.core.pattern.composite.tree.LeafHelper;
-import com.zifang.util.core.pattern.composite.tree.LeafWrapper;
+import com.zifang.util.pattern.composite.tree.ILeaf;
+import com.zifang.util.pattern.composite.tree.LeafHelper;
+import com.zifang.util.pattern.composite.tree.LeafWrapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

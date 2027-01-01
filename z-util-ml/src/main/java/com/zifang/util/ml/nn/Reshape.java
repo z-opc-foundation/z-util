@@ -11,7 +11,7 @@ import com.zifang.util.numpy.Shape;
 public class Reshape extends Module {
 
     private final int[] targetShape;
-    private int[] inferredShape;
+    private final ThreadLocal<int[]> inferredShape = new ThreadLocal<>();
 
     /**
      * Reshape方法。
@@ -52,9 +52,10 @@ public class Reshape extends Module {
                 throw new IllegalArgumentException("Cannot reshape array of size " + inputSize +
                         " into shape " + new Shape(targetShape));
             }
-            inferredShape = targetShape.clone();
-            inferredShape[unknownDim] = inputSize / knownProduct;
-            return input.reshape(inferredShape);
+            int[] inferred = targetShape.clone();
+            inferred[unknownDim] = inputSize / knownProduct;
+            inferredShape.set(inferred);
+            return input.reshape(inferred);
         }
 
         if (inputSize != knownProduct) {
@@ -82,6 +83,7 @@ public class Reshape extends Module {
      * @return int[]类型返回值
      */
     public int[] getTargetShape() {
-        return inferredShape != null ? inferredShape : targetShape;
+        int[] inferred = inferredShape.get();
+        return inferred != null ? inferred : targetShape;
     }
 }

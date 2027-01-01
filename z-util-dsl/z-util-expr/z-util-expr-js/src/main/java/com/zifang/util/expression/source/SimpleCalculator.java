@@ -18,20 +18,18 @@ import com.zifang.util.expression.source.lexer.TokenType;
  */
 public class SimpleCalculator {
 
-        /**
-     * 执行脚本，并打印输出AST和求值过程。
+    /**
+     * 执行脚本并返回计算结果。
      *
      * @param script 要执行的表达式脚本，如 "2+3*5"
+     * @return 计算结果
      */
-    public void evaluate(String script) {
+    public int evaluate(String script) {
         try {
             ASTNode tree = parse(script);
-
-            dumpAST(tree, "");
-            evaluate(tree, "");
-
+            return evaluate(tree);
         } catch (Exception e) {
-            System.out.println(e.getMessage());
+            throw new IllegalArgumentException("表达式求值失败: " + e.getMessage(), e);
         }
     }
 
@@ -52,26 +50,24 @@ public class SimpleCalculator {
     }
 
     /**
-     * 对某个AST节点求值，并打印求值过程。
+     * 对某个AST节点求值。
      *
-     * @param node
-     * @param indent 打印输出时的缩进量，用tab控制
-     * @return
+     * @param node AST 节点
+     * @return 计算结果
      */
-    private int evaluate(ASTNode node, String indent) {
+    private int evaluate(ASTNode node) {
         int result = 0;
-        System.out.println(indent + "Calculating: " + node.getType());
         switch (node.getType()) {
             case Programm:
                 for (ASTNode child : node.getChildren()) {
-                    result = evaluate(child, indent + "\t");
+                    result = evaluate(child);
                 }
                 break;
             case Additive:
                 ASTNode child1 = node.getChildren().get(0);
-                int value1 = evaluate(child1, indent + "\t");
+                int value1 = evaluate(child1);
                 ASTNode child2 = node.getChildren().get(1);
-                int value2 = evaluate(child2, indent + "\t");
+                int value2 = evaluate(child2);
                 if (node.getText().equals("+")) {
                     result = value1 + value2;
                 } else {
@@ -80,9 +76,9 @@ public class SimpleCalculator {
                 break;
             case Multiplicative:
                 child1 = node.getChildren().get(0);
-                value1 = evaluate(child1, indent + "\t");
+                value1 = evaluate(child1);
                 child2 = node.getChildren().get(1);
-                value2 = evaluate(child2, indent + "\t");
+                value2 = evaluate(child2);
                 if (node.getText().equals("*")) {
                     result = value1 * value2;
                 } else {
@@ -94,7 +90,6 @@ public class SimpleCalculator {
                 break;
             default:
         }
-        System.out.println(indent + "Result: " + result);
         return result;
     }
 
@@ -246,16 +241,5 @@ public class SimpleCalculator {
         return node;  //这个方法也做了AST的简化，就是不用构造一个primary节点，直接返回子节点。因为它只有一个子节点。
     }
 
-    /**
-     * 打印输出AST的树状结构
-     *
-     * @param node
-     * @param indent 缩进字符，由tab组成，每一级多一个tab
-     */
-    private void dumpAST(ASTNode node, String indent) {
-        System.out.println(indent + node.getType() + " " + node.getText());
-        for (ASTNode child : node.getChildren()) {
-            dumpAST(child, indent + "\t");
-        }
-    }
+
 }

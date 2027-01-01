@@ -20,12 +20,12 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 `<properties><revision>1.2.23</revision>`。**本仓无 parent** —— 2026-10-03 起根 POM 不写
 `<parent>`、也不 import 外部 BOM，第三方版本全部由本仓根 POM 的 `<properties>` +
 `<dependencyManagement>`（124 条）自供，发布出去的根 pom 在 repo1 可被独立解析。
-根 DM 覆盖 **100** 条自家构件（90 个 jar + 10 个聚合 pom；`z-util-serialize-it` /
+根 DM 覆盖 **99** 条自家构件（89 个 jar + 10 个聚合 pom；`z-util-serialize-it` /
 `z-util-codegen-it` 为纯测试载体不发布、不进 DM，其余已发布 jar 均在其中）。
 
-**盘面实测：** 仓内共 **103** 个 `pom.xml`（根 1 + 模块 102），其中 **92** 个 `packaging=jar`、
+**盘面实测：** 仓内共 **102** 个 `pom.xml`（根 1 + 模块 101），其中 **91** 个 `packaging=jar`、
 **10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **33** 个条目。
-Java 源共 **2,512** 个（`src/main/java` 下 1,664、`src/test/java` 下 848）。
+Java 源共 **2,571** 个（`src/main/java` 下 1,656、`src/test/java` 下 915）。
 
 ## 2. 模块架构
 
@@ -54,7 +54,7 @@ z-util/
 │       ├── z-util-parser-properties/
 │       └── z-util-parser-proto/  #   ProtoParser / ProtoG4Parser
 ├── z-util-flow/                  # 内存工作流工具包（DAG + BPMN 解析 + 状态机/token runtime）
-├── z-util-visualization/         # Swing 图表与算法可视化（包名历史拼写 visuallization）
+├── z-util-visualization/         # Swing 图表与算法可视化
 ├── z-util-jdbc/                  # 数据源注册 + 动态查询 + 内存 SQL + ORM + 读写分离/分片/分布式事务 + 自研 ZPoolDataSource
 ├── z-util-http/                  # HTTP 聚合壳 + 三个子件（根 <modules> 直接列出三子件）
 │   ├── z-util-http-core/         #   JDK HttpClient 执行器 / curl 解析 / SSE
@@ -69,8 +69,8 @@ z-util/
 ├── z-util-text/                  # 分词 / BM25 / token 估算 / 哈希向量 / Markdown 切块
 ├── z-util-cron/                  # cron 解析 + 下次触发（POSIX / Quartz 方言）
 ├── z-util-kv/                    # 嵌入式有序 KV（LSM-Tree：WAL/MemTable/SSTable/压缩/快照）
-├── z-util-pattern/               # GoF + 行为模式 + 校验原语（pom 聚合，18 个子件）
-│   └── … chain/command/composite/event/factory/ioc/memento/pool/register/spi/state/stream/
+├── z-util-pattern/               # GoF + 行为模式 + 校验原语（pom 聚合，17 个子件）
+│   └── … chain/command/composite/event/factory/memento/pool/register/spi/state/stream/
 │         strategy/template/validation/visitor/builder/cache
 ├── z-util-ch/                    # 中文工具：中文判断/身份证/金额/星期
 ├── z-util-strategy/              # 决策引擎：决策包 / 灰度 / 试运行 / 对照组 / 可解释 trace
@@ -115,7 +115,7 @@ z-util/
 ### 3.3 数据与存储 `z-util-jdbc` / `z-util-pattern-cache` / `z-util-bc` / `z-util-kv` / `z-util-serialize`
 
 - `z-util-jdbc`：`context.DataSourceRegistry`（默认数据源为自研 `ZPoolDataSource`）、`dialect.Dialects`、
-  `query.Query` / `Criteria` / `QueryCompiler`、`memory.InMemoryTables`、`respository.CrudRepository`、
+  `query.Query` / `Criteria` / `QueryCompiler`、`memory.InMemoryTables`、`repository.CrudRepository`、
   读写分离 / 分库分表 / 分布式事务 / 自研注释 ORM（`@Select`/`@Insert` 等，MyBatis 注解已退场）。
 - `z-util-pattern-cache`：进程内缓存（TTL + LRU / W-TinyLFU + builder），无 Redis / 远端后端。
 - `z-util-bc`：自研字节码模型 + 编织 + 内存编译 + 源码面（org.ow2.asm 已于 2026-12-28 退场）。
@@ -179,8 +179,8 @@ ASM、POI / PDFBox、MyBatis、pinyin4j、github-api、kryo、JUnit4 / vintage-e
 
 1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，124 条
    `dependencyManagement` 全部自供；发布出去的根 pom 在 repo1 可被任何消费者独立解析。
-   DM 集合 = 已发布集合：100 条自家构件（90 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
-2. **聚合件 10 个、jar 件 92 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
+   DM 集合 = 已发布集合：99 条自家构件（89 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
+2. **聚合件 10 个、jar 件 91 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
    `-codegen` / `-doc` / `-msg` / `-devops` / `-all` 只做模块编排，不产 jar。
 3. **自研优先的运行时栈**：HTTP 客户端（JDK HttpClient 封装）、JSON（`parser-json`）、连接池
    （`ZPoolDataSource`）、字节码（`z-util-bc`）、文档解析（`z-util-doc`）、脚本语言（ZScript）
@@ -222,7 +222,7 @@ z-util/
 │   ├── z-util-http-proxy/src/main/java/com/zifang/util/http/client/
 │   └── z-util-http-server/src/main/java/com/zifang/util/http/server/
 ├── z-util-jdbc/src/main/java/com/zifang/util/db/                       # 包名是 db 不是 jdbc
-├── z-util-pattern/z-util-pattern-*/src/main/java/com/zifang/util/core/pattern/<模式名>/
+├── z-util-pattern/z-util-pattern-*/src/main/java/com/zifang/util/pattern/<模式名>/
 ├── z-util-serialize/
 │   ├── z-util-serialize-core/src/main/java/com/zifang/util/serialize/core/{compress,crypto}/
 │   ├── z-util-serialize-codegen/src/main/java/com/zifang/util/serialize/codegen/
@@ -239,7 +239,7 @@ z-util/
 │   └── z-util-devops-nexus/src/main/java/com/zifang/util/devops/nexus/
 ├── z-util-math/src/main/java/com/zifang/util/numpy/                   # 包名是 numpy
 ├── z-util-media/src/main/java/com/zifang/util/media/
-├── z-util-visualization/src/main/java/com/zifang/util/visuallization/ # 历史拼写：visuallization
+├── z-util-visualization/src/main/java/com/zifang/util/visualization/
 ├── z-util-distribute/src/main/java/com/zifang/util/distributes/sequence/
 ├── z-util-strategy/src/main/java/com/zifang/util/strategy/{rule,loader}/
 ├── z-util-sensitive/src/main/java/com/zifang/util/sensitive/pii/

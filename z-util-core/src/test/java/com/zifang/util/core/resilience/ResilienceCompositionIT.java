@@ -98,7 +98,7 @@ public class ResilienceCompositionIT {
     }
 
     @Test
-    public void testRetry_succeedsOn2ndAttempt() {
+    public void testRetry_succeedsOn2ndAttempt() throws Exception {
         FlakyRemoteService svc = new FlakyRemoteService(0, 0.0) {
             private final AtomicInteger callCount = new AtomicInteger();
 
@@ -111,10 +111,10 @@ public class ResilienceCompositionIT {
         };
         String r = Retry.builder()
                 .maxAttempts(3)
-                .initialDelay(5, TimeUnit.MILLISECONDS)
+                .backoff(new Retry.FixedBackoff(5))
                 .retryOn(RuntimeException.class)
                 .build()
-                .call(() -> svc.call("retry-me"));
+                .execute(() -> svc.call("retry-me"));
         assertEquals("ok:retry-me", r);
     }
 

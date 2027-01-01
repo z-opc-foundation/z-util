@@ -4,9 +4,6 @@ import com.zifang.util.expression.source.ast.ASTNode;
 import com.zifang.util.expression.source.ast.ASTNodeType;
 import org.junit.jupiter.api.Test;
 
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -129,79 +126,43 @@ public class SimpleCalculatorTest {
     @Test
     public void testEvaluateAddition() {
         SimpleCalculator calculator = new SimpleCalculator();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(out));
-
-        calculator.evaluate("2+3");
-
-        String output = out.toString();
-        assertTrue(output.contains("Calculating:"));
-        assertTrue(output.contains("Result:"));
+        assertEquals(5, calculator.evaluate("2+3"));
     }
 
     @Test
     public void testEvaluateMultiplication() {
         SimpleCalculator calculator = new SimpleCalculator();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(out));
-
-        calculator.evaluate("2*3");
-
-        String output = out.toString();
-        assertTrue(output.contains("Result:"));
+        assertEquals(6, calculator.evaluate("2*3"));
     }
 
     @Test
     public void testEvaluateDivision() {
         SimpleCalculator calculator = new SimpleCalculator();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(out));
-
-        calculator.evaluate("10/2");
-
-        String output = out.toString();
-        assertTrue(output.contains("Result:"));
+        assertEquals(5, calculator.evaluate("10/2"));
     }
 
     @Test
     public void testEvaluateSubtraction() {
         SimpleCalculator calculator = new SimpleCalculator();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(out));
-
-        calculator.evaluate("10-3");
-
-        String output = out.toString();
-        assertTrue(output.contains("Result:"));
+        assertEquals(7, calculator.evaluate("10-3"));
     }
 
     @Test
     public void testEvaluateParentheses() {
         SimpleCalculator calculator = new SimpleCalculator();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(out));
-
-        calculator.evaluate("(1+2)*3");
-
-        String output = out.toString();
-        assertTrue(output.contains("Result:"));
+        assertEquals(9, calculator.evaluate("(1+2)*3"));
     }
 
     @Test
     public void testEvaluateInvalidSyntax() {
         SimpleCalculator calculator = new SimpleCalculator();
-        // 不应抛出异常，内部捕获了
-        calculator.evaluate("2+");
+        assertThrows(IllegalArgumentException.class, () -> calculator.evaluate("2+"));
     }
 
     @Test
     public void testEvaluateEmptyExpression() {
         SimpleCalculator calculator = new SimpleCalculator();
-        try {
-            calculator.evaluate("");
-        } catch (Exception e) {
-            // 也允许抛异常
-        }
+        assertEquals(0, calculator.evaluate(""));
     }
 
     // ==================== 异常情况测试 ====================

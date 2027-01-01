@@ -21,9 +21,9 @@ public class BatchNorm2d extends Module {
     private NdArray runningMean;
     private NdArray runningVar;
 
-    private NdArray savedMean;
-    private NdArray savedVar;
-    private NdArray savedInput;
+    private final ThreadLocal<NdArray> savedMean = new ThreadLocal<>();
+    private final ThreadLocal<NdArray> savedVar = new ThreadLocal<>();
+    private final ThreadLocal<NdArray> savedInput = new ThreadLocal<>();
     private NdArray gammaGrad;
     private NdArray betaGrad;
 
@@ -82,7 +82,7 @@ public class BatchNorm2d extends Module {
             throw new IllegalArgumentException("Input dimensions must be positive");
         }
 
-        savedInput = input.copy();
+        savedInput.set(input.copy());
 
         NdArray output = NdArray.zeros(input.getShape(), DType.FLOAT32);
         Object inData = input.getData();
@@ -127,8 +127,8 @@ public class BatchNorm2d extends Module {
             }
 
             // Save for backward
-            savedMean = NdArray.array(batchMean, DType.FLOAT32);
-            savedVar = NdArray.array(batchVar, DType.FLOAT32);
+            savedMean.set(NdArray.array(batchMean, DType.FLOAT32));
+            savedVar.set(NdArray.array(batchVar, DType.FLOAT32));
 
             // Update running statistics
             for (int c = 0; c < channels; c++) {
@@ -158,8 +158,8 @@ public class BatchNorm2d extends Module {
             }
         } else {
             // Inference mode: use running statistics
-            savedMean = runningMean.copy();
-            savedVar = runningVar.copy();
+            savedMean.set(runningMean.copy());
+            savedVar.set(runningVar.copy());
             for (int c = 0; c < channels; c++) {
                 float g = ((Number) com.zifang.util.numpy.Array.get(gData, c)).floatValue();
                 float b = ((Number) com.zifang.util.numpy.Array.get(bData, c)).floatValue();
@@ -186,6 +186,9 @@ public class BatchNorm2d extends Module {
 
     @Override
     public NdArray backward(NdArray gradOutput) {
+        NdArray savedInput = this.savedInput.get();
+        NdArray savedMean = this.savedMean.get();
+        NdArray savedVar = this.savedVar.get();
         if (savedInput == null || savedMean == null || savedVar == null) {
             throw new IllegalStateException("forward must be called before backward");
         }
@@ -260,6 +263,9 @@ public class BatchNorm2d extends Module {
         betaGrad = localBetaGrad;
         storeGradient("gamma", gammaGrad);
         storeGradient("beta", betaGrad);
+        this.savedInput.remove();
+        this.savedMean.remove();
+        this.savedVar.remove();
         return gradInput;
     }
 

@@ -3,7 +3,7 @@ package com.zifang.util.db.test0;
 
 import com.zifang.util.db.define.Param;
 import com.zifang.util.db.define.Select;
-import com.zifang.util.db.respository.CrudRepository;
+import com.zifang.util.db.repository.CrudRepository;
 
 import java.util.List;
 import java.util.Map;

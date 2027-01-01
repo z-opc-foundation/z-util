@@ -1,7 +1,7 @@
 package com.zifang.util.core.lang.reflect;
 
-import com.zifang.util.core.pattern.composite.tree.LeafWrapper;
-import com.zifang.util.core.pattern.factory.IFactory;
+import com.zifang.util.pattern.composite.tree.LeafWrapper;
+import com.zifang.util.pattern.factory.IFactory;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;

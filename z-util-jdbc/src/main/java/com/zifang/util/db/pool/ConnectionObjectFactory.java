@@ -1,8 +1,8 @@
 package com.zifang.util.db.pool;
 
-import com.zifang.util.core.pattern.pool.PooledObject;
-import com.zifang.util.core.pattern.pool.PooledObjectFactory;
-import com.zifang.util.core.pattern.pool.PooledObjectState;
+import com.zifang.util.pattern.pool.PooledObject;
+import com.zifang.util.pattern.pool.PooledObjectFactory;
+import com.zifang.util.pattern.pool.PooledObjectState;
 
 import javax.sql.DataSource;
 import java.sql.Connection;

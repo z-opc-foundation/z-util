@@ -60,7 +60,7 @@ public class TransformerEncoder extends Module {
         NdArray preNorm2;
     }
 
-    private List<LayerCache> caches;
+    private final ThreadLocal<List<LayerCache>> forwardCaches = new ThreadLocal<>();
 
     public TransformerEncoder(int dModel, int nhead, int dimFeedforward, int numLayers, double dropout) {
         if (dModel <= 0 || nhead <= 0 || dimFeedforward <= 0 || numLayers <= 0) {
@@ -148,7 +148,8 @@ public class TransformerEncoder extends Module {
             throw new IllegalArgumentException("seqLen and batch must be positive");
         }
 
-        caches = new ArrayList<>();
+        List<LayerCache> caches = new ArrayList<>();
+        forwardCaches.remove();
         NdArray x = addPositionalEncoding(src);
 
         for (int layer = 0; layer < numLayers; layer++) {
@@ -191,11 +192,13 @@ public class TransformerEncoder extends Module {
             caches.add(cache);
         }
 
+        forwardCaches.set(caches);
         return x;
     }
 
     @Override
     public NdArray backward(NdArray gradOutput) {
+        List<LayerCache> caches = forwardCaches.get();
         if (caches == null || caches.size() != numLayers) {
             throw new IllegalStateException("backward called before forward");
         }
@@ -337,6 +340,7 @@ public class TransformerEncoder extends Module {
             storeGradient("beta2_" + layer, dBeta2);
         }
         // Positional encoding is an additive constant, so its derivative is identity.
+        forwardCaches.remove();
         return dX;
     }
 

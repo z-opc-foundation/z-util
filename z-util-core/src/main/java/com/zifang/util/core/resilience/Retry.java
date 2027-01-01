@@ -1,99 +1,167 @@
 package com.zifang.util.core.resilience;
 
+import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 
 /**
- * 重试器（自研，对标 Spring Retry / Failsafe）。
- * <p>
- * 策略：
- * <ul>
- *   <li>最大尝试次数（首次 + 重试 N-1 次）</li>
- *   <li>固定 / 指数退避</li>
- *   <li>异常过滤：只对指定异常类型重试</li>
- * </ul>
+ * 重试器（对标 Spring Retry / Failsafe）。
+ *
+ * <p>默认对 {@link RuntimeException} 重试 3 次（含首次），使用 100ms 固定退避；
+ * 耗尽或命中不可重试异常时原样抛出最后一次异常，保留异常类型与栈信息。
  */
-public class Retry {
+public final class Retry {
 
     private final int maxAttempts;
-    private final long initialDelayNanos;
-    private final double multiplier;
-    private final long maxDelayNanos;
-    private final Predicate<Throwable> retryOn;
+    private final Backoff backoff;
+    private final Predicate<Throwable> retryPredicate;
 
-    private Retry(Builder b) {
-        this.maxAttempts = b.maxAttempts;
-        this.initialDelayNanos = b.initialDelayNanos;
-        this.multiplier = b.multiplier;
-        this.maxDelayNanos = b.maxDelayNanos;
-        this.retryOn = b.retryOn;
+    private Retry(Builder builder) {
+        this.maxAttempts = builder.maxAttempts;
+        this.backoff = builder.backoff;
+        this.retryPredicate = builder.retryPredicate;
     }
 
     public static Builder builder() {
         return new Builder();
     }
 
-    public <T> T call(java.util.concurrent.Callable<T> task) {
-        Throwable last = null;
-        long delay = initialDelayNanos;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+    /**
+     * 执行带重试的操作。中断与 {@link Error} 不重试，保留中断标记并直接传播。
+     *
+     * @throws Exception 操作最后一次失败的异常
+     */
+    public <T> T execute(Callable<T> action) throws Exception {
+        Objects.requireNonNull(action, "action");
+        for (int attempt = 1; ; attempt++) {
             try {
-                return task.call();
-            } catch (Throwable t) {
-                if (t instanceof VirtualMachineError) {
-                    throw (VirtualMachineError) t;
+                return action.call();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw e;
+            } catch (Exception e) {
+                if (attempt >= maxAttempts || !retryPredicate.test(e)) {
+                    throw e;
                 }
-                last = t;
-                if (attempt == maxAttempts) break;
-                if (!retryOn.test(t)) break;
-                try {
-                    Thread.sleep(delay / 1_000_000L, (int) (delay % 1_000_000L));
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    break;
+                long delayMillis = backoff.delayMillis(attempt);
+                if (delayMillis > 0) {
+                    try {
+                        Thread.sleep(delayMillis);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw interrupted;
+                    }
                 }
-                delay = Math.min((long) (delay * multiplier), maxDelayNanos);
             }
         }
-        throw new RetryExhaustedException("retries exhausted (" + maxAttempts + " attempts)", last);
     }
 
-    public static class Builder {
+    /** 退避策略，返回第 {@code attempt} 次失败后应等待的毫秒数（attempt 从 1 开始）。 */
+    @FunctionalInterface
+    public interface Backoff {
+        long delayMillis(int attempt);
+    }
+
+    /** 固定间隔退避。 */
+    public static final class FixedBackoff implements Backoff {
+        private final long baseMillis;
+
+        public FixedBackoff(long baseMillis) {
+            if (baseMillis < 0) {
+                throw new IllegalArgumentException("baseMillis must be >= 0");
+            }
+            this.baseMillis = baseMillis;
+        }
+
+        @Override
+        public long delayMillis(int attempt) {
+            return baseMillis;
+        }
+    }
+
+    /** 指数退避，可选半幅加性 jitter（[delay/2, delay]）。 */
+    public static final class ExponentialBackoff implements Backoff {
+        private final long baseMillis;
+        private final double multiplier;
+        private final long maxMillis;
+        private final boolean jitter;
+
+        public ExponentialBackoff(long baseMillis, double multiplier, long maxMillis) {
+            this(baseMillis, multiplier, maxMillis, false);
+        }
+
+        public ExponentialBackoff(long baseMillis, double multiplier, long maxMillis, boolean jitter) {
+            if (baseMillis < 0) {
+                throw new IllegalArgumentException("baseMillis must be >= 0");
+            }
+            if (!(multiplier >= 1.0) || Double.isInfinite(multiplier)) {
+                throw new IllegalArgumentException("multiplier must be finite and >= 1.0");
+            }
+            if (maxMillis < 0) {
+                throw new IllegalArgumentException("maxMillis must be >= 0");
+            }
+            this.baseMillis = baseMillis;
+            this.multiplier = multiplier;
+            this.maxMillis = maxMillis;
+            this.jitter = jitter;
+        }
+
+        @Override
+        public long delayMillis(int attempt) {
+            if (attempt < 1) {
+                throw new IllegalArgumentException("attempt must be >= 1");
+            }
+            double raw = baseMillis * Math.pow(multiplier, attempt - 1);
+            long delay = (long) Math.min(raw, maxMillis);
+            if (jitter && delay > 0) {
+                long low = delay / 2;
+                long span = delay - low + 1;
+                delay = low + ThreadLocalRandom.current().nextLong(span);
+            }
+            return delay;
+        }
+    }
+
+    public static final class Builder {
         private int maxAttempts = 3;
-        private long initialDelayNanos = 100_000_000L;   // 100ms
-        private double multiplier = 2.0;
-        private long maxDelayNanos = 5_000_000_000L;     // 5s
-        private Predicate<Throwable> retryOn = t -> t instanceof RuntimeException;
+        private Backoff backoff = new FixedBackoff(100L);
+        private Predicate<Throwable> retryPredicate = e -> e instanceof RuntimeException;
 
         public Builder maxAttempts(int n) {
+            if (n < 1) {
+                throw new IllegalArgumentException("maxAttempts must be >= 1");
+            }
             this.maxAttempts = n;
             return this;
         }
 
-        public Builder initialDelay(long d, java.util.concurrent.TimeUnit u) {
-            this.initialDelayNanos = u.toNanos(d);
+        public Builder backoff(Backoff backoff) {
+            this.backoff = Objects.requireNonNull(backoff, "backoff");
             return this;
         }
 
-        public Builder multiplier(double m) {
-            this.multiplier = m;
-            return this;
-        }
-
-        public Builder maxDelay(long d, java.util.concurrent.TimeUnit u) {
-            this.maxDelayNanos = u.toNanos(d);
-            return this;
-        }
-
-        public Builder retryOn(Predicate<Throwable> p) {
-            this.retryOn = p;
-            return this;
-        }
-
-        public Builder retryOn(Class<? extends Throwable>... classes) {
-            this.retryOn = t -> {
-                for (Class<? extends Throwable> c : classes) if (c.isInstance(t)) return true;
+        @SafeVarargs
+        public final Builder retryOn(Class<? extends Throwable>... types) {
+            if (types == null || types.length == 0) {
+                throw new IllegalArgumentException("at least one exception type is required");
+            }
+            for (Class<? extends Throwable> type : types) {
+                Objects.requireNonNull(type, "exception type");
+            }
+            this.retryPredicate = t -> {
+                for (Class<? extends Throwable> type : types) {
+                    if (type.isInstance(t)) {
+                        return true;
+                    }
+                }
                 return false;
             };
+            return this;
+        }
+
+        public Builder retryIf(Predicate<Throwable> predicate) {
+            this.retryPredicate = Objects.requireNonNull(predicate, "retryIf predicate");
             return this;
         }
 

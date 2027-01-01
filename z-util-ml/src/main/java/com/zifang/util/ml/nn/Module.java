@@ -16,7 +16,7 @@ import java.util.Random;
  */
 public abstract class Module {
 
-    protected boolean training = true;
+    protected volatile boolean training = true;
     /**
      * ArrayList<>方法。
      *

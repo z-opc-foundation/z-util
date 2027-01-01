@@ -16,8 +16,7 @@ public class LayerNorm extends Module {
     private final float eps;
     private NdArray weight;  // Scale parameter
     private NdArray bias;    // Shift parameter
-    private NdArray savedMean;
-    private NdArray savedInput;
+    private final ThreadLocal<NdArray> savedInput = new ThreadLocal<>();
     private NdArray weightGrad;
     private NdArray biasGrad;
 
@@ -60,7 +59,7 @@ public class LayerNorm extends Module {
             throw new IllegalArgumentException(
                     "Last dimension must equal normalizedShape " + normalizedShape);
         }
-        savedInput = input.copy();
+        savedInput.set(input.copy());
 
         int featureSize = normalizedShape;
 
@@ -101,7 +100,6 @@ public class LayerNorm extends Module {
                 varArr[b] = sum / featureSize;
             }
 
-            savedMean = NdArray.array(meanArr, DType.FLOAT32);
 
             // Normalize, scale, and shift
             for (int b = 0; b < batchSize; b++) {
@@ -153,6 +151,7 @@ public class LayerNorm extends Module {
 
     @Override
     public NdArray backward(NdArray gradOutput) {
+        NdArray savedInput = this.savedInput.get();
         if (savedInput == null) {
             throw new IllegalStateException("forward must be called before backward");
         }
@@ -221,6 +220,7 @@ public class LayerNorm extends Module {
         biasGrad = localBGrad;
         storeGradient("weight", weightGrad);
         storeGradient("bias", biasGrad);
+        this.savedInput.remove();
         return gradInput;
     }
 

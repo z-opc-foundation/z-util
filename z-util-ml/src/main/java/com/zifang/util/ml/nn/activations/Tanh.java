@@ -10,7 +10,7 @@ import com.zifang.util.numpy.NdArray;
  */
 public class Tanh extends com.zifang.util.ml.nn.Module {
 
-    private NdArray savedOutput;  // Store tanh(x) for backward pass
+    private final ThreadLocal<NdArray> savedOutput = new ThreadLocal<>();  // Store tanh(x) for backward pass
 
     @Override
     /**
@@ -30,7 +30,7 @@ public class Tanh extends com.zifang.util.ml.nn.Module {
             com.zifang.util.numpy.Array.set(outData, i, result);
         }
 
-        savedOutput = output.copy();
+        savedOutput.set(output.copy());
         return output;
     }
 
@@ -41,6 +41,11 @@ public class Tanh extends com.zifang.util.ml.nn.Module {
      * @return NdArray类型返回值
      */
     public NdArray backward(NdArray gradOutput) {
+        NdArray savedOutput = this.savedOutput.get();
+        if (savedOutput == null) {
+            throw new IllegalStateException("forward must be called before backward");
+        }
+
         NdArray gradInput = NdArray.zeros(gradOutput.getShape(), DType.FLOAT32);
         Object gInData = gradInput.getData();
         Object gOutData = gradOutput.getData();
@@ -57,6 +62,7 @@ public class Tanh extends com.zifang.util.ml.nn.Module {
             com.zifang.util.numpy.Array.set(gInData, i, gOut * dx);
         }
 
+        this.savedOutput.remove();
         return gradInput;
     }
 }

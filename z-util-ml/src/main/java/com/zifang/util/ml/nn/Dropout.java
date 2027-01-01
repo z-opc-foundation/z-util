@@ -14,7 +14,7 @@ public class Dropout extends Module {
 
     private final float p;
     private final Random random;
-    private NdArray mask;
+    private final ThreadLocal<NdArray> mask = new ThreadLocal<>();
 
     /**
      * Dropout方法。
@@ -47,22 +47,24 @@ public class Dropout extends Module {
     public NdArray forward(NdArray input) {
         if (training) {
             // Create mask where each element is kept with probability (1-p)
-            mask = NdArray.zeros(input.getShape(), DType.FLOAT32);
+            NdArray mask = NdArray.zeros(input.getShape(), DType.FLOAT32);
             Object maskData = mask.getData();
             Object inData = input.getData();
             int size = input.size();
 
-            for (int i = 0; i < size; i++) {
-                float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-                if (random.nextFloat() < p) {
-                    // Drop this element
-                    com.zifang.util.numpy.Array.set(maskData, i, 0.0f);
-                } else {
-                    // Keep this element, scale by 1/(1-p)
-                    com.zifang.util.numpy.Array.set(maskData, i, val / (1 - p));
+            synchronized (random) {
+                for (int i = 0; i < size; i++) {
+                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
+                    if (random.nextFloat() < p) {
+                        // Drop this element
+                        com.zifang.util.numpy.Array.set(maskData, i, 0.0f);
+                    } else {
+                        // Keep this element, scale by 1/(1-p)
+                        com.zifang.util.numpy.Array.set(maskData, i, val / (1 - p));
+                    }
                 }
             }
-
+            this.mask.set(mask);
             return mask.copy();
         } else {
             // Inference mode: just return input scaled by (1-p)
@@ -84,6 +86,7 @@ public class Dropout extends Module {
     public NdArray backward(NdArray gradOutput) {
         // During training: dL/dx = dL/dy * mask (scaled)
         // During inference: dL/dx = dL/dy * (1-p)
+        NdArray mask = this.mask.get();
         if (training && mask != null) {
             NdArray gradInput = NdArray.zeros(gradOutput.getShape(), DType.FLOAT32);
             Object gInData = gradInput.getData();
@@ -104,6 +107,7 @@ public class Dropout extends Module {
                     com.zifang.util.numpy.Array.set(gInData, i, gOut / (1 - p));
                 }
             }
+            this.mask.remove();
             return gradInput;
         } else {
             float scale = 1 - p;
