@@ -1,6 +1,7 @@
 package com.zifang.util.yaml;
 
 import com.zifang.util.yaml.model.YamlArray;
+import com.zifang.util.yaml.exception.YamlParseException;
 import com.zifang.util.yaml.model.YamlMap;
 import org.junit.jupiter.api.Test;
 
@@ -78,11 +79,18 @@ public class YamlCoreTest {
     }
 
     @Test
-    public void onlyFirstDocumentParsed() {
-        Object result = parser.parse("first: 1\n---\nsecond: 2");
-        YamlMap root = (YamlMap) result;
-        assertEquals(1, root.get("first"));
-        assertFalse(root.containsKey("second"));
+    public void multiDocumentInputFailsLoudOnSingleDocEntry() {
+        // 2027-01-01 口径变更：多文档喂给单文档 parse() 从「静默丢第二篇」改为响亮报错
+        // （静默丢弃 = 调用方以为全文已解析的数据丢失事故）
+        YamlParseException e = assertThrows(YamlParseException.class,
+                () -> parser.parse("first: 1\n---\nsecond: 2"));
+        assertTrue(e.getMessage().contains("多个 YAML 文档"), e.getMessage());
+        assertTrue(e.getMessage().contains("parseAll"), e.getMessage());
+        // 多文档走 parseAll 两篇都拿得到
+        java.util.List<Object> docs = parser.parseAll("first: 1\n---\nsecond: 2");
+        assertEquals(2, docs.size());
+        assertEquals(1, ((YamlMap) docs.get(0)).get("first"));
+        assertEquals(2, ((YamlMap) docs.get(1)).get("second"));
     }
 
     @Test

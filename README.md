@@ -331,8 +331,8 @@ mvn test -pl z-util-pattern/z-util-pattern-cache -am
 mvn test -Dtest=JsonUtilTest -pl z-util-dsl/z-util-parser/z-util-parser-json
 ```
 
-- 规模（2027-01-01 实测）：主源 **1664** 个 `.java`、测试 **845** 个 `.java`；
-  `z-util-core`(232)、`z-util-dsl`(107)、`z-util-ml`(78)、`z-util-bc`(69)、`z-util-jdbc`(39)/`z-util-monitor`(39) 占了大头（按测试文件数）。
+- 规模（2027-01-01 实测）：主源 **1664** 个 `.java`、测试 **846** 个 `.java`；
+  `z-util-core`(232)、`z-util-dsl`(108)、`z-util-ml`(78)、`z-util-bc`(69)、`z-util-jdbc`(39)/`z-util-monitor`(39) 占了大头（按测试文件数）。
   `@Disabled` 共 5 处，全部是有理由的：需 MySQL 连接（`z-util-jdbc` 2 处）、故意触发 OOM / StackOverflow 的 JVM 作业（`z-util-core` 2 处）、Lambda 泛型擦除作业（`z-util-core` 1 处）。
 - surefire `argLine` 只留 `-Xss4m`（无 `--add-opens`）：项目口径是 Java 17（`compile.version=17`），全量 `mvn test` 需在 JDK 17 上跑。
 - 部分用例碰外部世界，离线或无凭据环境会红：`z-util-http`（真实出网）、`z-util-devops`（GitHub API / docker 命令）、

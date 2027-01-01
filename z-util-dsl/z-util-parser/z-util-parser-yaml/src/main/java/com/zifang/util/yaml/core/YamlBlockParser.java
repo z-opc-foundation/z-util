@@ -73,8 +73,13 @@ public final class YamlBlockParser {
                 inDocument = true;
                 documentSeen = true;
             } else {
-                if (view.indent == 0 && (trimmed.equals("---") || trimmed.equals("..."))) {
-                    // 只取第一个文档
+                if (view.indent == 0 && trimmed.equals("---")) {
+                    // 单文档 parse 的多文档输入静默丢第二篇 = 数据丢失；响亮报错并指路 parseAll
+                    throw new YamlParseException("输入包含多个 YAML 文档（第 " + view.number + " 行 ---）。"
+                            + "单文档入口请先拆分，或改用 parseAll() 解析全部文档");
+                }
+                if (view.indent == 0 && trimmed.equals("...")) {
+                    // "..." 文档结束标记，合法单文档收尾
                     break;
                 }
                 if (trimmed.isEmpty() || trimmed.startsWith("#")) {

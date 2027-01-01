@@ -182,4 +182,33 @@ class MaskAndResultTest {
         assertEquals(6, SensitiveType.ID_CARD.defaultHead());
         assertEquals(8, SensitiveType.values().length);
     }
+
+    @Test
+    void 头尾切片不拆开UTF16代理对() {
+        // 8 个 emoji = 16 个 char：head=3/tail=4 的默认边界会切进代理对中间，
+        // 修复前输出坏字符（孤代理渲染成 ?），修复后边界外移、放不下就全遮
+        String emoji = "😀😀😀😀😀😀😀😀";
+        String masked = MaskUtil.mask(emoji, SensitiveType.MOBILE, MaskStyle.HEAD_TAIL);
+        assertEquals(emoji.length(), masked.length());
+        for (int i = 0; i < masked.length(); i++) {
+            assertFalse(Character.isHighSurrogate(masked.charAt(i)) && (i + 1 >= masked.length()
+                    || !Character.isLowSurrogate(masked.charAt(i + 1))), "孤代理项: index " + i);
+        }
+        // 头尾保留的都是完整 emoji（成对代理项），且中间是打码
+        assertTrue(masked.codePointCount(0, masked.length()) >= 2);
+    }
+
+    @Test
+    void mask传入非检测原文时响亮报错() {
+        SensitiveDetector detector = SensitiveDetector.create();
+        SensitiveResult result = detector.detect("联系手机 13812345678 待确认");
+        assertFalse(result.isEmpty());
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> result.mask("13812345678", MaskStyle.HEAD_TAIL));
+        assertTrue(e.getMessage().contains("text 与检测结果不匹配"), e.getMessage());
+        // 原文本正常脱敏不受影响
+        String masked = result.mask("联系手机 13812345678 待确认", MaskStyle.HEAD_TAIL);
+        assertFalse(masked.contains("13812345678"));
+        assertTrue(masked.contains("联系手机"));
+    }
 }

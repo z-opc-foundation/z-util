@@ -42,6 +42,17 @@ public final class MaskUtil {
         }
         int head = type == null ? 2 : type.defaultHead();
         int tail = type == null ? 2 : type.defaultTail();
+        // UTF-16 代理对不可拆：边界落在代理对中间时把整对划给头/尾，
+        // 否则切出一半代理项，输出坏字符（渲染成 ?），内容长度虽不变但已腐蚀
+        if (head > 0 && head < value.length() && Character.isHighSurrogate(value.charAt(head - 1))
+                && Character.isLowSurrogate(value.charAt(head))) {
+            head++;
+        }
+        if (tail > 0 && tail < value.length()
+                && Character.isLowSurrogate(value.charAt(value.length() - tail))
+                && Character.isHighSurrogate(value.charAt(value.length() - tail - 1))) {
+            tail++;
+        }
         if (head + tail >= value.length()) {
             return repeat(STAR, value.length());
         }

@@ -62,10 +62,21 @@ public class SensitiveResult {
         return types;
     }
 
-    /** 用掩码替换全部命中，其余原文不动 */
+    /**
+     * 用掩码替换全部命中，其余原文不动。text 必须是产生本结果的检测原文——
+     * 传错文本（如另一段内容）时命中区间会越界，这里响亮报错而不是裸抛
+     * IndexOutOfBoundsException（掩码错位等于敏感数据泄漏，不能给个坏结果）。
+     */
     public String mask(String text, MaskStyle style) {
         if (text == null || matches.isEmpty()) {
             return text;
+        }
+        for (SensitiveMatch m : matches) {
+            if (m.end() > text.length()) {
+                throw new IllegalArgumentException(
+                        "text 与检测结果不匹配：命中区间 [" + m.start() + "," + m.end()
+                                + ") 超出文本长度 " + text.length() + "，mask 必须传入检测时的原文");
+            }
         }
         StringBuilder sb = new StringBuilder(text.length());
         int cursor = 0;

@@ -172,7 +172,13 @@ public final class YamlScalar {
                     if (i + 4 >= body.length()) {
                         throw new YamlParseException("\\u 转义不完整: " + s);
                     }
-                    out.append((char) Integer.parseInt(body.substring(i + 1, i + 5), 16));
+                    String hex = body.substring(i + 1, i + 5);
+                    try {
+                        out.append((char) Integer.parseInt(hex, 16));
+                    } catch (NumberFormatException e) {
+                        // 非法转义静默透传 = 数据腐蚀进模型；裸 NumberFormatException 又违反错误契约
+                        throw new YamlParseException("非法 \\uXXXX 转义: \\u" + hex + " (in " + s + ")");
+                    }
                     i += 4;
                     break;
                 default:

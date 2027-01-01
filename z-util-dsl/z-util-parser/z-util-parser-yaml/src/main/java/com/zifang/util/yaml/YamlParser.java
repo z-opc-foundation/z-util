@@ -17,9 +17,12 @@ public class YamlParser {
      *
      * @param yamlStr YAML 字符串
      * @return 解析后的对象；空白输入返回 null
+     * 空白输入返回 null；开头 UTF-8 BOM 自动剥离；输入含多个文档时抛
+     * {@link YamlParseException}（多文档请用 {@link #parseAll}，单文档静默丢弃其余文档属数据丢失）。
      * @throws YamlParseException 如果 YAML 格式非法
      */
     public Object parse(String yamlStr) {
+        yamlStr = stripBom(yamlStr);
         if (yamlStr == null || yamlStr.trim().isEmpty()) {
             return null;
         }
@@ -30,6 +33,13 @@ public class YamlParser {
         }
     }
 
+    private static String stripBom(String s) {
+        if (s != null && !s.isEmpty() && s.charAt(0) == (char) 0xFEFF) {
+            return s.substring(1);
+        }
+        return s;
+    }
+
     /**
      * 将 YAML 字符串按文档分隔符（{@code ---}）解析为多个通用对象。
      *
@@ -38,6 +48,7 @@ public class YamlParser {
      * @throws YamlParseException 如果任一 YAML 文档格式非法
      */
     public java.util.List<Object> parseAll(String yamlStr) {
+        yamlStr = stripBom(yamlStr);
         if (yamlStr == null || yamlStr.trim().isEmpty()) {
             return new java.util.ArrayList<>();
         }

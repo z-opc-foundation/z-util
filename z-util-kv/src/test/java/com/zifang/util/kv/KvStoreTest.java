@@ -378,4 +378,32 @@ class KvStoreTest {
             assertTrue((Long) snap.get("scanCount") >= 1);
         }
     }
+
+    @Test
+    void compactionPreservesDataAndSurvivesReopen(@TempDir Path dir) throws Exception {
+        java.nio.charset.Charset utf8 = StandardCharsets.UTF_8;
+        try (KvStore store = KvStore.open(dir)) {
+            // 500 次写入压到 200 个唯一键：制造 SSTable 内与跨文件的重叠版本
+            for (int i = 0; i < 500; i++) {
+                store.put(("k" + (i % 200)).getBytes(utf8), ("v" + i).getBytes(utf8));
+            }
+            store.flush();
+            store.compact();
+            // compact 后每个键都在，且值是最后一次写入
+            for (int i = 0; i < 200; i++) {
+                byte[] v = store.get(("k" + i).getBytes(utf8));
+                assertNotNull(v, "k" + i);
+                assertEquals("v" + (i + (i < 100 ? 400 : 200)), new String(v, utf8), "k" + i);
+            }
+            VerifyReport report = store.verify();
+            assertTrue(report.ok(), () -> report.toString());
+        }
+        // 重开后数据与完整性都在
+        try (KvStore reopened = KvStore.open(dir)) {
+            byte[] v = reopened.get("k7".getBytes(utf8));
+            org.junit.jupiter.api.Assertions.assertNotNull(v);
+            VerifyReport report = reopened.verify();
+            assertTrue(report.ok(), () -> report.toString());
+        }
+    }
 }
