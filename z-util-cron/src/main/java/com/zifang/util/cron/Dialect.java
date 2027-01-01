@@ -22,5 +22,13 @@ public enum Dialect {
      * 周几编号 {@code 1=SUN .. 7=SAT}（与 {@code java.util.Calendar.DAY_OF_WEEK} 一致）；
      * {@code ?} 视作 {@code *}；不支持 {@code L} / {@code W} / {@code #}（解析期直接报错，不静默降级）。
      */
-    QUARTZ
+    QUARTZ,
+
+    /**
+     * Spring 6 段：{@code 秒 分 时 日 月 周}（无年字段）。
+     * <p>
+     * 周几编号 {@code 0=SUN .. 6=SAT}，并兼容 {@code 7=SUN}（与 Spring CronExpression 一致）；
+     * {@code ?} 仅允许整段出现在日/周字段，视作 {@code *}；不支持 {@code L} / {@code W} / {@code #}。
+     */
+    SPRING_6
 }

@@ -166,6 +166,18 @@ final class Field implements Serializable {
         return field;
     }
 
+    /**
+     * Spring 星期字段：0=SUN..6=SAT，同时兼容 0/7=SUN。
+     * 解析时把 7 别名到 0，后续匹配只用 0..6。
+     */
+    static Field parseSpringDayOfWeek(String raw, Map<String, Integer> names) {
+        Field field = parse(raw, 0, 7, names, "周", -1, true);
+        if (field.allowed[7]) {
+            field.allowed[0] = true;
+        }
+        return field;
+    }
+
     private static void mark(boolean[] allowed, int value, int wrapValue) {
         int target = (wrapValue >= 0 && value == wrapValue) ? 0 : value;
         if (target >= 0 && target < allowed.length) {

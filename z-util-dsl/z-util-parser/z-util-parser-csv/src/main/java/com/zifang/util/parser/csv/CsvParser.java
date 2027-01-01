@@ -45,6 +45,51 @@ public class CsvParser {
     }
 
     /**
+     * 解析单行 CSV 文本（RFC 4180：引号包裹字段，双引号转义为两个引号），支持自定义分隔符与引号字符。
+     *
+     * @param line      原始行，为 null 时返回空列表
+     * @param delimiter 字段分隔符
+     * @param quote     引号字符
+     * @return 字段列表
+     */
+    public static List<String> parseLine(String line, char delimiter, char quote) {
+        List<String> fields = new ArrayList<>();
+        if (line == null) {
+            return fields;
+        }
+        StringBuilder current = new StringBuilder();
+        boolean inQuote = false;
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (inQuote) {
+                if (ch == quote) {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == quote) {
+                        current.append(quote);
+                        i++;
+                    } else {
+                        inQuote = false;
+                    }
+                } else {
+                    current.append(ch);
+                }
+                continue;
+            }
+            if (ch == quote) {
+                inQuote = true;
+                continue;
+            }
+            if (ch == delimiter) {
+                fields.add(current.toString());
+                current.setLength(0);
+                continue;
+            }
+            current.append(ch);
+        }
+        fields.add(current.toString());
+        return fields;
+    }
+
+    /**
      * parse方法。
      * * @param reader Reader类型参数
      *

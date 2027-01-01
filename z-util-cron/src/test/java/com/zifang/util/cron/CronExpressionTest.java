@@ -318,4 +318,34 @@ public class CronExpressionTest {
         }
     }
 
+
+    // ---------------- Spring 6 段 ----------------
+
+    @Test
+    public void springNextFireAndQuestionMark() {
+        assertEquals(at(2026, 12, 5, 10, 15, 0),
+                CronExpression.parseSpring("0 15 10 * * ?").nextFireAfter(BASE).orElseThrow(AssertionError::new));
+    }
+
+    @Test
+    public void springWeekdayRangeAndSevenAsSunday() {
+        // 2026-12-05 是周六，MON-FRI 下一个是周一
+        assertEquals(at(2026, 12, 7, 9, 0, 0),
+                CronExpression.parseSpring("0 0 9 ? * MON-FRI").nextFireAfter(BASE).orElseThrow(AssertionError::new));
+        assertEquals(at(2026, 12, 6, 9, 0, 0),
+                CronExpression.parseSpring("0 0 9 * * 7").nextFireAfter(BASE).orElseThrow(AssertionError::new));
+        assertEquals(at(2026, 12, 6, 9, 0, 0),
+                CronExpression.parseSpring("0 0 9 * * 0").nextFireAfter(BASE).orElseThrow(AssertionError::new));
+    }
+
+    @Test
+    public void springRequiresSixSegments() {
+        try {
+            CronExpression.parseSpring("*/5 * * * *");
+            fail("Spring cron 必须 6 段");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("6"), expected.getMessage());
+        }
+    }
+
 }

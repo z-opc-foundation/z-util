@@ -37,6 +37,7 @@ public final class CronExpression implements Serializable {
     private static final Map<String, Integer> MONTH_NAMES = new HashMap<>();
     private static final Map<String, Integer> DOW_NAMES_POSIX = new HashMap<>();
     private static final Map<String, Integer> DOW_NAMES_QUARTZ = new HashMap<>();
+    private static final Map<String, Integer> DOW_NAMES_SPRING = new HashMap<>();
 
     static {
         String[] months = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
@@ -48,6 +49,7 @@ public final class CronExpression implements Serializable {
         for (int i = 0; i < days.length; i++) {
             DOW_NAMES_POSIX.put(days[i], i);       // 0=SUN..6=SAT
             DOW_NAMES_QUARTZ.put(days[i], i + 1);  // 1=SUN..7=SAT
+            DOW_NAMES_SPRING.put(days[i], i);      // 0=SUN..6=SAT
         }
     }
 
@@ -76,6 +78,17 @@ public final class CronExpression implements Serializable {
             this.daysOfMonth = Field.parse(parts[2], 1, 31, null, "日", -1, false);
             this.months = Field.parse(parts[3], 1, 12, MONTH_NAMES, "月", -1);
             this.daysOfWeek = Field.parse(parts[4], 0, 7, DOW_NAMES_POSIX, "周", 7);
+            this.years = null;
+        } else if (dialect == Dialect.SPRING_6) {
+            if (parts.length != 6) {
+                throw new IllegalArgumentException("Spring cron 必须是 6 段（秒 分 时 日 月 周），实际 " + parts.length + " 段: " + expression);
+            }
+            this.seconds = Field.parse(parts[0], 0, 59, null, "秒", -1);
+            this.minutes = Field.parse(parts[1], 0, 59, null, "分", -1);
+            this.hours = Field.parse(parts[2], 0, 23, null, "时", -1);
+            this.daysOfMonth = Field.parse(parts[3], 1, 31, null, "日", -1, true);
+            this.months = Field.parse(parts[4], 1, 12, MONTH_NAMES, "月", -1);
+            this.daysOfWeek = Field.parseSpringDayOfWeek(parts[5], DOW_NAMES_SPRING);
             this.years = null;
         } else {
             if (parts.length != 6 && parts.length != 7) {
@@ -114,6 +127,11 @@ public final class CronExpression implements Serializable {
     /** Quartz 6/7 段（秒 分 时 日 月 周 [年]）。 */
     public static CronExpression parseQuartz(String expression) {
         return parse(expression, Dialect.QUARTZ);
+    }
+
+    /** Spring 6 段（秒 分 时 日 月 周，周几 0/7=SUN）。 */
+    public static CronExpression parseSpring(String expression) {
+        return parse(expression, Dialect.SPRING_6);
     }
 
     public String expression() {

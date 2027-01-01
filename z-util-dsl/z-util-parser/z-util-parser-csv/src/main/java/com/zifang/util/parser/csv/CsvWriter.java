@@ -141,6 +141,55 @@ public class CsvWriter implements Closeable, Flushable {
     }
 
     /**
+     * 把一行字段渲染为 CSV 文本（RFC 4180），不含行尾换行符。
+     *
+     * @param values    字段值，元素为 null 时输出空串
+     * @param delimiter 分隔符
+     * @param quote     引号字符
+     * @return CSV 行文本
+     */
+    public static String formatRow(List<String> values, char delimiter, char quote) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) {
+                sb.append(delimiter);
+            }
+            sb.append(formatValue(values.get(i), delimiter, quote));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 单个字段按 RFC 4180 转义：含分隔符、引号、换行时用引号包裹，内部引号双写。
+     *
+     * @param value     字段值，为 null 时返回空串
+     * @param delimiter 分隔符
+     * @param quote     引号字符
+     * @return 转义后的文本
+     */
+    public static String formatValue(String value, char delimiter, char quote) {
+        if (value == null) {
+            return "";
+        }
+        boolean needQuote = value.indexOf(quote) >= 0 || value.indexOf(delimiter) >= 0
+                || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0;
+        if (!needQuote) {
+            return value;
+        }
+        StringBuilder sb = new StringBuilder(value.length() + 4);
+        sb.append(quote);
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch == quote) {
+                sb.append(quote);
+            }
+            sb.append(ch);
+        }
+        sb.append(quote);
+        return sb.toString();
+    }
+
+    /**
      * Write a single row from a list
      */
 

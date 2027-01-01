@@ -672,4 +672,19 @@ public class CsvParserTest {
         assertFalse(reader.hasNext());
         reader.close();
     }
+
+    @Test
+    public void testStaticParseLineAndFormatRowWithCustomQuote() {
+        assertEquals(java.util.Arrays.asList("a", "b,c", "d\"e", "f"),
+                CsvParser.parseLine("a,'b,c','d\"e',f", ',', '\''));
+        assertEquals(java.util.Collections.emptyList(), CsvParser.parseLine(null, ',', '"'));
+
+        java.util.List<String> row = java.util.Arrays.asList("plain", "has,comma", "has\"quote", "line\nbreak", null);
+        String formatted = CsvWriter.formatRow(row, ',', '"');
+        assertEquals("plain,\"has,comma\",\"has\"\"quote\",\"line\nbreak\",", formatted);
+        assertEquals(java.util.Arrays.asList("plain", "has,comma", "has\"quote", "line\nbreak", ""),
+                CsvParser.parseLine(formatted, ',', '"'));
+        assertEquals("'a''b'", CsvWriter.formatValue("a'b", ';', '\''));
+        assertEquals("plain", CsvWriter.formatValue("plain", ',', '"'));
+    }
 }

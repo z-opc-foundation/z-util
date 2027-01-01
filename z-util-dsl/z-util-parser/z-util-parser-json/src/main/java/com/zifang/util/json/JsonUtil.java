@@ -657,6 +657,113 @@ public class JsonUtil {
         return fromJson(toJson(map), clazz);
     }
 
+    // ==================== 通用宽松解析（文本入库/配置快照常用） ====================
+
+    /**
+     * 解析 JSON 数组 → {@code List<Object>}（不假设元素类型）；null/空白返回空列表。
+     * 解析失败或顶层不是数组抛 {@link IllegalStateException}，消息带原始内容预览。
+     */
+    @SuppressWarnings("unchecked")
+    public static List<Object> parseRawList(String jsonStr) {
+        if (jsonStr == null || jsonStr.trim().isEmpty()) {
+            return new ArrayList<>();
+        }
+        try {
+            Object parsed = JsonUtil.toPlainValue(JsonUtil.parse(jsonStr));
+            if (parsed == null) {
+                return new ArrayList<>();
+            }
+            if (!(parsed instanceof List)) {
+                throw new IllegalStateException("期望 JSON 数组，实际是: " + preview(jsonStr));
+            }
+            return (List<Object>) parsed;
+        } catch (Exception e) {
+            throw new IllegalStateException("JSON 数组解析失败: " + e.getMessage()
+                    + "；原始内容前 200 字符=[" + preview(jsonStr) + "]", e);
+        }
+    }
+
+    /**
+     * 解析 JSON 数组 → {@code List<Map<String,Object>>}；null/空白返回空列表。
+     * 数组元素若为标量（如 {@code ["A","B"]}），包成 {@code {"_value": "A"}}，
+     * 避免调用方强转 {@code Map} 时运行期 ClassCastException。
+     */
+    public static List<Map<String, Object>> parseArrayMaps(String jsonStr) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object item : parseRawList(jsonStr)) {
+            if (item instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> m = (Map<String, Object>) item;
+                out.add(m);
+            } else {
+                Map<String, Object> wrapper = new LinkedHashMap<>();
+                wrapper.put("_value", item);
+                out.add(wrapper);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 解析 JSON 对象 → {@code Map<String,Object>}；null/空白返回空 Map。
+     * 解析失败或顶层不是对象抛 {@link IllegalStateException}，消息带原始内容预览。
+     */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> parseObjectMap(String jsonStr) {
+        if (jsonStr == null || jsonStr.trim().isEmpty()) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            Object parsed = JsonUtil.toPlainValue(JsonUtil.parse(jsonStr));
+            if (parsed == null) {
+                return new LinkedHashMap<>();
+            }
+            if (!(parsed instanceof Map)) {
+                throw new IllegalStateException("期望 JSON 对象，实际是: " + preview(jsonStr));
+            }
+            return (Map<String, Object>) parsed;
+        } catch (Exception e) {
+            throw new IllegalStateException("JSON 对象解析失败: " + e.getMessage()
+                    + "；原始内容前 200 字符=[" + preview(jsonStr) + "]", e);
+        }
+    }
+
+    /**
+     * 宽松提取字符串列表（去重、保序），兼容三种写法：
+     * {@code ["A","B"]} / {@code [{"code":"A"}]} / {@code [{"A":1}]}。
+     */
+    public static List<String> stringListFlexible(String jsonStr) {
+        List<String> out = new ArrayList<>();
+        for (Object item : parseRawList(jsonStr)) {
+            String s = null;
+            if (item instanceof Map) {
+                Map<?, ?> m = (Map<?, ?>) item;
+                Object code = m.get("code");
+                if (code != null) {
+                    s = String.valueOf(code).trim();
+                } else if (m.containsKey("_value")) {
+                    s = String.valueOf(m.get("_value")).trim();
+                } else if (m.size() == 1) {
+                    s = String.valueOf(m.values().iterator().next()).trim();
+                }
+            } else if (item != null) {
+                s = String.valueOf(item).trim();
+            }
+            if (s != null && !s.isEmpty() && !out.contains(s)) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /** 截断长文本用于异常消息/日志，最多保留前 200 字符。 */
+    public static String preview(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.length() <= 200 ? s : s.substring(0, 200) + "…(共 " + s.length() + " 字符)";
+    }
+
     /**
      * 宽松解析JSON字符串：null或空白时返回空对象而不是抛出异常
      *
