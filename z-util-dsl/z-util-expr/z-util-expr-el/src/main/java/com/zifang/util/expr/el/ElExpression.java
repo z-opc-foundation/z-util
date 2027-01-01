@@ -358,6 +358,10 @@ public final class ElExpression {
             return f.get(target);
         } catch (NoSuchFieldException | IllegalAccessException ignored) {
             // 无 declared 字段，按属性不存在上报
+        } catch (java.lang.reflect.InaccessibleObjectException e) {
+            // JDK 9+ 模块系统拒绝 setAccessible：给调用方可读的错误，不裸抛模块内部异常
+            throw new ElException("Property '" + name + "' on " + cls.getSimpleName()
+                    + " is not accessible (module does not open its package): " + e.getMessage());
         }
         throw new ElException("Property '" + name + "' not found on " + cls.getSimpleName());
     }

@@ -4,6 +4,7 @@ import com.zifang.util.json.exception.JsonParseException;
 import com.zifang.util.json.model.JsonArray;
 import com.zifang.util.json.model.JsonObject;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,9 +20,11 @@ import java.util.List;
  * </ul>
  * <p>
  * 输出契约与 {@link JsonUtil} 既有模型一致：对象→{@link JsonObject}（保序）、数组→{@link JsonArray}、
- * 整数优先 int/long（超出 long 时回落原始数字串，与旧 {@code parseScalar} 行为一致）、
- * 小数/指数→Double、字符串按 JSON 转义规则反转义（含 {@code \\uXXXX} 与 UTF-16 代理对）。
- * 非法输入抛 {@link JsonParseException}；null/空白输入返回空 {@link JsonObject}（与旧 JSONParser 一致）。
+ * 整数优先 int/long（超出 long 保精度回落 {@link java.math.BigDecimal}，不再退化为字符串——
+ * 数字变字符串会让消费方拿到错误类型）、小数/指数→Double（上溢/下溢同样回落 BigDecimal，
+ * 保证 Infinity/失真 0 不进模型）、字符串按 JSON 转义规则反转义（含 {@code \\uXXXX} 与 UTF-16 代理对；
+ * 非法或截断的 {@code \\u} 转义响亮报错，不再静默透传）。
+ * 非法输入抛 {@link JsonParseException}；null/空白输入返回空 {@link JsonObject}；开头 UTF-8 BOM 自动剥离。
  */
 public final class IterativeJsonParser {
 
@@ -44,6 +47,13 @@ public final class IterativeJsonParser {
     public static Object parse(String json) {
         if (json == null || json.trim().isEmpty()) {
             return new JsonObject();
+        }
+        // Windows 编辑器常见的 UTF-8 BOM 剥掉，别让它变成 position 0 的费解报错
+        if (json.charAt(0) == '\uFEFF') {
+            json = json.substring(1);
+            if (json.trim().isEmpty()) {
+                return new JsonObject();
+            }
         }
         return new IterativeJsonParser(json).parseRoot();
     }
@@ -272,11 +282,12 @@ public final class IterativeJsonParser {
         String text = src.substring(start, i);
         pos = i;
         if (floating) {
-            try {
-                return Double.parseDouble(text);
-            } catch (NumberFormatException ignored) {
-                return text;
+            double d = Double.parseDouble(text);
+            if (Double.isFinite(d) && (d != 0.0d || isZeroLiteral(text))) {
+                return d;
             }
+            // 上溢（1e400→Infinity 是非法 JSON 值）或下溢（1e-400→0.0 丢精度）：保精度回落 BigDecimal
+            return new BigDecimal(text);
         }
         try {
             long value = Long.parseLong(text);
@@ -285,8 +296,20 @@ public final class IterativeJsonParser {
             }
             return value;
         } catch (NumberFormatException ignored) {
-            return text;
+            // 超出 long：RFC 允许任意精度，回落 BigDecimal 保住数字类型（字符串会让消费方拿错类型）
+            return new BigDecimal(text);
         }
+    }
+
+    /** 字面量是否为全零（防下溢误判：非零字面量被 Double 抹成 0.0 时必须走 BigDecimal） */
+    private static boolean isZeroLiteral(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= '1' && c <= '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void expectLiteral(String literal) {
@@ -316,8 +339,8 @@ public final class IterativeJsonParser {
     }
 
     /**
-     * 反转义 JSON 字符串内容，语义与旧 JSONParser 保持一致：
-     * 支持标准转义 + {@code \\uXXXX}（含 UTF-16 代理对合并）；无法识别的转义原样保留。
+     * 反转义 JSON 字符串内容：支持标准转义 + {@code \\uXXXX}（含 UTF-16 代理对合并）；
+     * 无法识别/截断的 {@code \\u} 转义抛 {@link JsonParseException}（静默透传会把损坏数据带进模型）。
      */
     private static String unescape(String s) {
         if (s == null || s.indexOf('\\') < 0) {
@@ -349,9 +372,9 @@ public final class IterativeJsonParser {
                         try {
                             cp = Integer.parseInt(hex, 16);
                         } catch (NumberFormatException ex) {
-                            sb.append(c).append(next);
-                            i += 2;
-                            break;
+                            // 非法 backslash-u 转义静默透传 = 数据腐蚀进模型，响亮报错
+                            throw new JsonParseException(
+                                    "Invalid \\uXXXX escape in string literal: \\u" + hex);
                         }
                         if (Character.isHighSurrogate((char) cp)
                                 && i + 11 < s.length()
@@ -371,8 +394,7 @@ public final class IterativeJsonParser {
                         sb.append((char) cp);
                         i += 6;
                     } else {
-                        sb.append(c).append(next);
-                        i += 2;
+                        throw new JsonParseException("Truncated \\uXXXX escape in string literal");
                     }
                     break;
                 default:

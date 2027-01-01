@@ -244,6 +244,13 @@ public class JsonUtil {
             if (t instanceof JsonObject || t instanceof JsonArray) return t.toString();
             if (t instanceof String) return "\"" + escapeString((String) t) + "\"";
             if (t instanceof Number || t instanceof Boolean) {
+                if (t instanceof Double || t instanceof Float) {
+                    double d = ((Number) t).doubleValue();
+                    if (!Double.isFinite(d)) {
+                        // NaN/Infinity 写出去就是非法 JSON（RFC 8259 禁止），读回来即解析失败——拒绝写出
+                        throw new IllegalArgumentException("NaN/Infinity 不是合法 JSON 值，拒绝写出: " + t);
+                    }
+                }
                 if (t instanceof Long && LONG_AS_STRING_MODE.get()) {
                     return "\"" + t + "\"";
                 }
@@ -1505,10 +1512,35 @@ public class JsonUtil {
                 case '\t': sb.append("\\t"); break;
                 case '\b': sb.append("\\b"); break;
                 case '\f': sb.append("\\f"); break;
-                default:   sb.append(ch); break;
+                default:
+                    // RFC 8259：0x00-0x1F 控制字符必须转义（裸写出去就是非法 JSON）；
+                    // 未配对代理项按 backslash-uXXXX 转义，否则下游 UTF-8 编码会变乱码，往返丢失
+                    if (ch < 0x20) {
+                        appendUnicodeEscape(sb, ch);
+                    } else if (Character.isHighSurrogate(ch)) {
+                        if (i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+                            sb.append(ch).append(s.charAt(i + 1));
+                            i++;
+                        } else {
+                            appendUnicodeEscape(sb, ch);
+                        }
+                    } else if (Character.isLowSurrogate(ch)) {
+                        appendUnicodeEscape(sb, ch);
+                    } else {
+                        sb.append(ch);
+                    }
             }
         }
         return sb.toString();
+    }
+
+    private static void appendUnicodeEscape(StringBuilder sb, char ch) {
+        sb.append("\\u");
+        String hex = Integer.toHexString(ch);
+        for (int i = hex.length(); i < 4; i++) {
+            sb.append('0');
+        }
+        sb.append(hex);
     }
 
     private static String prettyPrint(String json, int indent) {

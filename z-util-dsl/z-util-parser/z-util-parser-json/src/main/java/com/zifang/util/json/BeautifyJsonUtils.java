@@ -141,6 +141,13 @@ public class BeautifyJsonUtils {
             sb.append('"');
             sb.append(JsonUtil.escapeString((String) value));
             sb.append('"');
+        } else if (value instanceof Double || value instanceof Float) {
+            double d = ((Number) value).doubleValue();
+            if (!Double.isFinite(d)) {
+                // NaN/Infinity 写出去就是非法 JSON（RFC 8259 禁止），读回来即解析失败——拒绝写出
+                throw new IllegalArgumentException("NaN/Infinity 不是合法 JSON 值，拒绝写出: " + value);
+            }
+            sb.append(value);
         } else {
             sb.append(value);
         }
