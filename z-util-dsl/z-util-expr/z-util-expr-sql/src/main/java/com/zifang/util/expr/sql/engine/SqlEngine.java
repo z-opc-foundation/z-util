@@ -102,6 +102,10 @@ public class SqlEngine {
                         && "*".equals(((ColumnRef) items.get(0)).getColumn())) {
                     if (!branchRows.isEmpty()) {
                         columnNames.addAll(branchRows.get(0).keySet());
+                    } else {
+                        // SELECT * 且首分支空行集时列名无从取，回退到注册表的表列定义，
+                        // 否则合法 SQL 会被误报成「列数不一致」
+                        columnNames.addAll(starColumnsFromRegistry(branch));
                     }
                 } else {
                     for (Expression item : items) {
@@ -141,6 +145,15 @@ public class SqlEngine {
             combined = applyLimitOffset(combined, stmt.getOffset(), stmt.getLimit());
         }
         return combined;
+    }
+
+    /** UNION 首分支 SELECT * 且空行集时，从注册表取列名兜底（派生表/未知表返回空） */
+    private List<String> starColumnsFromRegistry(SelectStmt branch) {
+        String tableName = branch.getTableName();
+        if (tableName != null && registry.contains(tableName)) {
+            return registry.getTable(tableName).getColumnNames();
+        }
+        return Collections.emptyList();
     }
 
     /** UNION 去重键：数值按数值归一（Integer 1 与 Long 1 同值），其余按字符串类型前缀区分。 */
@@ -374,16 +387,17 @@ public class SqlEngine {
                     stmt.getHavingClause(), stmt.getOrderBy());
             aggregated = true;
             orderedInGroup = !stmt.getOrderBy().isEmpty();
-        } else if (hasAggregateFunction(stmt.getSelectItems())) {
-            // 6. HAVING（隐式聚合：聚合调用对全集求值）
+        } else if (hasAggregateFunction(stmt.getSelectItems()) || containsAggregate(stmt.getHavingClause())) {
+            // 6. HAVING（隐式聚合：SELECT 与 HAVING 的聚合调用都对全集求值；
+            //    HAVING 带聚合而无 GROUP BY 时整表一组，不再退化成行级过滤）
+            List<Map<String, Object>> groupRows = rows;
             rows = applyImplicitAggregate(rows, stmt.getSelectItems());
-            if (stmt.getHavingClause() != null && !rows.isEmpty()) {
-                if (!toBool(evaluateForImplicitAggregate(stmt.getHavingClause(), rows))) {
-                    rows = Collections.emptyList();
-                }
+            if (stmt.getHavingClause() != null && !evaluateImplicitHaving(stmt.getHavingClause(), groupRows, rows)) {
+                rows = Collections.emptyList();
             }
             aggregated = true;
         } else if (stmt.getHavingClause() != null) {
+            // 无聚合的 HAVING 退化为行级过滤（同 MySQL：HAVING a > 1 相当 WHERE）
             rows = applyWhere(rows, stmt.getHavingClause(), null);
         }
 
@@ -391,6 +405,11 @@ public class SqlEngine {
         if (!aggregated) {
             Map<WindowFuncExpr, List<Object>> windowValues = computeWindowValues(rows, stmt.getSelectItems());
             rows = applySelect(rows, stmt.getSelectItems(), stmt.isDistinct(), windowValues);
+            // SELECT * 无 JOIN 时剥掉内部 join 上下文键（t.id 这类前缀键不泄漏给调用方）；
+            // 有 JOIN 时保留前缀键，给两表同名列消歧
+            if (stmt.getJoins().isEmpty() && isStarSelect(stmt.getSelectItems())) {
+                rows = stripPrefixedKeys(rows);
+            }
         }
 
         // 8. ORDER BY（分组路径已在组上下文里完成排序，避免聚合表达式在投影后的行上失效）
@@ -436,12 +455,41 @@ public class SqlEngine {
 
         EquiJoinCondition equiJoin = extractEquiJoin(join.getOnCondition(), mainContext, rightContext);
 
+        // RIGHT/FULL 要给未匹配的右行补左侧列；左行集为空时用主表列名做模板
+        Set<String> leftKeyTemplate = leftRows.isEmpty()
+                ? leftKeysFromMain(mainTableName, mainContext)
+                : leftRows.get(0).keySet();
+
         if (equiJoin != null) {
-            return executeHashJoin(leftRows, rightTable, rightContext, equiJoin, join.getJoinType() == JoinClause.JoinType.LEFT);
+            return executeHashJoin(leftRows, rightTable, rightContext, equiJoin, join.getJoinType(), leftKeyTemplate);
         } else {
             List<Map<String, Object>> rightRows = addContext(rightTable.getRows(), rightContext, rightTable.getColumns());
-            return executeNestedLoopJoin(leftRows, rightRows, join, rightTable);
+            return executeNestedLoopJoin(leftRows, rightRows, join, rightTable, leftKeyTemplate);
         }
+    }
+
+    /** RIGHT/FULL 外连接补行时的左列名模板：主表裸列 + context 前缀列 */
+    private Set<String> leftKeysFromMain(String mainTableName, String mainContext) {
+        Set<String> keys = new LinkedHashSet<>();
+        if (mainTableName != null && registry.contains(mainTableName)) {
+            for (String col : registry.getTable(mainTableName).getColumnNames()) {
+                keys.add(col);
+                keys.add(mainContext + "." + col);
+            }
+        }
+        return keys;
+    }
+
+    /** JOIN 键归一：数值跨类型同值可命中（Integer 1 与 Long 1 / 1.0），与 VirtualTable 索引查找口径一致 */
+    private static Object joinKey(Object v) {
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            if (d == Math.rint(d) && !Double.isInfinite(d)) {
+                return (long) d;
+            }
+            return d;
+        }
+        return v;
     }
 
     private EquiJoinCondition extractEquiJoin(Expression onCondition, String leftContext, String rightContext) {
@@ -487,30 +535,34 @@ public class SqlEngine {
                                                       VirtualTable rightTable,
                                                       String rightContext,
                                                       EquiJoinCondition condition,
-                                                      boolean isLeftJoin) {
+                                                      JoinClause.JoinType joinType,
+                                                      Set<String> leftKeyTemplate) {
         List<Map<String, Object>> result = new ArrayList<>();
         List<Map<String, Object>> rightRows = addContext(rightTable.getRows(), rightContext, rightTable.getColumns());
+        boolean leftOuter = joinType == JoinClause.JoinType.LEFT || joinType == JoinClause.JoinType.FULL;
+        boolean rightOuter = joinType == JoinClause.JoinType.RIGHT || joinType == JoinClause.JoinType.FULL;
 
-        // 从 context-enhanced 行构建哈希索引，确保与左表查找使用相同的列名
-        Map<Object, List<Map<String, Object>>> rightIndex = new HashMap<>();
-        for (Map<String, Object> rightRow : rightRows) {
-            Object rightVal = getColumnValue(rightRow, condition.rightColumn, rightContext);
+        // 从 context-enhanced 行构建哈希索引，确保与左表查找使用相同的列名；
+        // 键做数值归一后再入桶，Integer/Long/Double 同值不会静默 miss
+        Map<Object, List<Integer>> rightIndex = new HashMap<>();
+        for (int i = 0; i < rightRows.size(); i++) {
+            Object rightVal = getColumnValue(rightRows.get(i), condition.rightColumn, rightContext);
             if (rightVal == null) continue;
-            rightIndex.computeIfAbsent(rightVal, k -> new ArrayList<>()).add(rightRow);
+            rightIndex.computeIfAbsent(joinKey(rightVal), k -> new ArrayList<>()).add(i);
         }
+        boolean[] rightMatched = new boolean[rightRows.size()];
 
-        // 遍历左表，用哈希索引查找匹配（类型一致：都使用 context-enhanced 列名）
         for (Map<String, Object> leftRow : leftRows) {
             Object leftVal = getColumnValue(leftRow, condition.leftColumn, null);
-            List<Map<String, Object>> matchedRightRows = leftVal != null ? rightIndex.get(leftVal) : null;
-
-            if (matchedRightRows != null && !matchedRightRows.isEmpty()) {
-                for (Map<String, Object> rightRow : matchedRightRows) {
+            List<Integer> matched = leftVal != null ? rightIndex.get(joinKey(leftVal)) : null;
+            if (matched != null && !matched.isEmpty()) {
+                for (int idx : matched) {
+                    rightMatched[idx] = true;
                     LinkedHashMap<String, Object> merged = new LinkedHashMap<>(leftRow);
-                    merged.putAll(rightRow);
+                    merged.putAll(rightRows.get(idx));
                     result.add(merged);
                 }
-            } else if (isLeftJoin) {
+            } else if (leftOuter) {
                 LinkedHashMap<String, Object> merged = new LinkedHashMap<>(leftRow);
                 for (String col : rightTable.getColumnNames()) {
                     merged.putIfAbsent(rightContext + "." + col, null);
@@ -519,7 +571,17 @@ public class SqlEngine {
                 result.add(merged);
             }
         }
-
+        if (rightOuter) {
+            // RIGHT/FULL：未匹配的右行也保留，左侧列补 null（外连接不再静默当 INNER）
+            for (int i = 0; i < rightRows.size(); i++) {
+                if (rightMatched[i]) continue;
+                LinkedHashMap<String, Object> merged = new LinkedHashMap<>(rightRows.get(i));
+                for (String key : leftKeyTemplate) {
+                    merged.putIfAbsent(key, null);
+                }
+                result.add(merged);
+            }
+        }
         return result;
     }
 
@@ -539,27 +601,42 @@ public class SqlEngine {
     private List<Map<String, Object>> executeNestedLoopJoin(List<Map<String, Object>> leftRows,
                                                             List<Map<String, Object>> rightRows,
                                                             JoinClause join,
-                                                            VirtualTable rightTable) {
+                                                            VirtualTable rightTable,
+                                                            Set<String> leftKeyTemplate) {
         String rightContext = join.getTableKey();
-        boolean isLeftJoin = join.getJoinType() == JoinClause.JoinType.LEFT;
+        boolean leftOuter = join.getJoinType() == JoinClause.JoinType.LEFT || join.getJoinType() == JoinClause.JoinType.FULL;
+        boolean rightOuter = join.getJoinType() == JoinClause.JoinType.RIGHT || join.getJoinType() == JoinClause.JoinType.FULL;
 
         List<Map<String, Object>> result = new ArrayList<>();
+        boolean[] rightMatched = new boolean[rightRows.size()];
         for (Map<String, Object> leftRow : leftRows) {
             boolean matched = false;
-            for (Map<String, Object> rightRow : rightRows) {
+            for (int j = 0; j < rightRows.size(); j++) {
                 LinkedHashMap<String, Object> merged = new LinkedHashMap<>(leftRow);
-                merged.putAll(rightRow);
+                merged.putAll(rightRows.get(j));
 
                 if (join.getOnCondition() == null || evaluateBool(join.getOnCondition(), merged)) {
                     result.add(merged);
                     matched = true;
+                    rightMatched[j] = true;
                 }
             }
-            if (!matched && isLeftJoin) {
+            if (!matched && leftOuter) {
                 LinkedHashMap<String, Object> merged = new LinkedHashMap<>(leftRow);
                 for (String col : rightTable.getColumnNames()) {
                     merged.putIfAbsent(rightContext + "." + col, null);
                     merged.putIfAbsent(col, null);
+                }
+                result.add(merged);
+            }
+        }
+        if (rightOuter) {
+            // RIGHT/FULL：未匹配的右行保留，左侧列补 null
+            for (int j = 0; j < rightRows.size(); j++) {
+                if (rightMatched[j]) continue;
+                LinkedHashMap<String, Object> merged = new LinkedHashMap<>(rightRows.get(j));
+                for (String key : leftKeyTemplate) {
+                    merged.putIfAbsent(key, null);
                 }
                 result.add(merged);
             }
@@ -973,15 +1050,72 @@ public class SqlEngine {
     }
 
     /**
+     * 隐式聚合（无 GROUP BY）下的 HAVING：聚合调用对原始全集求值，
+     * 别名/裸列引用对聚合后的单行求值——此前对聚合结果行重新聚合，HAVING SUM(v) 恒判 0。
+     */
+    private boolean evaluateImplicitHaving(Expression having,
+                                           List<Map<String, Object>> originalRows,
+                                           List<Map<String, Object>> aggregatedRows) {
+        Map<String, Object> evalRow = new LinkedHashMap<>(aggregatedRows.isEmpty()
+                ? Collections.emptyMap() : aggregatedRows.get(0));
+        for (FunctionCall agg : collectAggregateCalls(having)) {
+            String key = getExprOutputName(agg);
+            if (!evalRow.containsKey(key)) {
+                evalRow.put(key, evaluateAggregateFunction(agg, originalRows));
+            }
+        }
+        if (!originalRows.isEmpty()) {
+            // 裸列引用按组代表行取值（MySQL 宽松语义）；只进求值副本，不写回输出行
+            for (Map.Entry<String, Object> e : originalRows.get(0).entrySet()) {
+                evalRow.putIfAbsent(e.getKey(), e.getValue());
+            }
+        }
+        return toBool(evaluate(having, evalRow));
+    }
+
+    private static boolean isStarSelect(List<Expression> selectItems) {
+        return selectItems.size() == 1 && selectItems.get(0) instanceof ColumnRef
+                && "*".equals(((ColumnRef) selectItems.get(0)).getColumn());
+    }
+
+    /** 剥掉内部 join 上下文键（含 "." 的前缀键），只留裸列名，保序。 */
+    private static List<Map<String, Object>> stripPrefixedKeys(List<Map<String, Object>> rows) {
+        List<Map<String, Object>> out = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            boolean hasPrefixed = false;
+            for (String key : row.keySet()) {
+                if (key.indexOf('.') >= 0) {
+                    hasPrefixed = true;
+                    break;
+                }
+            }
+            if (!hasPrefixed) {
+                out.add(row);
+                continue;
+            }
+            LinkedHashMap<String, Object> clean = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> e : row.entrySet()) {
+                if (e.getKey().indexOf('.') < 0) {
+                    clean.put(e.getKey(), e.getValue());
+                }
+            }
+            out.add(clean);
+        }
+        return out;
+    }
+
+    /**
      * 隐式聚合求值：表达式树里聚合函数走全集，非聚合节点走首行（同 SQL 同义）。
      * 让 {@code SUM(x)*1.0/COUNT(*)} 这种包裹聚合整棵子树都能在隐式聚合模式下拿到单行结果。
      */
     private Object evaluateForImplicitAggregate(Expression expr, List<Map<String, Object>> rows) {
-        if (rows.isEmpty()) {
-            return null;
-        }
         if (expr instanceof FunctionCall && isAggregateCall((FunctionCall) expr)) {
+            // 空集也走聚合分支：COUNT(*)→0、SUM→0（与 GROUP BY 空表口径一致）、AVG/MAX/MIN→null
             return evaluateAggregateFunction((FunctionCall) expr, rows);
+        }
+        if (rows.isEmpty()) {
+            // 非聚合部分对空集取 NULL（SQL 语义）
+            return null;
         }
         if (expr instanceof AliasedExpr) {
             return evaluateForImplicitAggregate(((AliasedExpr) expr).getExpression(), rows);
@@ -1157,10 +1291,20 @@ public class SqlEngine {
                 evalRow.put(key, evaluateAggregateFunction(agg, groupRows));
             }
         }
+        putGroupColumns(evalRow, groupRows);
         return evalRow;
     }
 
-    /** 分组排序求值行：结果行 + 所有排序键表达式里聚合调用的组内值（副本，不污染输出）。 */
+    /** 裸列引用回退到组代表行（MySQL 宽松语义）：HAVING/ORDER BY 引用未投影列时有值可取 */
+    private static void putGroupColumns(Map<String, Object> evalRow, List<Map<String, Object>> groupRows) {
+        if (!groupRows.isEmpty()) {
+            for (Map.Entry<String, Object> e : groupRows.get(0).entrySet()) {
+                evalRow.putIfAbsent(e.getKey(), e.getValue());
+            }
+        }
+    }
+
+    /** 分组排序求值行：结果行 + 所有排序键表达式里聚合调用的组内值 + 组代表行列（副本，不污染输出）。 */
     private Map<String, Object> sortedEvalRow(Map<String, Object> resultRow,
                                               List<Map<String, Object>> groupRows,
                                               List<SortKey> orderBy) {
@@ -1173,6 +1317,7 @@ public class SqlEngine {
                 }
             }
         }
+        putGroupColumns(evalRow, groupRows);
         return evalRow;
     }
 

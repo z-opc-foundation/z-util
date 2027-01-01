@@ -1,11 +1,13 @@
 package com.zifang.util.expr.sql.engine;
 
 import com.zifang.util.expr.sql.SqlException;
+import com.zifang.util.expr.sql.engine.ast.ColumnRef;
 import com.zifang.util.expr.sql.engine.ast.DeleteStmt;
 import com.zifang.util.expr.sql.engine.ast.DmlStatement;
 import com.zifang.util.expr.sql.engine.ast.Expression;
 import com.zifang.util.expr.sql.engine.ast.InsertStmt;
 import com.zifang.util.expr.sql.engine.ast.SelectStmt;
+import com.zifang.util.expr.sql.engine.ast.UnionBranch;
 import com.zifang.util.expr.sql.engine.ast.UpdateStmt;
 
 import java.util.ArrayList;
@@ -338,18 +340,20 @@ public class VirtualTableEngine {
         if (stages == null || stages.isEmpty()) {
             throw new SqlException("pipeline 至少要有一段声明");
         }
+        List<Map<String, Object>> result = null;
         for (int i = 0; i < stages.size(); i++) {
             Stage stage = stages.get(i);
             if (stage == null || stage.sql() == null) {
                 throw new SqlException("第 " + i + " 段缺少 sql");
             }
-            List<Map<String, Object>> rows = query(stage.sql());
+            result = query(stage.sql());
             if (stage.as() != null) {
-                registry.register(stage.as(), rows);
+                registry.register(stage.as(), result);
             }
         }
-        Stage last = stages.get(stages.size() - 1);
-        return query(last.sql());
+        // 循环里最后一次 query 的结果就是最后一段的产出，不再重跑：
+        // NOW_MS 这类非确定性函数两次执行会漂移，白白多付一次执行成本
+        return result;
     }
 
     /**
@@ -383,11 +387,35 @@ public class VirtualTableEngine {
      * </ul>
      */
     public List<ColumnDef> explain(String sql) {
-        SelectStmt stmt = astBuilder.parse(sql);
+        return explainStmt(astBuilder.parse(sql));
+    }
+
+    private List<ColumnDef> explainStmt(SelectStmt stmt) {
+        // UNION：schema 按首分支输出，各分支列数须一致（不一致直接报错，不静默只看首分支）
+        for (UnionBranch branch : stmt.getUnions()) {
+            if (branch.getSelect().getSelectItems().size() != stmt.getSelectItems().size()) {
+                throw new SqlException("UNION 两侧列数不一致: 首分支 " + stmt.getSelectItems().size()
+                        + " 列，后续分支 " + branch.getSelect().getSelectItems().size() + " 列");
+            }
+        }
         List<ColumnDef> out = new ArrayList<>();
         VirtualTable main = stmt.getTableName() != null && registry.contains(stmt.getTableName())
                 ? registry.getTable(stmt.getTableName()) : null;
-        for (Expression item : stmt.getSelectItems()) {
+        List<Expression> items = stmt.getSelectItems();
+        if (items.size() == 1 && items.get(0) instanceof ColumnRef
+                && "*".equals(((ColumnRef) items.get(0)).getColumn())) {
+            // SELECT * 展开成表的列清单；派生表递归解释
+            if (main != null) {
+                for (String col : main.getColumnNames()) {
+                    out.add(new ColumnDef(col, engine.explainType(new ColumnRef(col), main)));
+                }
+                return out;
+            }
+            if (stmt.getFromSubquery() != null) {
+                return explainStmt(stmt.getFromSubquery());
+            }
+        }
+        for (Expression item : items) {
             String name = engine.explainName(item);
             String type = engine.explainType(item, main);
             out.add(new ColumnDef(name, type));

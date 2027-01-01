@@ -115,6 +115,51 @@ public class AuditFixTest {
         assertTrue(e.getMessage().contains("from.sql 执行失败"), e.getMessage());
     }
 
+    // ==================== 第二轮审计：tree 环响亮报错 ====================
+
+    @Test
+    public void treeWithCyclicParentRefsFailsLoudInsteadOfVanishing() {
+        List<Map<String, Object>> cyc = rows(
+                row("id", 1, "parent", 2, "name", "a"),
+                row("id", 2, "parent", 1, "name", "b"));
+        ObjException e = assertThrows(ObjException.class,
+                () -> run(program(
+                        map("op", "from", "rows", cyc),
+                        map("op", "tree", "id", "id", "parent", "parent")), null));
+        assertTrue(e.getMessage().contains("成环"), e.getMessage());
+        assertTrue(e.getMessage().contains("1"), e.getMessage());
+    }
+
+    @Test
+    public void treeWithChainIntoCycleAlsoReportsUnreachableNodes() {
+        // 3 → 2 → 1(根)，但 1 又指向 2 构成环：链上节点全部不可达
+        List<Map<String, Object>> cyc = rows(
+                row("id", 1, "parent", 2),
+                row("id", 2, "parent", 1),
+                row("id", 3, "parent", 2));
+        ObjException e = assertThrows(ObjException.class,
+                () -> run(program(
+                        map("op", "from", "rows", cyc),
+                        map("op", "tree", "id", "id", "parent", "parent")), null));
+        assertTrue(e.getMessage().contains("3"), e.getMessage());
+    }
+
+    @Test
+    public void treeWithOrphanAndSelfRootStillBuildsNormally() {
+        List<Map<String, Object>> flat = rows(
+                row("id", 1, "parent", 0),
+                row("id", 2, "parent", 1),
+                row("id", 9, "parent", 99));
+        Object out = run(program(
+                map("op", "from", "rows", flat),
+                map("op", "tree", "id", "id", "parent", "parent")), null);
+        List<Map<String, Object>> roots = asRows(out);
+        // id=9 孤儿提根，正常建树不受环检测影响
+        assertEquals(2, roots.size());
+        Map<String, Object> root1 = ((Number) roots.get(0).get("id")).intValue() == 1 ? roots.get(0) : roots.get(1);
+        assertEquals(1, ((List<?>) root1.get("children")).size());
+    }
+
     private static Object run(Object program, Object value) {
         return new ObjEngine().shape(program, value);
     }

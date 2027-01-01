@@ -3,8 +3,10 @@ package com.zifang.util.expr.obj;
 import com.zifang.util.expr.el.ElEvaluator;
 import com.zifang.util.expr.el.ElException;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -49,7 +51,8 @@ import java.util.Set;
  * 模板槽位里的 {@code {"op": ...}} 是嵌套子程序，输入是当前分组行（{@code of} 从里面取出明细数组），
  * 高维结构就是靠这条规则一层层长出来的。
  * <p>
- * 引擎实例本身无请求级状态（{@link TableSource} 与 EL 求值器都只读），可以在多线程间共享。
+ * 引擎实例本身无请求级状态（{@link TableSource} 与 EL 求值器都只读），可以在多线程间共享；
+ * 表数据（rows / from.sql 背后的虚拟表）的并发读写仍由使用方自行控制。
  *
  * @author zifang
  */
@@ -536,24 +539,56 @@ public final class ObjEngine {
             nodes.put(id, new LinkedHashMap<>(row));
             parentOf.put(id, Values.key(evalSlot(parentExpr, row)));
         }
-        Map<String, List<Map<String, Object>>> kids = new LinkedHashMap<>();
-        List<Map<String, Object>> roots = new ArrayList<>();
+        Map<String, List<String>> kids = new LinkedHashMap<>();
+        List<String> rootIds = new ArrayList<>();
         for (Map.Entry<String, Map<String, Object>> entry : nodes.entrySet()) {
-            String parent = parentOf.get(entry.getKey());
+            String id = entry.getKey();
+            String parent = parentOf.get(id);
             // 父不存在 = 孤儿，按根处理：脏数据要能看出树，而不是整棵树消失
-            if (parent == null || parent.isEmpty() || parent.equals(entry.getKey()) || !nodes.containsKey(parent)) {
-                roots.add(entry.getValue());
+            if (parent == null || parent.isEmpty() || parent.equals(id) || !nodes.containsKey(parent)) {
+                rootIds.add(id);
             } else {
-                List<Map<String, Object>> list = kids.get(parent);
+                List<String> list = kids.get(parent);
                 if (list == null) {
                     list = new ArrayList<>();
                     kids.put(parent, list);
                 }
-                list.add(entry.getValue());
+                list.add(id);
             }
         }
-        for (Map.Entry<String, List<Map<String, Object>>> entry : kids.entrySet()) {
-            nodes.get(entry.getKey()).put(childrenKey, entry.getValue());
+        // 环检测：从根可达的节点才会出现在树上；不可达 = parent 链成环。
+        // 环不能静默蒸发（比孤儿更隐蔽的数据丢失），响亮报错让脏数据修数据
+        Set<String> reachable = new LinkedHashSet<>();
+        Deque<String> pending = new ArrayDeque<>(rootIds);
+        while (!pending.isEmpty()) {
+            String id = pending.pop();
+            if (!reachable.add(id)) {
+                continue;
+            }
+            List<String> children = kids.get(id);
+            if (children != null) {
+                pending.addAll(children);
+            }
+        }
+        if (reachable.size() < nodes.size()) {
+            List<String> cycleIds = new ArrayList<>();
+            for (String id : nodes.keySet()) {
+                if (!reachable.contains(id)) {
+                    cycleIds.add(id);
+                }
+            }
+            throw new ObjException("tree 的 parent 引用成环（以下节点不可达）: " + cycleIds);
+        }
+        List<Map<String, Object>> roots = new ArrayList<>();
+        for (String rootId : rootIds) {
+            roots.add(nodes.get(rootId));
+        }
+        for (Map.Entry<String, List<String>> entry : kids.entrySet()) {
+            List<Map<String, Object>> children = new ArrayList<>(entry.getValue().size());
+            for (String childId : entry.getValue()) {
+                children.add(nodes.get(childId));
+            }
+            nodes.get(entry.getKey()).put(childrenKey, children);
         }
         return roots;
     }

@@ -10,7 +10,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 虚拟表注册中心。
  * <p>
  * 管理命名虚拟表的注册、注销和查询。
- * 线程安全。
+ * <b>线程安全口径</b>：表名注册表本身并发安全（ConcurrentHashMap）；
+ * 单张表的数据（行与索引）非并发安全，同一张表的并发 DML 与查询需要调用方外部同步。
  */
 public class TableRegistry {
 

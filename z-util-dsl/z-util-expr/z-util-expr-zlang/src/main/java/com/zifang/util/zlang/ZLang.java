@@ -24,6 +24,10 @@ import java.util.Map;
  * {@code and/or/not} 关键字、{@code ->} lambda、{@code in} 成员判定；
  * Java 对象绑定后的属性访问与方法调用；40 个内置函数白名单。
  * <p>
+ * 闭包语义（注意）：lambda 按变量槽捕获词法作用域（同 JS {@code var}/Python），
+ * 不做每次迭代新绑定——循环里 {@code fns.push(() -> i)} 收集到的闭包共享同一个 {@code i}，
+ * 循环结束后统一看到末值；需要快照值时在循环体内赋给局部变量再捕获。
+ * <p>
  * 用法：
  * <pre>
  * ZLang lang = ZLang.create().bind("name", "zifang");

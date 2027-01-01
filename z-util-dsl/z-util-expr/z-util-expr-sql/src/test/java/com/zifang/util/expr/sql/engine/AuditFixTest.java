@@ -5,12 +5,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -259,6 +262,147 @@ public class AuditFixTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    // ==================== 第二轮审计：JOIN 外连接与跨类型 ====================
+
+    @Test
+    public void rightJoinFullJoinKeepUnmatchedRowsWithNullPadding() {
+        List<Map<String, Object>> left = new ArrayList<>();
+        left.add(row("id", 1, "w", 99));
+        VirtualTableEngine e = new VirtualTableEngine();
+        e.register("a", left);
+        List<Map<String, Object>> right = new ArrayList<>();
+        right.add(row("id", 1, "v", 10));
+        right.add(row("id", 2, "v", 20));
+        e.register("b", right);
+
+        List<Map<String, Object>> rightJoined = e.query(
+                "SELECT a.id AS aid, a.w, b.id AS bid, b.v FROM a RIGHT JOIN b ON a.id = b.id");
+        assertEquals(2, rightJoined.size(), "RIGHT JOIN 未匹配右行不得静默丢弃: " + rightJoined);
+        Map<String, Object> unmatched = rightJoined.get(1);
+        assertEquals(2, ((Number) unmatched.get("bid")).intValue());
+        assertNull(unmatched.get("w"));
+
+        List<Map<String, Object>> fullJoined = e.query(
+                "SELECT a.w, b.v FROM a FULL JOIN b ON a.id = b.id");
+        assertEquals(2, fullJoined.size(), "FULL JOIN 两侧未匹配行都不得丢弃: " + fullJoined);
+        assertNull(fullJoined.get(1).get("w"));
+        assertEquals(20, ((Number) fullJoined.get(1).get("v")).intValue());
+
+        // LEFT 补偿不受改动影响
+        List<Map<String, Object>> leftJoined = e.query(
+                "SELECT a.id AS aid, a.w, b.id AS bid FROM b LEFT JOIN a ON b.id = a.id");
+        assertEquals(2, leftJoined.size());
+        assertNull(leftJoined.get(1).get("w"));
+    }
+
+    @Test
+    public void hashJoinMatchesAcrossNumericTypes() {
+        List<Map<String, Object>> left = new ArrayList<>();
+        left.add(row("id", 1, "v", 10));
+        List<Map<String, Object>> right = new ArrayList<>();
+        right.add(row("id", 1L, "w", 99));
+        VirtualTableEngine e = new VirtualTableEngine();
+        e.register("a", left);
+        e.register("b", right);
+        List<Map<String, Object>> result = e.query("SELECT a.v, b.w FROM a JOIN b ON a.id = b.id");
+        assertEquals(1, result.size(), "Integer/Long 同值键不得静默 miss: " + result);
+        assertEquals(10, ((Number) result.get(0).get("v")).intValue());
+        assertEquals(99, ((Number) result.get(0).get("w")).intValue());
+    }
+
+    // ==================== 第二轮审计：隐式聚合与 HAVING ====================
+
+    @Test
+    public void emptyInputImplicitAggregatesFollowSqlConventions() {
+        List<Map<String, Object>> result = engine.query(
+                "SELECT COUNT(*) AS c, SUM(v) AS s, AVG(v) AS a, MAX(v) AS m FROM t WHERE a = 999");
+        assertEquals(1, result.size());
+        assertEquals(0L, result.get(0).get("c"));
+        assertEquals(0L, result.get(0).get("s"));
+        assertNull(result.get(0).get("a"));
+        assertNull(result.get(0).get("m"));
+    }
+
+    @Test
+    public void havingAggregateWithoutGroupByIsImplicitSingleGroup() {
+        // HAVING 带聚合而无 GROUP BY：整表一组，不再退化成行级过滤
+        List<Map<String, Object>> pass = engine.query("SELECT a FROM t HAVING SUM(v) > 5");
+        assertEquals(1, pass.size(), "应整表一组返回单行: " + pass);
+        assertEquals(1, ((Number) pass.get(0).get("a")).intValue());
+
+        assertEquals(0, engine.query("SELECT a FROM t HAVING SUM(v) > 1000").size());
+
+        // SELECT 带聚合 + HAVING 直接写同款聚合：按全集求值，不再对投影行重复聚合恒判 0
+        List<Map<String, Object>> alias = engine.query("SELECT SUM(v) AS s FROM t HAVING SUM(v) > 5");
+        assertEquals(1, alias.size());
+        assertEquals(135L, ((Number) alias.get(0).get("s")).longValue());
+    }
+
+    // ==================== 第二轮审计：分组排序 / UNION star / 前缀键 / explain / pipeline ====================
+
+    @Test
+    public void groupOrderByPlainColumnFallsBackToGroupFirstRow() {
+        // 排序键是普通列且未投影：回退组代表行取值，不再全 null 静默不排
+        List<Map<String, Object>> desc = engine.query("SELECT a FROM t GROUP BY a ORDER BY v DESC");
+        assertEquals(3, desc.size());
+        assertEquals(2, ((Number) desc.get(0).get("a")).intValue());
+        assertEquals(3, ((Number) desc.get(2).get("a")).intValue());
+    }
+
+    @Test
+    public void unionStarWithEmptyFirstBranchResolvesColumnsFromTable() {
+        List<Map<String, Object>> result = engine.query(
+                "SELECT * FROM t WHERE a = 999 UNION SELECT * FROM t WHERE a = 1");
+        assertEquals(2, result.size());
+        assertTrue(result.get(0).containsKey("a"), result.get(0).toString());
+        assertTrue(result.get(0).containsKey("v"), result.get(0).toString());
+    }
+
+    @Test
+    public void selectStarDoesNotLeakInternalPrefixedKeys() {
+        List<Map<String, Object>> result = engine.query("SELECT * FROM t WHERE a = 1");
+        Set<String> keys = result.get(0).keySet();
+        assertEquals(new ArrayList<>(Arrays.asList("a", "v")), new ArrayList<>(keys),
+                "t.a 这类内部上下文键不得泄漏: " + keys);
+    }
+
+    @Test
+    public void joinStarKeepsPrefixedKeysForDisambiguation() {
+        List<Map<String, Object>> right = new ArrayList<>();
+        right.add(row("id", 1, "w", 5));
+        VirtualTableEngine e = new VirtualTableEngine();
+        e.register("a", engine.getRegistry().getTable("t").getRows());
+        e.register("c", right);
+        List<Map<String, Object>> result = e.query("SELECT * FROM a JOIN c ON a.a = c.id");
+        assertEquals(2, result.size());
+        assertTrue(result.get(0).containsKey("c.w"), "JOIN 的 * 保留前缀键消歧: " + result.get(0).keySet());
+        assertTrue(result.get(0).containsKey("a.v"), result.get(0).keySet().toString());
+    }
+
+    @Test
+    public void explainExpandsStarAndChecksUnionBranches() {
+        List<VirtualTableEngine.ColumnDef> star = engine.explain("SELECT * FROM t");
+        assertEquals(Arrays.asList("a", "v"), Arrays.asList(star.stream().map(VirtualTableEngine.ColumnDef::name).toArray()));
+
+        List<VirtualTableEngine.ColumnDef> union = engine.explain(
+                "SELECT a AS x FROM t UNION SELECT v AS y FROM t");
+        assertEquals(1, union.size());
+        assertEquals("x", union.get(0).name());
+
+        assertThrows(SqlException.class, () -> engine.explain("SELECT a FROM t UNION SELECT a, v FROM t"));
+    }
+
+    @Test
+    public void pipelineRunsEachStageOnceAndRegistersIntermediateTables() {
+        List<Map<String, Object>> result = engine.pipeline(Arrays.asList(
+                new VirtualTableEngine.Stage("mid", "SELECT a, v * 2 AS vv FROM t"),
+                new VirtualTableEngine.Stage("out", "SELECT SUM(vv) AS total FROM mid")));
+        assertEquals(1, result.size());
+        assertEquals(270L, ((Number) result.get(0).get("total")).longValue());
+        // 中间表已注册可查
+        assertEquals(5, engine.query("SELECT * FROM mid").size());
     }
 
     private static Map<String, Object> row(Object... kv) {
