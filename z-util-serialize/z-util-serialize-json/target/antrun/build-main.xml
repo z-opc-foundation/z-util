@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<project name="maven-antrun-" default="main">
-  <target name="main">
-    <exec failonerror="true" executable="sh">
-      <arg value="-c" />
-      <arg value="jar=&quot;/Users/zifang/workplace/ceo_workplace/z-opc-foundation/z-util/z-util-serialize/z-util-serialize-formats/target/z-util-serialize-formats-1.2.23-javadoc.jar&quot;; test -f &quot;$jar&quot; || exit 0; zip -q -d &quot;$jar&quot; 'resource-files/*' 'script-files/*'; rc=$?; [ &quot;$rc&quot; -eq 0 ] || [ &quot;$rc&quot; -eq 12 ]" />
-    </exec>
-  </target>
-</project>
