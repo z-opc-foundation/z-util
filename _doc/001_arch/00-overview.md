@@ -21,7 +21,7 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 `<parent>`、也不 import 外部 BOM，第三方版本全部由本仓根 POM 的 `<properties>` +
 `<dependencyManagement>`（124 条）自供，发布出去的根 pom 在 repo1 可被独立解析。
 根 DM 覆盖 **99** 条自家构件（89 个 jar + 10 个聚合 pom；`z-util-serialize-it` /
-`z-util-codegen-it` 为纯测试载体不发布、不进 DM，其余已发布 jar 均在其中）。
+`z-util-coder-it` 为纯测试载体不发布、不进 DM，其余已发布 jar 均在其中）。
 
 **盘面实测：** 仓内共 **100** 个 `pom.xml`（根 1 + 模块 99），其中 **89** 个 `packaging=jar`、
 **10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **33** 个条目。
@@ -34,23 +34,23 @@ z-util/
 ├── pom.xml                       # 聚合根：无 parent，revision=1.2.23，<modules> 33 条
 ├── z-util-core/                  # 基础件：集合/字符串/IO/并发/加密/JWT/限流/熔断/Guava 风格 lang 工具
 ├── z-util-media/                 # 图像/Captcha/GIF/二维码
-├── z-util-dsl/                   # 语言处理家族（pom 聚合）
+├── z-util-dsl/                   # 语言处理家族（pom 聚合：kernel + expr）
 │   ├── z-util-dsl-kernel/        # 自研词法/语法/AST + 运行时动态加载 .g4
-│   ├── z-util-expr/              # 表达式家族（pom 聚合，5 引擎）
-│   │   ├── z-util-expr-zlang/    #   自研语言 ZScript（表达式/脚本/对象整形统一）
-│   │   ├── z-util-expr-js/       #   自研 JS 引擎雏形（lexer + instruction）
-│   │   ├── z-util-expr-groovy/   #   Groovy 参考宿主（test 域）
-│   │   ├── z-util-expr-lua/      #   Lua 参考宿主（test 域）
-│   │   └── z-util-expr-sql/      #   内存 SQL：把行数据当表查（join / group by / 聚合）
-│   └── z-util-parser/            # 格式解析家族（pom 聚合，8 格式，词法层统一 G4 动态词法）
-│       ├── z-util-parser-json/   #   JSONParser + JsonObject/JsonArray + 序列化注解
-│       ├── z-util-parser-xml/    #   XDocument / XElement / XPath / 注解绑定
-│       ├── z-util-parser-yaml/   #   YamlG4Parser + SnakeYamlBackend 门面
-│       ├── z-util-parser-csv/    #   CsvReader / CsvWriter / 编码探测
-│       ├── z-util-parser-toml/   #   TomlParser / TomlG4Parser
-│       ├── z-util-parser-ini/    #   IniParser / IniG4Parser
-│       ├── z-util-parser-properties/
-│       └── z-util-parser-proto/  #   ProtoParser / ProtoG4Parser
+│   └── z-util-expr/              # 表达式家族（pom 聚合，5 引擎）
+│       ├── z-util-expr-zlang/    #   自研语言 ZScript（表达式/脚本/对象整形统一）
+│       ├── z-util-expr-js/       #   自研 JS 引擎雏形（lexer + instruction）
+│       ├── z-util-expr-groovy/   #   Groovy 参考宿主（test 域）
+│       ├── z-util-expr-lua/      #   Lua 参考宿主（test 域）
+│       └── z-util-expr-sql/      #   内存 SQL：把行数据当表查（join / group by / 聚合）
+├── z-util-parser/                # 格式解析家族（根级 pom 聚合，8 格式，词法层统一 G4 动态词法）
+│   ├── z-util-parser-json/       #   JSONParser + JsonObject/JsonArray + 序列化注解
+│   ├── z-util-parser-xml/        #   XDocument / XElement / XPath / 注解绑定
+│   ├── z-util-parser-yaml/       #   YamlG4Parser + SnakeYamlBackend 门面
+│   ├── z-util-parser-csv/        #   CsvReader / CsvWriter / 编码探测
+│   ├── z-util-parser-toml/       #   TomlParser / TomlG4Parser
+│   ├── z-util-parser-ini/        #   IniParser / IniG4Parser
+│   ├── z-util-parser-properties/
+│   └── z-util-parser-proto/      #   ProtoParser / ProtoG4Parser
 ├── z-util-flow/                  # 内存工作流工具包（DAG + BPMN 解析 + 状态机/token runtime）
 ├── z-util-visualization/         # Swing 图表与算法可视化
 ├── z-util-jdbc/                  # 数据源注册 + 动态查询 + 内存 SQL + ORM + 读写分离/分片/分布式事务 + 自研 ZPoolDataSource
@@ -77,7 +77,7 @@ z-util/
 ├── z-util-cli/                   # 命令行解析（Default + OptionGroup + HelpFormatter）
 ├── z-util-bc/                    # 字节码 + 源码工具集（自研 class 模型 / 编织 / 内存编译）
 ├── z-util-serialize/             # 跨语言 schema-first 编解码（pom 聚合，5 个子件）
-├── z-util-codegen/               # 编译期代码生成引擎（pom 聚合，7 个子件）
+├── z-util-coder/               # 编译期代码生成引擎（pom 聚合，7 个子件）
 ├── z-util-doc/                   # 纯文件解析家族（pom 聚合，14 个子件，零 Apache 依赖）
 ├── z-util-all/                   # umbrella pom：只含 <dependencyManagement>，不产 jar
 ├── z-util-ioc/                   # 轻量 IoC 容器（JSR-330）+ AOP 集成
@@ -98,7 +98,7 @@ z-util/
 `resilience.CircuitBreaker`、`lang.concurrency.NameThreadFactory`；
 cron 解析与下次触发同在 core 的 `time.cron` 包：`CronExpression`（`parsePosix` 5 段 / `parseQuartz` 6-7 段 / `parseSpring` 6 段、`matches`、`nextFireAfter`，日/周同时受限取或）、`Dialect`、`Field`（2027-01-02 自独立模块 `z-util-cron` 并入）。
 
-### 3.2 语言处理家族 `z-util-dsl`（kernel / expr / parser）
+### 3.2 语言处理家族 `z-util-dsl`（kernel / expr）与格式解析家族 `z-util-parser`
 
 - **kernel**：自研词法 / 语法 / AST，运行时可动态加载 `.g4` 语法文件（`DynamicLexer` / `G4TreeParser`）；
 - **expr**：5 个引擎各管一种语言、**彼此不共用 SPI**：`zlang`（自研 ZScript，主力，词法 `ZlangLexer.g4` + 语法
@@ -107,7 +107,7 @@ cron 解析与下次触发同在 core 的 `time.cron` 包：`CronExpression`（`
   表达式模式 `ZEvaluator` / `ZExpression`、对象整形 `ZShapeEngine` / `ShapeFunction` / `GroupAgg` / `TableSource` 与 `query(sql, tables?)` / `shape(spec, input?, tables?)` 同在一门语言内，见 `13-dsl-fusion.md`）、
   `ExpressionEngine`（自研 JS 引擎雏形）、`VirtualTableEngine`（内存 SQL）；
   groovy / luaj 已降 test 域作语义参考宿主（39 场景三引擎对拍）。
-- **parser**：8 种格式各一个解析器（JSON / XML / YAML / CSV / TOML / INI / properties / proto），
+- **parser（根级聚合件 `z-util-parser`）**：8 种格式各一个解析器（JSON / XML / YAML / CSV / TOML / INI / properties / proto），
   词法层统一走 G4 动态词法（`DynamicLexer` + `.g4`）。
 
 ### 3.3 数据与存储 `z-util-jdbc` / `z-util-pattern-cache` / `z-util-bc` / `z-util-kv` / `z-util-serialize`
@@ -147,7 +147,7 @@ cron 解析与下次触发同在 core 的 `time.cron` 包：`CronExpression`（`
 | `z-util-ch` | `ChineseTextUtil` / `IdcardUtil` / `MoneyUtil` / `NumberChineseUtil` / `WeekUtil` |
 | `z-util-visualization` | Swing 图表与算法可视化（`chart.*` / `swing.AlgoVisualizer`） |
 | `z-util-doc` | 纯 JDK 文档读写（`doc-define` 通用层 + txt/docx/pdf/xlsx/pptx/ppt/xls/ole/rtf/odf/html/epub/word 子件；xlsx/docx/pptx/pdf 均带零依赖写入器），零 POI/PDFBox |
-| `z-util-codegen` | 编译期代码生成：Lombok 性质特性集 + MapStruct 性质转换集（7 个子件） |
+| `z-util-coder` | 编译期代码生成：Lombok 性质特性集 + MapStruct 性质转换集（7 个子件） |
 | `z-util-devops-git` | JGit / Shell 的 Git 能力 + 自研 GitHub REST 封装（JDK HttpClient，github-api 已退场） |
 
 ## 4. 对外集成 / 上下游
@@ -178,7 +178,7 @@ ASM、POI / PDFBox、MyBatis、pinyin4j、github-api、kryo、JUnit4 / vintage-e
    `dependencyManagement` 全部自供；发布出去的根 pom 在 repo1 可被任何消费者独立解析。
    DM 集合 = 已发布集合：99 条自家构件（89 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
 2. **聚合件 10 个、jar 件 91 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
-   `-codegen` / `-doc` / `-msg` / `-devops` / `-all` 只做模块编排，不产 jar。
+   `-coder` / `-doc` / `-msg` / `-devops` / `-all` 只做模块编排，不产 jar。
 3. **自研优先的运行时栈**：HTTP 客户端（JDK HttpClient 封装）、JSON（`parser-json`）、连接池
    （`ZPoolDataSource`）、字节码（`z-util-bc`）、文档解析（`z-util-doc`）、脚本语言（ZScript）
    均自研，第三方依赖面收敛到日志 + JUnit + 少量运行时必需件。
@@ -200,17 +200,17 @@ z-util/
 ├── z-util-core/src/main/java/com/zifang/util/core/
 ├── z-util-dsl/
 │   ├── z-util-dsl-kernel/src/main/java/com/zifang/util/dsl/          # g4/ + token/
-│   ├── z-util-expr/
-│   │   ├── z-util-expr-zlang/src/main/java/com/zifang/util/zlang/    # 含 shape/ 对象整形子包
-│   │   ├── z-util-expr-groovy/src/main/java/com/zifang/util/expr/groovy/
-│   │   ├── z-util-expr-lua/src/main/java/com/zifang/util/expr/lua/
-│   │   ├── z-util-expr-sql/src/main/java/com/zifang/util/expr/sql/
-│   │   └── z-util-expr-js/src/main/java/com/zifang/util/expression/   # 包名是 expression 不是 expr
-│   └── z-util-parser/
-│       ├── z-util-parser-json/src/main/java/com/zifang/util/json/     # 包名是 json 不是 parser
-│       ├── z-util-parser-xml/src/main/java/com/zifang/util/xml/
-│       ├── z-util-parser-yaml/src/main/java/com/zifang/util/yaml/
-│       └── … csv / toml / ini / properties / proto
+│   └── z-util-expr/
+│       ├── z-util-expr-zlang/src/main/java/com/zifang/util/zlang/    # 含 shape/ 对象整形子包
+│       ├── z-util-expr-groovy/src/main/java/com/zifang/util/expr/groovy/
+│       ├── z-util-expr-lua/src/main/java/com/zifang/util/expr/lua/
+│       ├── z-util-expr-sql/src/main/java/com/zifang/util/expr/sql/
+│       └── z-util-expr-js/src/main/java/com/zifang/util/expression/   # 包名是 expression 不是 expr
+├── z-util-parser/
+│   ├── z-util-parser-json/src/main/java/com/zifang/util/json/         # 包名是 json 不是 parser
+│   ├── z-util-parser-xml/src/main/java/com/zifang/util/xml/
+│   ├── z-util-parser-yaml/src/main/java/com/zifang/util/yaml/
+│   └── … csv / toml / ini / properties / proto
 ├── z-util-flow/src/main/java/com/zifang/util/flow/
 ├── z-util-http/
 │   ├── z-util-http-core/src/main/java/com/zifang/util/http/{base,client,parser,sse}/
@@ -224,7 +224,7 @@ z-util/
 │   ├── z-util-serialize-formats/src/main/java/com/zifang/util/serialize/formats/json/
 │   ├── z-util-serialize-it/src/test/java/com/zifang/util/serialize/bench/
 │   └── z-util-serialize-schema/src/main/java/com/zifang/util/serialize/annotation/
-├── z-util-codegen/z-util-codegen-*/src/main/java/…                    # annotations/core/bean/mapper/service/meta + it
+├── z-util-coder/z-util-coder-*/src/main/java/…                    # annotations/core/bean/mapper/service/meta + it
 ├── z-util-doc/z-util-doc-*/src/main/java/…                            # define + 各格式子件
 ├── z-util-msg/z-util-msg-*/src/main/java/…                            # core/mail/webhook/sms
 ├── z-util-bc/src/main/java/com/zifang/util/bc/{bytecode,compile,weave,source}/

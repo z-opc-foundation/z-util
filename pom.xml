@@ -194,7 +194,8 @@
         <module>z-util-core</module>
         <module>z-util-media</module>
         <module>z-util-dsl</module>
-        <!-- z-util-parser / z-util-expr 已收编进 z-util-dsl 家族 (2026-10-02) -->
+        <module>z-util-parser</module>
+        <!-- z-util-expr 仍收编在 z-util-dsl 家族之下；z-util-parser 已于 2027-01-02 提升为根级模块 -->
         <module>z-util-flow</module>
         <module>z-util-visualization</module>
         <module>z-util-jdbc</module>
@@ -234,7 +235,7 @@
         <!-- z-util-bridge 已合并到 z-util-bc (2026-10-02) -->
         <module>z-util-serialize</module>
         <!-- 编译期代码生成引擎：Lombok 性质特性集 + MapStruct 性质转换集 (2026-11-19) -->
-        <module>z-util-codegen</module>
+        <module>z-util-coder</module>
         <!-- 纯文件解析聚合件：零 Apache 依赖（不用 POI/PDFBox），每种格式一个子模块，
              define 是通用文档模型 + Reader SPI + 导出器；MinerU 形态的组装留给上层 (2026-11-19) -->
         <module>z-util-doc</module>
@@ -275,7 +276,7 @@
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen</artifactId>
+                <artifactId>z-util-coder</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
@@ -343,36 +344,36 @@
                 <artifactId>z-util-serialize-formats</artifactId>
                 <version>${revision}</version>
             </dependency>
-            <!-- 编译期代码生成引擎（2026-11-19）：codegen-it 是纯测试载体、不对外发布，
+            <!-- 编译期代码生成引擎（2026-11-19）：coder-it 是纯测试载体、不对外发布，
                  故不进 DM（口径与 z-util-serialize-it 一致：DM 集合 = 已发布集合）。 -->
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-annotations</artifactId>
+                <artifactId>z-util-coder-annotations</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-core</artifactId>
+                <artifactId>z-util-coder-core</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-bean</artifactId>
+                <artifactId>z-util-coder-bean</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-mapper</artifactId>
+                <artifactId>z-util-coder-mapper</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-service</artifactId>
+                <artifactId>z-util-coder-service</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-meta</artifactId>
+                <artifactId>z-util-coder-meta</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
@@ -1184,7 +1185,7 @@
                             <failOnWarnings>false</failOnWarnings>
                             <quiet>true</quiet>
                             <source>${compile.version}</source>
-                            <!-- codegen 家族直接 import JDK 内部包（com.sun.tools.javac.*），
+                            <!-- coder 家族直接 import JDK 内部包（com.sun.tools.javac.*），
                                  javadoc 默认解析不到 ⇒ 只产出只有 MANIFEST 的空壳 jar。
                                  Central 要求每个组件都有 javadoc jar，空壳有整批 FAILED 的风险，
                                  所以把这 4 个包显式 export 给 javadoc 的编译前端。 -->
@@ -1324,11 +1325,11 @@
                                  三个 codec，跨 core/formats/codegen 三模块），模块必须留在 reactor，
                                  但产物对消费者没有任何价值。excludeArtifacts 按 artifactId 匹配，
                                  写在父级即对全 reactor 生效、只命中这一个模块。
-                                 z-util-codegen-it（2026-11-19）同理：纯注解处理集成测试载体，
+                                 z-util-coder-it（2026-11-19）同理：纯注解处理集成测试载体，
                                  src/main 无源码，jar 同样是空壳，一并退出发布。 -->
                             <excludeArtifacts>
                                 <excludeArtifact>z-util-serialize-it</excludeArtifact>
-                                <excludeArtifact>z-util-codegen-it</excludeArtifact>
+                                <excludeArtifact>z-util-coder-it</excludeArtifact>
                             </excludeArtifacts>
                         </configuration>
                     </plugin>

@@ -233,32 +233,32 @@
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-annotations</artifactId>
+                <artifactId>z-util-coder-annotations</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-core</artifactId>
+                <artifactId>z-util-coder-core</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-bean</artifactId>
+                <artifactId>z-util-coder-bean</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-mapper</artifactId>
+                <artifactId>z-util-coder-mapper</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-service</artifactId>
+                <artifactId>z-util-coder-service</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-codegen-meta</artifactId>
+                <artifactId>z-util-coder-meta</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
