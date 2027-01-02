@@ -68,6 +68,23 @@ public final class PrometheusSample {
         return help;
     }
 
+    /** 时序身份：指标名 + 标签集。 */
+    public String seriesKey() {
+        if (labels.isEmpty()) {
+            return name;
+        }
+        StringBuilder sb = new StringBuilder(name).append('{');
+        boolean first = true;
+        for (Map.Entry<String, String> e : labels.entrySet()) {
+            if (!first) {
+                sb.append(',');
+            }
+            first = false;
+            sb.append(e.getKey()).append('=').append(e.getValue());
+        }
+        return sb.append('}').toString();
+    }
+
     @Override
     public String toString() {
         return name + labels + " " + value + (timestampMillis == null ? "" : " @" + timestampMillis);

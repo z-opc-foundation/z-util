@@ -54,6 +54,14 @@ public class PrometheusTextTest {
     }
 
     @Test
+    public void seriesKeyCombinesNameAndLabels() {
+        PrometheusSample sample = PrometheusSample.of("http_requests_total",
+                labels("method", "GET", "code", "200"), 3d);
+        assertEquals("http_requests_total{method=GET,code=200}", sample.seriesKey());
+        assertEquals("up", PrometheusSample.of("up", null, 1d).seriesKey());
+    }
+
+    @Test
     public void escapesAreSymmetric() {
         String tricky = "a\\b\"c\nd";
         List<PrometheusSample> samples = new ArrayList<>();
