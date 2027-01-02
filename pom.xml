@@ -339,7 +339,7 @@
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-serialize-formats</artifactId>
+                <artifactId>z-util-serialize-json</artifactId>
                 <version>${revision}</version>
             </dependency>
             <!-- 编译期代码生成引擎（2026-11-19）：2027-01-02 起集成测试已收纳回
@@ -1251,18 +1251,8 @@
                             <!-- waitMaxTime=1800s（30 分钟）：中央 Portal validation 可能慢 -->
                             <waitMaxTime>1800</waitMaxTime>
                             <waitPollingInterval>10</waitPollingInterval>
-                            <!-- z-util-serialize-it 不进发布包：它 2026-10-16 起 src/main 整个不存在
-                                 （SimpleUser/SimpleUserCodec 已归位到 src/test，见 1.2.7 注记），
-                                 jar 实测只剩 7 个条目、零 class —— META-INF/MANIFEST.MF + pom.xml +
-                                 pom.properties。中央要求 jar/sources/javadoc 三件齐全，那就发三个空壳
-                                 上去。它是纯 test 载体（GeneratedCodecTest 靠注解处理器在 test 域生成
-                                 三个 codec，跨 core/formats/codegen 三模块），模块必须留在 reactor，
-                                 但产物对消费者没有任何价值。excludeArtifacts 按 artifactId 匹配，
-                                 写在父级即对全 reactor 生效、只命中这一个模块。
-                                 （2027-01-02 起 coder-it 载体模块已删除，测试落回各 coder 模块 test 域，不再需要排除项） -->
-                            <excludeArtifacts>
-                                <excludeArtifact>z-util-serialize-it</excludeArtifact>
-                            </excludeArtifacts>
+                            <!-- 2027-01-02 起唯一需排除的纯测试载体（serialize-it / coder-it）均已删除，
+                                 测试直接落在各主模块 src/test，不再需要 excludeArtifacts。 -->
                         </configuration>
                     </plugin>
                 </plugins>

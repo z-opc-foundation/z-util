@@ -1,6 +1,6 @@
 # z-util
 
-> 一人公司基座的底层 Java 工具库 —— 84 个模块 POM · Java 17 口径 · 按需引用、按需升级。
+> 一人公司基座的底层 Java 工具库 —— 83 个模块 POM · Java 17 口径 · 按需引用、按需升级。
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.yuku123/z-util-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.yuku123/z-util-core)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -27,7 +27,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | **当前版本** | `1.2.23`（根 POM `<properties><revision>`，CI-friendly versions + flatten-maven-plugin `resolveCiFriendliesOnly`；2026-10-19 按 pom 现读订正，此前 README 写的 1.0.16 已过期） |
 | **父项目** | **无**（2026-10-03 起本仓是一棵独立的 POM 树：根 POM 不写 `<parent>`，也不 import 任何外部 BOM，发布的根 pom 在 repo1 可被独立解析） |
 | **Maven Central** | 已发布：实测 `1.0.14` 下 **46 个构件的 `.pom` 全部 HTTP 200**（根 `z-util` + 45 个 reactor 模块）。 |
-| **模块数** | 根 POM `<modules>` **32** 个条目；展开后共 **84 个模块 POM = 74 个 jar + 10 个 pom**（10 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr`）/ `z-util-parser` / `z-util-pattern` / `z-util-serialize` / `z-util-coder` / `z-util-doc` / `z-util-msg`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个；2026-12-22 收编 `z-kv` 为 `z-util-kv` 后 30 条 / 94 个；2026-12-25 增 `z-util-strategy-center` / `z-util-strategy-admin`（总决策中心，011 ②）后 32 条 / 96 个；2026-12-29 expr 家族增自研语言 `z-util-expr-zlang`（第 7 子件，根条目不变）后 32 条 / 97 个；2026-12-30 增 `z-util-msg`（消息通道家族，core/mail/webhook/sms 4 子件，mail 自 z-util-core 迁入）后 33 条 / 102 个；2027-01-01 删除冗余子件 `z-util-pattern-ioc` 后 101 个；同日 EL/OBJ 能力收口进 `z-util-expr-zlang`、`z-util-expr-el` / `z-util-expr-obj` 退场后 99 个；2027-01-02 `z-util-cron` 并入 `z-util-core` 后 32 条 / 98 个；同日 `z-util-parser` 从 `z-util-dsl` 提升为根级模块后 33 条 / 98 个；2027-01-02 新增 `z-util-http-common`（抽 http 注解/请求响应对象定义）后 34 条 / 99 个；同日退役 `z-util-expr-groovy` / `z-util-expr-js` / `z-util-expr-lua` 三个参考宿主后 34 条 / 96 个；同日退役 `z-util-strategy-center` / `z-util-strategy-admin` 两个无消费的总决策中心模块后 32 条 / 94 个；2027-01-02 将 10 个 pattern 微模块合并为 z-util-pattern-classic 后 85 个（75 jar + 10 pom）；2027-01-02 去掉 coder-it 载体模块（测试收纳回 bean/mapper/service/meta 的 test 域）后 84 个（74 jar + 10 pom）） |
+| **模块数** | 根 POM `<modules>` **32** 个条目；展开后共 **83 个模块 POM = 73 个 jar + 10 个 pom**（10 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr`）/ `z-util-parser` / `z-util-pattern` / `z-util-serialize` / `z-util-coder` / `z-util-doc` / `z-util-msg`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个；2026-12-22 收编 `z-kv` 为 `z-util-kv` 后 30 条 / 94 个；2026-12-25 增 `z-util-strategy-center` / `z-util-strategy-admin`（总决策中心，011 ②）后 32 条 / 96 个；2026-12-29 expr 家族增自研语言 `z-util-expr-zlang`（第 7 子件，根条目不变）后 32 条 / 97 个；2026-12-30 增 `z-util-msg`（消息通道家族，core/mail/webhook/sms 4 子件，mail 自 z-util-core 迁入）后 33 条 / 102 个；2027-01-01 删除冗余子件 `z-util-pattern-ioc` 后 101 个；同日 EL/OBJ 能力收口进 `z-util-expr-zlang`、`z-util-expr-el` / `z-util-expr-obj` 退场后 99 个；2027-01-02 `z-util-cron` 并入 `z-util-core` 后 32 条 / 98 个；同日 `z-util-parser` 从 `z-util-dsl` 提升为根级模块后 33 条 / 98 个；2027-01-02 新增 `z-util-http-common`（抽 http 注解/请求响应对象定义）后 34 条 / 99 个；同日退役 `z-util-expr-groovy` / `z-util-expr-js` / `z-util-expr-lua` 三个参考宿主后 34 条 / 96 个；同日退役 `z-util-strategy-center` / `z-util-strategy-admin` 两个无消费的总决策中心模块后 32 条 / 94 个；2027-01-02 将 10 个 pattern 微模块合并为 z-util-pattern-classic 后 85 个（75 jar + 10 pom）；2027-01-02 去掉 coder-it 载体模块（测试收纳回 bean/mapper/service/meta 的 test 域）后 84 个（74 jar + 10 pom）；2027-01-02 去掉 serialize-it 载体（测试并入 codegen test 域）并把 serialize-formats 改名为 serialize-json 后 83 个（73 jar + 10 pom）） |
 | **运行口径** | Java 17（`compile.version=17`，根 POM `maven-compiler-plugin` 钉 `source/target=${compile.version}`；与 `z-boot-parent` 1.2.2 火车口径对齐） |
 | **测试运行 JDK** | 全量 `mvn test` 需 JDK 9+，组织口径用 **JDK 17**（原因见「🧪 测试」） |
 | **默认端口** | 无（这是库，不监听端口）。`z-util-http` 的 `AllPathHttpServer` 基于 JDK `com.sun.net.httpserver`，端口由调用方传入 |
@@ -120,15 +120,14 @@ Object doc = mem.shape(spec);          // spec 就是 JSON 树；new ZShapeEngin
 
 原 `z-util-devops` 聚合 jar 的消费者注意：它现在是 **pom 聚合件，不再产出 jar**——请按需改引上面三个子件（与 `z-util-parser` 家族同一用法）。
 
-### `z-util-serialize` 的 5 个子模块
+### `z-util-serialize` 的 4 个子模块
 
 | 子模块 | 内容 |
 |--------|------|
 | `z-util-serialize-schema` | 纯注解：`@ZMessage` `@ZField` `@ZEnum` `@ZMap` `@ZOneof` + `FieldType`（零运行时依赖） |
 | `z-util-serialize-core` | 线格式与编解码：`ZSerializer`/`ZDeserializer`/`FieldIndex`/`Header`/`IndexBuilder`/`Codec`/`CodecConfig`/`CodecRegistry`；Schema 演进兼容检查 `SchemaCompatibility`（`check`/`checkOrThrow`）与跨语言黄金向量测试 `CrossLanguageGoldenTest` |
-| `z-util-serialize-codegen` | 注解处理器 `ZSerializeProcessor`：生成零反射的 Serializer/Deserializer（模块自身编译禁用注解处理，见 commit `4921635d`） |
-| `z-util-serialize-formats` | 互通转码器 `JsonTranscoder`（Jackson） |
-| `z-util-serialize-it` | 跨模块集成测试（`GeneratedCodecTest`，靠注解处理器在 test 域跨 core/formats/codegen 生成 codec）；性能基准 `CodeGenVsReflectBench`（codegen Codec vs 反射 Codec，@Test 可持续跑）。kryo 跑分工具已删（2026-12-29：kryo 参照物退场，仓内零 kryo）。**不对外发布**：1.2.7 把测试夹具挪进 `src/test` 后 `src/main` 整个不存在，jar 只剩 META-INF，1.2.8 起由 central profile 的 `excludeArtifacts` 退出发布包 |
+| `z-util-serialize-codegen` | 注解处理器 `ZSerializeProcessor`：生成零反射的 Serializer/Deserializer（模块自身 main 编译禁用注解处理，testCompile 真实跑处理器生成 `SimpleUserCodec`；原 `serialize-it` 的 `GeneratedCodecTest` 与 `CodeGenVsReflectBench` 已收纳在本模块 `src/test`） |
+| `z-util-serialize-json` | 互通转码器 `JsonTranscoder`（基于自研 `z-util-parser-json`，零 Jackson） |
 
 压缩实现目前只有 `GzipCompressor`（+ `AesGcmEncryptor`）；[`_doc/001_arch/06-wire-format.md`](_doc/001_arch/06-wire-format.md)
 里写的 zstd / lz4 仍是设计目标，代码里还没有对应类。

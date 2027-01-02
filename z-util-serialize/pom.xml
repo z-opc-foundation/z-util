@@ -17,8 +17,7 @@
         <module>z-util-serialize-schema</module>
         <module>z-util-serialize-core</module>
         <module>z-util-serialize-codegen</module>
-        <module>z-util-serialize-formats</module>
-        <module>z-util-serialize-it</module>
+        <module>z-util-serialize-json</module>
     </modules>
 
 </project>

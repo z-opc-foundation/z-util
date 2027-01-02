@@ -18,6 +18,13 @@
             <artifactId>z-util-serialize-schema</artifactId>
             <version>${revision}</version>
         </dependency>
+        <!-- test 域：生成的 Codec 与运行时 core 做跨模块 round-trip / 性能对拍 -->
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-serialize-core</artifactId>
+            <version>${revision}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -29,11 +36,28 @@
                 <configuration>
                     <source>17</source>
                     <target>17</target>
-                    <!-- 本模块就是注解处理器自身：process-resources 会先把
-                         META-INF/services/javax.annotation.processing.Processor 复制进 target/classes,
-                         javac 从 classpath 发现它时类尚未编译, clean 后必然报 Provider not found -->
-                    <proc>none</proc>
                 </configuration>
+                <executions>
+                    <execution>
+                        <id>default-compile</id>
+                        <configuration>
+                            <!-- 本模块就是注解处理器自身：process-resources 会先把
+                                 META-INF/services/javax.annotation.processing.Processor 复制进 target/classes,
+                                 javac 从 classpath 发现它时类尚未编译, clean 后必然报 Provider not found -->
+                            <proc>none</proc>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <!-- test 域启用注解处理：从 test classpath 自动发现本模块处理器，
+                                 真实生成 SimpleUserCodec 并与 core 运行时 round-trip。 -->
+                            <compilerArgs>
+                                <arg>-proc:full</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

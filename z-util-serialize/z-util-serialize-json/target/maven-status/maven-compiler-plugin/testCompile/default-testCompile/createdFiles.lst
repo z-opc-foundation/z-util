@@ -1,0 +1,14 @@
+com/zifang/util/serialize/json/JsonTranscoderAuditTest$Payload.class
+com/zifang/util/serialize/json/JsonTranscoderAuditTest.class
+com/zifang/util/serialize/json/JsonDefaultsGapTest.class
+com/zifang/util/serialize/json/JsonDefaultsGapTest$Color.class
+com/zifang/util/serialize/json/JsonDefaultsGapTest$BadJsonDefault.class
+com/zifang/util/serialize/json/JsonTranscoderAuditTest$Nested.class
+com/zifang/util/serialize/json/JsonTranscoderTypeTest.class
+com/zifang/util/serialize/json/JsonTranscoderTest$Product.class
+com/zifang/util/serialize/json/JsonTranscoderTypeTest$Color.class
+com/zifang/util/serialize/json/JsonTranscoderTest.class
+com/zifang/util/serialize/json/JsonDefaultsGapTest$JsonChild.class
+com/zifang/util/serialize/json/JsonTranscoderTypeTest$Inner.class
+com/zifang/util/serialize/json/JsonDefaultsGapTest$JsonDefaults.class
+com/zifang/util/serialize/json/JsonTranscoderTypeTest$Outer.class
