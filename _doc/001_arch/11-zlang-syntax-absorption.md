@@ -111,7 +111,9 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
 | API | 说明 |
 |-----|------|
 | `ZProject.create()` | 创建工程；`.script(path, source)` 注册脚本（默认以文件名去扩展名作为 import 模块名，重名用 `.script(path, moduleName, source)` 指定），`.entry(path)` 指定入口（缺省单脚本即入口，或多脚本存在 `main.zs`/`main.zlang`） |
-| `ZProject.load(Path dir)` / `load(dir, entry)` | 递归扫描目录 `.zs`/`.zlang`（UTF-8，相对路径作脚本路径），支持 `.bind(name, value)` / `maxSteps/maxDepth/timeoutMillis` |
+| `ZProjectLoader.of(Path dir或file)` | 工程加载器（类 IDEA 打开工程）：`.entry(path)` 选运行入口、`.bind(...)`/`maxSteps/maxDepth/timeoutMillis`、`.extensions("zs", ...)`、`.recursive(boolean)`、`.includeHidden(boolean)`；`load()` 每次重新读盘刷新工程，支持目录树或单个脚本文件 |
+| `ZProject.load(Path dir)` / `load(dir, entry)` | `ZProjectLoader.of(dir)...load()` 的便捷入口：递归扫描 `.zs`/`.zlang`（UTF-8，相对路径作脚本路径，默认跳过隐藏路径段） |
+| `ZProject.tree()` / `ZProjectFolder` / `ZScriptFile` | 工程目录树视图：`name()/path()/isRoot()/folders()/scripts()/folder(path)/findScript(path)/allScripts()/scriptCount()/toMap()`；文件夹与脚本按名称排序，清单 `manifest()`/`export()` 同步包含 `tree` |
 | `ZProject.compile()` | 编译全部脚本与入口：一次性校验语法、跨文件 import（未知模块/循环导入报 `E_IMPORT`，错误带脚本路径与行号）、结构错误 `E_PROJECT`；重复调用可重建 |
 | `ZProject.scripts()/script(path)/entryPath()/dependencies()/imports()/executionOrder()/chunks()/chunk(path)` | 脚本清单与描述（路径/模块名/行数）、入口解析、依赖图（脚本→直接依赖脚本路径）、拓扑顺序、各脚本编译字节码 |
 | `ZProject.run()` / `lang()` / `session()` / `debugSession()` / `lastSession()` | 同步运行入口；工程级普通/调试会话（独立 VM 与日志），调试会话可配合 `ZBreakpoint.script(path)` 跨脚本下断点 |
@@ -133,5 +135,7 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
 - `ZLangProjectTest`（10）：多脚本入口/传递 import/依赖图与拓扑顺序、绑定与预算、未知模块与循环导入
   校验（含脚本与行号）、结构错误 `E_PROJECT`、重名与显式模块名、单脚本/`main.zs` 默认入口、语法错误脚本归属、
   会话日志/错误/调用栈/导出脚本归属、按脚本断点与快照、目录加载（含重复导入名/空目录）；
-  zlang 模块合计 300 测试全绿；
+- `ZLangProjectLoaderTest`（5）：目录树扫描与文件夹树视图（`tree()/folder()/findScript()/allScripts()`）、
+  入口/绑定/预算与单文件模式、重新 `load()` 读取磁盘变更、扩展名/递归/隐藏路径选项与重复导入名守卫、
+  加载工程的会话日志归属与按脚本断点；zlang 模块合计 305 测试全绿；
 - kernel：`G4TreeParserTest`（6）＋`DynamicLexerTest`（15，含规则/Matcher 跨输入复用）＋全量 130 个测试全绿，支撑 G4 语法树与失败行定位。

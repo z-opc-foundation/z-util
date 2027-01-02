@@ -10,18 +10,16 @@ import com.zifang.util.zlang.vm.ZDebugSnapshot;
 import com.zifang.util.zlang.vm.ZSession;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
+import java.util.TreeMap;
 
 /**
  * ZScript 多脚本工程（脚本集合）：把多个脚本文件当作一个工程来组织、编译与运行。
@@ -142,6 +140,32 @@ public final class ZProject {
 
     public boolean hasScript(String path) {
         return scripts.containsKey(normalizePath(path));
+    }
+
+    /** 目录树视图（按脚本路径归纳为文件夹与脚本叶子，文件夹与脚本均按名称排序） */
+    public ZProjectFolder tree() {
+        return buildFolder("", "", new ArrayList<>(scripts.values()));
+    }
+
+    private static ZProjectFolder buildFolder(String name, String path, List<ZScriptFile> files) {
+        List<ZScriptFile> direct = new ArrayList<>();
+        Map<String, List<ZScriptFile>> subFolders = new TreeMap<>();
+        for (ZScriptFile file : files) {
+            String relative = path.isEmpty() ? file.path() : file.path().substring(path.length() + 1);
+            int slash = relative.indexOf('/');
+            if (slash < 0) {
+                direct.add(file);
+            } else {
+                subFolders.computeIfAbsent(relative.substring(0, slash), k -> new ArrayList<>()).add(file);
+            }
+        }
+        direct.sort(Comparator.comparing(ZScriptFile::path));
+        List<ZProjectFolder> folders = new ArrayList<>();
+        for (Map.Entry<String, List<ZScriptFile>> entry : subFolders.entrySet()) {
+            String childPath = path.isEmpty() ? entry.getKey() : path + "/" + entry.getKey();
+            folders.add(buildFolder(entry.getKey(), childPath, entry.getValue()));
+        }
+        return new ZProjectFolder(name, path, folders, direct);
     }
 
     /** 解析后的入口脚本路径（未显式指定时：单脚本即入口，或多脚本存在 main.zs / main.zlang） */
@@ -378,6 +402,7 @@ public final class ZProject {
             scriptList.add(item);
         }
         out.put("scripts", scriptList);
+        out.put("tree", tree().toMap());
         out.put("order", order);
         out.put("dependencies", dependencies);
         return out;
@@ -404,47 +429,16 @@ public final class ZProject {
     // ---------------------------------------------------------------- 目录加载
 
     /**
-     * 从目录递归加载 {@code .zs}/{@code .zlang} 脚本（相对路径作为脚本路径，UTF-8），
-     * 入口沿用默认规则（单脚本或 main.zs/main.zlang）。
+     * 从目录递归加载 {@code .zs}/{@code .zlang} 脚本（UTF-8，相对路径作为脚本路径），
+     * 入口沿用默认规则（单脚本或 main.zs/main.zlang）；等价于 {@code ZProjectLoader.of(root).load()}。
      */
     public static ZProject load(Path root) throws IOException {
-        if (root == null) {
-            throw new IllegalArgumentException("工程目录不能为空");
-        }
-        Path base = root.toAbsolutePath().normalize();
-        if (!Files.isDirectory(base)) {
-            throw new IOException("工程目录不存在: " + base);
-        }
-        List<String> relativePaths = new ArrayList<>();
-        try (Stream<Path> stream = Files.walk(base)) {
-            stream.filter(Files::isRegularFile)
-                    .filter(p -> {
-                        String name = p.getFileName().toString();
-                        return name.endsWith(".zs") || name.endsWith(".zlang");
-                    })
-                    .forEach(p -> relativePaths.add(base.relativize(p).toString().replace('\\', '/')));
-        }
-        Collections.sort(relativePaths);
-        ZProject project = new ZProject();
-        for (String relative : relativePaths) {
-            String source;
-            try {
-                source = new String(Files.readAllBytes(base.resolve(relative)), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new UncheckedIOException("读取脚本失败: " + relative, e);
-            }
-            try {
-                project.script(relative, source);
-            } catch (IllegalArgumentException e) {
-                throw ZLangException.of("E_PROJECT", e.getMessage(), -1);
-            }
-        }
-        return project;
+        return ZProjectLoader.of(root).load();
     }
 
     /** 从目录加载并指定入口脚本路径 */
     public static ZProject load(Path root, String entryPath) throws IOException {
-        return load(root).entry(entryPath);
+        return ZProjectLoader.of(root).entry(entryPath).load();
     }
 
     // ---------------------------------------------------------------- 内部
