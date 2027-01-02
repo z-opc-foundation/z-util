@@ -4,6 +4,7 @@ import com.zifang.util.zlang.bytecode.ZChunk;
 import com.zifang.util.zlang.opt.ZOptimizer;
 import com.zifang.util.zlang.vm.ZClosure;
 import com.zifang.util.zlang.vm.ZDebugFrame;
+import com.zifang.util.zlang.vm.ZDebugSession;
 import com.zifang.util.zlang.vm.ZVm;
 
 import java.util.ArrayList;
@@ -315,6 +316,21 @@ public class ZLang {
     /** 最近一次断点命中时的帧快照（未命中过为 null） */
     public ZDebugFrame lastBreakFrame() {
         return vm == null ? null : vm.lastBreakFrame();
+    }
+
+    /**
+     * 基于当前已编译脚本创建交互式调试会话（后台线程执行，断点/单步暂停后等待外部恢复）。
+     * 会话断点沿用当前 VM 上已注册断点，也可通过 {@link ZDebugSession#breakpoint(int)} 动态增删。
+     */
+    public ZDebugSession debugSession() {
+        requireCompiled();
+        return new ZDebugSession(this);
+    }
+
+    /** 编译脚本并创建交互式调试会话（需调用 {@link ZDebugSession#start()} 启动） */
+    public ZDebugSession debugSession(String source) {
+        compile(source);
+        return new ZDebugSession(this);
     }
 
     public ZVm vm() {

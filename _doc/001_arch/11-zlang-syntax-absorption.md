@@ -90,9 +90,16 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
 | `ZLang.lastBreakFrame()` | 最近一次命中时的 `ZDebugFrame`（变量/栈快照，定格在断点时刻） |
 | `ZLang.clearBreakpoints()` | 清空断点 |
 | `ZDebugFrame` | `line()/function()/depth()/pc()/has()/get()/variables()/stackTrace()/vm()` |
+| `ZLang.debugSession(source)` / `debugSession()` | 创建交互式 `ZDebugSession`（后台线程执行，暂停后等待外部命令） |
+| `ZDebugSession.start()/awaitPaused()/awaitTerminated()` | 启动与等待暂停/结束；`status()` 为 `NEW/RUNNING/PAUSED/FINISHED/FAILED/ABORTED` |
+| `ZDebugSession.resume()/stepInto()/stepOver()/stepOut()/abort()` | 从暂停点继续、单步进入/跳过/跳出、中止执行 |
+| `ZDebugSession.breakpoint()/clearBreakpoints()/breakpoints()` | 暂停期间动态增删断点与查询断点标签 |
+| `ZDebugSession.snapshot()` / `history()` | 最近一次/全部 `ZDebugSnapshot`（状态、停止原因、帧、变量、调用栈、断点、步数） |
+| `ZDebugSession.export()` / `exportJson()` | 导出完整会话状态与历史轨迹（确定性 JSON，零依赖） |
 
 断点绑定**源码行**（指令携带 `line`）：同一行只在进入该行时命中一次，循环回边/跳转落地后重新进入；
-常量折叠后原行号被保留，断点仍落在对应源码行。
+常量折叠后原行号被保留，断点仍落在对应源码行。交互式会话在测试/宿主编排侧可阻塞等待暂停后按步进命令恢复，
+且会话暂停/终止快照可导出给界面、日志或外部调试器消费。
 
 ## 6. 测试守卫
 
@@ -101,4 +108,6 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
 - `ZCodeTableTest`（4）：码表整型与大端字节往返、opcode 编号、非法码表拒绝、engine manifest 管线元数据；
 - `ZLangDebugTest`（9）：行断点单次命中、函数断点变量与栈、循环多次命中、通配断点、单步、
   中止执行、compile 保留断点、优化后行号绑定、lastBreakFrame/clearBreakpoints；
+- `ZLangDebugSessionTest`（8）：暂停/恢复、Step Over/Into/Out、暂停期动态断点、中止、脚本错误终态、
+  非法控制调用、快照与历史 JSON 导出；zlang 模块合计 283 测试全绿；
 - kernel：`G4TreeParserTest`（6）＋`DynamicLexerTest`（15，含规则/Matcher 跨输入复用）＋全量 130 个测试全绿，支撑 G4 语法树与失败行定位。

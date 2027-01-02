@@ -12,6 +12,7 @@ import com.zifang.util.zlang.bytecode.ZOpcode;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,6 +68,7 @@ public final class ZVm {
     private StepHook stepHook;
     private boolean trace;
     private ZDebugFrame lastBreakFrame;
+    private volatile ZDebugSession debugSession;
 
     public ZVm(Map<String, Object> bindings) {
         this(bindings, null);
@@ -125,7 +127,9 @@ public final class ZVm {
     /** 注册断点：在指定函数（null=任意函数）的源码行上命中 */
     public ZVm addBreakpoint(String functionName, int line) {
         String key = functionName == null ? "*" : functionName;
-        breakpoints.computeIfAbsent(key, k -> new java.util.HashSet<>()).add(line);
+        synchronized (breakpoints) {
+            breakpoints.computeIfAbsent(key, k -> new java.util.HashSet<>()).add(line);
+        }
         return this;
     }
 
@@ -134,7 +138,9 @@ public final class ZVm {
     }
 
     public ZVm clearBreakpoints() {
-        breakpoints.clear();
+        synchronized (breakpoints) {
+            breakpoints.clear();
+        }
         return this;
     }
 
@@ -154,13 +160,42 @@ public final class ZVm {
     }
 
     public boolean hasBreakpoints() {
-        return !breakpoints.isEmpty();
+        synchronized (breakpoints) {
+            return !breakpoints.isEmpty();
+        }
+    }
+
+    /** 当前断点标签快照（如 {@code *:2}、{@code add:3}），供调试会话导出 */
+    public List<String> breakpointList() {
+        List<String> out = new ArrayList<>();
+        synchronized (breakpoints) {
+            for (Map.Entry<String, java.util.Set<Integer>> e : breakpoints.entrySet()) {
+                List<Integer> lines = new ArrayList<>(e.getValue());
+                Collections.sort(lines);
+                for (Integer line : lines) {
+                    out.add(e.getKey() + ":" + line);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 绑定交互式调试会话（由 ZDebugSession 构造时调用） */
+    void setDebugSession(ZDebugSession session) {
+        this.debugSession = session;
+    }
+
+    /** 断点命中时记录快照供 lastBreakFrame() 回看 */
+    void recordBreakFrame(ZDebugFrame snapshot) {
+        this.lastBreakFrame = snapshot;
     }
 
     /** 把已注册的断点/回调/跟踪开关复制到新 VM（ZLang.compile 重建 VM 时用） */
     public void copyDebugStateTo(ZVm target) {
-        for (Map.Entry<String, java.util.Set<Integer>> e : breakpoints.entrySet()) {
-            target.breakpoints.put(e.getKey(), new java.util.LinkedHashSet<>(e.getValue()));
+        synchronized (breakpoints) {
+            for (Map.Entry<String, java.util.Set<Integer>> e : breakpoints.entrySet()) {
+                target.breakpoints.put(e.getKey(), new java.util.LinkedHashSet<>(e.getValue()));
+            }
         }
         target.debugHook = this.debugHook;
         target.stepHook = this.stepHook;
@@ -296,11 +331,15 @@ public final class ZVm {
                 System.out.println("[zvm] " + frame.functionName + ":" + insn.line + " pc=" + frame.pc + " " + insn);
             }
             // 行边界命中断点：同一行内只在进入该行时触发一次；跳转（含循环回边）落地后视为重新进入
-            if (insn.line >= 0 && insn.line != prevLine && matchedBreakpoint(frame, insn.line)) {
+            boolean lineEntry = insn.line >= 0 && insn.line != prevLine;
+            boolean breakHit = lineEntry && matchedBreakpoint(frame, insn.line);
+            if (breakHit && debugSession == null) {
                 hookBreak(frame, depth);
             }
             prevLine = insn.line;
-            if (stepHook != null) {
+            if (debugSession != null) {
+                debugSession.onInstruction(frame, depth, insn.line, lineEntry, breakHit);
+            } else if (stepHook != null) {
                 stepHook.onStep(new ZDebugFrame(this, frame, insn.line, depth));
             }
             int execPc = frame.pc;
@@ -430,15 +469,17 @@ public final class ZVm {
     }
 
     private boolean matchedBreakpoint(ZFrame frame, int line) {
-        if (breakpoints.isEmpty()) {
-            return false;
+        synchronized (breakpoints) {
+            if (breakpoints.isEmpty()) {
+                return false;
+            }
+            java.util.Set<Integer> any = breakpoints.get("*");
+            if (any != null && any.contains(line)) {
+                return true;
+            }
+            java.util.Set<Integer> byFn = breakpoints.get(frame.functionName);
+            return byFn != null && byFn.contains(line);
         }
-        java.util.Set<Integer> any = breakpoints.get("*");
-        if (any != null && any.contains(line)) {
-            return true;
-        }
-        java.util.Set<Integer> byFn = breakpoints.get(frame.functionName);
-        return byFn != null && byFn.contains(line);
     }
 
     private void hookBreak(ZFrame frame, int depth) {
