@@ -113,6 +113,9 @@ public class ChartSeries {
      */
     public void addData(double value, String label) {
         data.add(value);
+        while (labels.size() < data.size() - 1) {
+            labels.add(String.valueOf(labels.size()));
+        }
         labels.add(label);
     }
 

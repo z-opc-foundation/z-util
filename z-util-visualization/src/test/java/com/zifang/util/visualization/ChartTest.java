@@ -10,288 +10,157 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 图表相关类的单元测试
+ * 图表相关类的单元测试（HTML/SVG 输出）
  */
 class ChartTest {
 
-    // ==================== ChartColors 测试 ====================
-
     @Test
-    void testChartColorsPaletteNotEmpty() {
+    void testChartColorsPaletteAndWrapAround() {
         assertNotNull(ChartColors.PALETTE);
         assertEquals(10, ChartColors.PALETTE.length);
-    }
-
-    @Test
-    void testChartColorsGetColor() {
-        assertNotNull(ChartColors.getColor(0));
-        assertNotNull(ChartColors.getColor(5));
+        assertTrue(ChartColors.getColor(0).startsWith("#"));
+        assertEquals(ChartColors.getColor(0), ChartColors.getColor(10));
+        assertEquals(ChartColors.getColor(1), ChartColors.getColor(11));
+        assertEquals(ChartColors.getColor(0), ChartColors.getColor(-10));
         assertNotNull(ChartColors.getColor(15));
     }
 
     @Test
-    void testChartColorsGetColorWrapAround() {
-        // 测试循环获取颜色
-        assertEquals(ChartColors.getColor(0), ChartColors.getColor(10));
-        assertEquals(ChartColors.getColor(1), ChartColors.getColor(11));
-    }
-
-    // ==================== ChartSeries 测试 ====================
-
-    @Test
-    void testChartSeriesConstructorWithName() {
-        ChartSeries series = new ChartSeries("TestSeries");
-        assertEquals("TestSeries", series.getName());
-        assertEquals(0, series.size());
-    }
-
-    @Test
-    void testChartSeriesConstructorWithNameAndData() {
-        List<Double> data = Arrays.asList(1.0, 2.0, 3.0);
-        ChartSeries series = new ChartSeries("TestSeries", data);
+    void testChartSeriesBasics() {
+        ChartSeries series = new ChartSeries("TestSeries", Arrays.asList(1.0, 2.0, 3.0));
         assertEquals("TestSeries", series.getName());
         assertEquals(3, series.size());
-    }
-
-    @Test
-    void testChartSeriesAddData() {
-        ChartSeries series = new ChartSeries("Test");
-        series.addData(1.5);
-        series.addData(2.5);
-        assertEquals(2, series.size());
-        assertEquals(1.5, series.getData(0));
-        assertEquals(2.5, series.getData(1));
-    }
-
-    @Test
-    void testChartSeriesAddDataWithLabel() {
-        ChartSeries series = new ChartSeries("Test");
-        series.addData(1.5, "label1");
-        series.addData(2.5, "label2");
-        assertEquals("label1", series.getLabel(0));
-        assertEquals("label2", series.getLabel(1));
-    }
-
-    @Test
-    void testChartSeriesGetLabelOutOfBounds() {
-        ChartSeries series = new ChartSeries("Test");
-        series.addData(1.0);
-        assertEquals("0", series.getLabel(0));
-        assertEquals("1", series.getLabel(1));
-    }
-
-    @Test
-    void testChartSeriesGetDataCopy() {
-        List<Double> data = new ArrayList<>();
-        data.add(1.0);
-        ChartSeries series = new ChartSeries("Test", data);
+        assertEquals(3.0, series.getMax());
+        assertEquals(1.0, series.getMin());
+        series.addData(4.5, "four");
+        assertEquals(4.5, series.getData(3));
+        assertEquals("four", series.getLabel(3));
+        assertEquals("9", series.getLabel(9));
         List<Double> copy = series.getData();
-        copy.add(2.0);
-        assertEquals(1, series.size());
-    }
-
-    @Test
-    void testChartSeriesClear() {
-        ChartSeries series = new ChartSeries("Test");
-        series.addData(1.0);
-        series.addData(2.0);
-        assertEquals(2, series.size());
+        copy.clear();
+        assertEquals(4, series.size());
         series.clear();
         assertEquals(0, series.size());
+        assertEquals(0.0, series.getMin());
+        assertEquals(0.0, series.getMax());
+        assertThrows(IndexOutOfBoundsException.class, () -> series.getData(0));
+        ChartSeries empty = new ChartSeries("e");
+        assertTrue(empty.getData().isEmpty());
+        assertTrue(empty.getLabels().isEmpty());
     }
 
     @Test
-    void testChartSeriesGetMax() {
-        ChartSeries series = new ChartSeries("Test", Arrays.asList(1.0, 5.0, 3.0, 2.0));
-        assertEquals(5.0, series.getMax());
+    void testChartBaseValidationAndHtmlEscaping() {
+        BarChart chart = new BarChart("<T&B>", 400, 300);
+        assertEquals("<T&B>", chart.getTitle());
+        assertEquals(400, chart.getCanvasWidth());
+        assertEquals(300, chart.getCanvasHeight());
+        LineChart defaultSize = new LineChart(null);
+        assertEquals("", defaultSize.getTitle());
+        assertEquals(800, defaultSize.getCanvasWidth());
+        assertEquals(600, defaultSize.getCanvasHeight());
+        assertThrows(IllegalArgumentException.class, () -> new BarChart("t", 0, 10));
+        assertThrows(IllegalArgumentException.class, () -> new BarChart("t", 10, -1));
+        String svg = chart.toSvg();
+        assertTrue(svg.startsWith("<svg "));
+        assertTrue(svg.contains("&lt;T&amp;B&gt;"));
+        String html = chart.toHtml();
+        assertTrue(html.contains("<!DOCTYPE html>"));
+        assertTrue(html.contains("<title>&lt;T&amp;B&gt;</title>"));
+        assertTrue(html.contains(svg));
+        assertEquals(html, chart.render());
+        assertTrue(html.contains(" charset=\"UTF-8\""));
+        Chart.pause(1);
     }
 
     @Test
-    void testChartSeriesGetMaxEmpty() {
-        ChartSeries series = new ChartSeries("Test");
-        assertEquals(0, series.getMax());
-    }
-
-    @Test
-    void testChartSeriesGetMin() {
-        ChartSeries series = new ChartSeries("Test", Arrays.asList(1.0, 5.0, 3.0, 2.0));
-        assertEquals(1.0, series.getMin());
-    }
-
-    @Test
-    void testChartSeriesGetMinEmpty() {
-        ChartSeries series = new ChartSeries("Test");
-        assertEquals(0, series.getMin());
-    }
-
-    @Test
-    void testChartSeriesGetDataIndexOutOfBounds() {
-        ChartSeries series = new ChartSeries("Test");
-        series.addData(1.0);
-        assertThrows(IndexOutOfBoundsException.class, () -> series.getData(5));
-    }
-
-    // ==================== LineChart 测试 ====================
-
-    @Test
-    void testLineChartConstructor() {
-        LineChart chart = new LineChart("Test Chart", 800, 600);
-        assertEquals(800, chart.getCanvasWidth());
-        assertEquals(600, chart.getCanvasHeight());
-    }
-
-    @Test
-    void testLineChartDefaultConstructor() {
-        LineChart chart = new LineChart("Test Chart");
-        assertEquals(800, chart.getCanvasWidth());
-        assertEquals(600, chart.getCanvasHeight());
-    }
-
-    @Test
-    void testLineChartAddSeries() {
-        LineChart chart = new LineChart("Test");
-        ChartSeries series = new ChartSeries("Series1", Arrays.asList(1.0, 2.0, 3.0));
-        chart.addSeries(series);
+    void testBarChartSvg() {
+        BarChart chart = new BarChart("Sales", 600, 400);
+        chart.setAxisLabels("Month", "Amount");
+        ChartSeries s1 = new ChartSeries("A");
+        s1.addData(10, "Jan");
+        s1.addData(20, "Feb");
+        ChartSeries s2 = new ChartSeries("B", Arrays.asList(5.0, 15.0));
+        chart.addSeries(s1);
+        chart.addSeries(s2);
+        chart.addData("C", 7);
+        String svg = chart.toSvg();
+        assertTrue(svg.contains("Sales"));
+        assertTrue(svg.contains("Month"));
+        assertTrue(svg.contains("Amount"));
+        assertTrue(svg.contains("Jan"));
+        assertTrue(svg.contains("Feb"));
+        assertTrue(svg.contains(ChartColors.getColor(0)));
+        assertTrue(svg.contains(ChartColors.getColor(1)));
+        assertTrue(svg.contains("<rect "));
+        assertTrue(svg.contains("stroke=\"#e5e7eb\""));
         chart.clear();
+        assertTrue(chart.toSvg().contains("No data"));
+        BarChart empty = new BarChart("Empty");
+        assertTrue(empty.toSvg().contains("No data"));
+        BarChart negative = new BarChart("Neg");
+        negative.addSeries("n", Arrays.asList(-5.0, 5.0));
+        assertTrue(negative.toSvg().contains("<rect "));
     }
 
     @Test
-    void testLineChartAddSeriesWithNameAndData() {
-        LineChart chart = new LineChart("Test");
-        chart.addSeries("Series1", Arrays.asList(1.0, 2.0, 3.0));
-        chart.clear();
+    void testLineChartSvg() {
+        LineChart chart = new LineChart("Trend", 600, 400);
+        chart.setAxisLabels("Time", "Value");
+        chart.addSeries("S1", Arrays.asList(1.0, 4.0, 2.0));
+        chart.addSeries("S2", Arrays.asList(3.0, 2.0, 5.0));
+        String svg = chart.toSvg();
+        assertTrue(svg.contains("Trend"));
+        assertTrue(svg.contains("Time"));
+        assertTrue(svg.contains("Value"));
+        assertTrue(svg.contains("<polyline "));
+        assertTrue(svg.contains("<circle "));
+        assertTrue(svg.contains("S1"));
+        assertTrue(svg.contains("S2"));
+        assertTrue(svg.contains(">0<"));
+        assertTrue(svg.contains(">2<"));
+        LineChart single = new LineChart("Single", 300, 200);
+        single.addData("only", 5.0);
+        assertTrue(single.toSvg().contains("<circle "));
+        LineChart empty = new LineChart("Empty");
+        assertTrue(empty.toSvg().contains("No data"));
     }
 
     @Test
-    void testLineChartAddData() {
-        LineChart chart = new LineChart("Test");
-        chart.addData("Series1", 1.0);
-        chart.addData("Series1", 2.0);
-        chart.clear();
-    }
-
-    @Test
-    void testLineChartSetAxisLabels() {
-        LineChart chart = new LineChart("Test");
-        chart.setAxisLabels("X Axis", "Y Axis");
-        chart.clear();
-    }
-
-    @Test
-    void testLineChartClear() {
-        LineChart chart = new LineChart("Test");
-        chart.addData("Series1", 1.0);
-        chart.clear();
-    }
-
-    // ==================== BarChart 测试 ====================
-
-    @Test
-    void testBarChartConstructor() {
-        BarChart chart = new BarChart("Test Chart", 800, 600);
-        assertEquals(800, chart.getCanvasWidth());
-        assertEquals(600, chart.getCanvasHeight());
-    }
-
-    @Test
-    void testBarChartDefaultConstructor() {
-        BarChart chart = new BarChart("Test Chart");
-        assertEquals(800, chart.getCanvasWidth());
-        assertEquals(600, chart.getCanvasHeight());
-    }
-
-    @Test
-    void testBarChartAddSeries() {
-        BarChart chart = new BarChart("Test");
-        ChartSeries series = new ChartSeries("Series1", Arrays.asList(1.0, 2.0, 3.0));
-        chart.addSeries(series);
-        chart.clear();
-    }
-
-    @Test
-    void testBarChartAddData() {
-        BarChart chart = new BarChart("Test");
-        chart.addData("Series1", 1.0);
-        chart.addData("Series1", 2.0);
-        chart.clear();
-    }
-
-    @Test
-    void testBarChartSetAxisLabels() {
-        BarChart chart = new BarChart("Test");
-        chart.setAxisLabels("X Axis", "Y Axis");
-        chart.clear();
-    }
-
-    @Test
-    void testBarChartClear() {
-        BarChart chart = new BarChart("Test");
-        chart.addData("Series1", 1.0);
-        chart.clear();
-    }
-
-    // ==================== NetworkGraph 测试 ====================
-
-    @Test
-    void testNetworkGraphConstructor() {
-        NetworkGraph graph = new NetworkGraph("Test Graph", 800, 600);
-        assertEquals(800, graph.getCanvasWidth());
-        assertEquals(600, graph.getCanvasHeight());
-    }
-
-    @Test
-    void testNetworkGraphDefaultConstructor() {
-        NetworkGraph graph = new NetworkGraph("Test Graph");
-        assertEquals(800, graph.getCanvasWidth());
-        assertEquals(600, graph.getCanvasHeight());
-    }
-
-    @Test
-    void testNetworkGraphAddLayer() {
-        NetworkGraph graph = new NetworkGraph("Test");
-        graph.addLayer(0, 4, "Input");
-        graph.addLayer(1, 6, "Hidden");
-        graph.addLayer(2, 2, "Output");
+    void testNetworkGraphSvg() {
+        NetworkGraph graph = new NetworkGraph("Net", 600, 400);
+        graph.addLayer(0, 3, "Input");
+        graph.addLayer(1, 2, "Hidden");
+        graph.addLayer(2, 1, "Output");
+        graph.setLayerActivations(0, Arrays.asList(0.0, 0.5, 1.0));
+        graph.setNodeRadius(15);
+        String svg = graph.toSvg();
+        assertTrue(svg.contains("Net"));
+        assertTrue(svg.contains("Input"));
+        assertTrue(svg.contains("Hidden"));
+        assertTrue(svg.contains("Output"));
+        assertTrue(svg.contains("<line "));
+        assertTrue(svg.contains("<circle "));
+        assertTrue(svg.contains("hsl(240,70%,50%)"));
+        assertTrue(svg.contains("hsl(0,70%,50%)"));
+        assertTrue(svg.contains("r=\"15\""));
         graph.clear();
-    }
-
-    @Test
-    void testNetworkGraphAddLayerAutoAppend() {
-        NetworkGraph graph = new NetworkGraph("Test");
-        graph.addLayer(4, "Input");
-        graph.addLayer(6, "Hidden");
-        graph.clear();
-    }
-
-    @Test
-    void testNetworkGraphSetNodeRadius() {
-        NetworkGraph graph = new NetworkGraph("Test");
-        graph.setNodeRadius(30);
-        graph.clear();
-    }
-
-    @Test
-    void testNetworkGraphSetLayerActivations() {
-        NetworkGraph graph = new NetworkGraph("Test");
-        graph.addLayer(0, 4, "Input");
-        graph.setLayerActivations(0, Arrays.asList(0.1, 0.5, 0.9, 0.3));
-        graph.clear();
-    }
-
-    @Test
-    void testNetworkGraphClear() {
-        NetworkGraph graph = new NetworkGraph("Test");
-        graph.addLayer(4, "Input");
-        graph.clear();
-    }
-
-    // ==================== ChartFrame 抽象类测试 ====================
-
-    @Test
-    void testChartFramePause() {
-        long start = System.currentTimeMillis();
-        ChartFrame.pause(50);
-        long elapsed = System.currentTimeMillis() - start;
-        assertTrue(elapsed >= 40);
+        assertTrue(graph.toSvg().contains("No network data"));
+        graph.addLayer(0, 1, "L0");
+        graph.addLayer(1, 0, "L1");
+        graph.setLayerActivations(0, null);
+        assertTrue(graph.toSvg().contains("<circle "));
+        assertThrows(IllegalArgumentException.class, () -> graph.addLayer(-1, 2, "x"));
+        assertThrows(IllegalArgumentException.class, () -> graph.setNodeRadius(0));
+        assertThrows(IllegalArgumentException.class, () -> graph.setLayerActivations(9, List.of()));
+        NetworkGraph empty = new NetworkGraph("Empty");
+        assertTrue(empty.toSvg().contains("No network data"));
+        List<Double> act = new ArrayList<>();
+        act.add(0.25);
+        NetworkGraph copy = new NetworkGraph("Copy");
+        copy.addLayer(1, "In");
+        copy.setLayerActivations(0, act);
+        act.clear();
+        assertTrue(copy.toSvg().contains("0.25"));
     }
 }

@@ -11,22 +11,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <name>z-util :: visualization</name>
-    <description>Swing charts: bar/line/network + algorithm visualizers</description>
+    <description>HTML/SVG charts (bar/line/network) + HTTP visualization server, zero Swing/AWT, zero third-party deps</description>
 
     <artifactId>z-util-visualization</artifactId>
-
-    <properties>
-        <!-- 2027-01-01 板块定位调整：Swing 可视化属演示性质，业务侧使用率低，
-             按 owners 决定跳过测试运行（测试代码保留、仍参与编译以拦截 API 漂移；
-             需要恢复测试时删除本属性即可）。 -->
-        <skipTests>true</skipTests>
-    </properties>
-
-    <dependencies>
-        <dependency>
-            <groupId>io.github.yuku123</groupId>
-            <artifactId>z-util-ml</artifactId>
-            <version>${revision}</version>
-        </dependency>
-    </dependencies>
 </project>

@@ -48,7 +48,7 @@ z-util/
 │   ├── z-util-parser-properties/
 │   └── z-util-parser-proto/      #   ProtoParser / ProtoG4Parser
 ├── z-util-flow/                  # 内存工作流工具包（DAG + BPMN 解析 + 状态机/token runtime）
-├── z-util-visualization/         # Swing 图表与算法可视化
+├── z-util-visualization/         # HTML/SVG 图表 + HTTP 渲染服务（零 Swing/AWT）
 ├── z-util-db/                  # 数据源注册 + 动态查询 + 内存 SQL + ORM + 读写分离/分片/分布式事务 + 自研 ZPoolDataSource
 ├── z-util-http/                  # HTTP 聚合壳 + 四个子件（根 <modules> 直接列出四子件）
 │   ├── z-util-http-common/       #   公共注解 + 请求/响应对象定义（零内部依赖）
@@ -140,7 +140,7 @@ cron 解析与下次触发同在 core 的 `time.cron` 包：`CronExpression`（`
 | `z-util-distribute` | `SnowflakeIdWorker` / `SegmentIdGenerator` / `NanoId` / `UuidV7` |
 | `z-util-cli` | `CLI` / `CommandLine` / `DefaultParser` / `OptionGroup` / `HelpFormatter` |
 | `z-util-ch` | `ChineseTextUtil` / `IdcardUtil` / `MoneyUtil` / `NumberChineseUtil` / `WeekUtil` |
-| `z-util-visualization` | Swing 图表与算法可视化（`chart.*` / `swing.AlgoVisualizer`） |
+| `z-util-visualization` | HTML/SVG 图表 + HTTP 渲染服务（`chart.*` / `server.VisualizationServer`，零 Swing/AWT） |
 | `z-util-doc` | 纯 JDK 文档读写（`doc-define` 通用层 + txt/docx/pdf/xlsx/pptx/ppt/xls/ole/rtf/odf/html/epub/word 子件；xlsx/docx/pptx/pdf 均带零依赖写入器），零 POI/PDFBox |
 | `z-util-coder` | 编译期代码生成：Lombok 性质特性集 + MapStruct 性质转换集（7 个子件） |
 | `z-util-devops-git` | JGit / Shell 的 Git 能力 + 自研 GitHub REST 封装（JDK HttpClient，github-api 已退场） |
