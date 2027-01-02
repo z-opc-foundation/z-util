@@ -102,7 +102,7 @@ z-util/
 
 - **kernel**：自研词法 / 语法 / AST，运行时可动态加载 `.g4` 语法文件（`DynamicLexer` / `G4TreeParser`）；
 - **expr**：5 个引擎各管一种语言、**彼此不共用 SPI**：`zlang`（自研 ZScript，主力，词法 `ZlangLexer.g4` + 语法
-  `ZlangParser.g4` 均 G4 驱动，`ZHandler` 枚举逐语法点产 `ZOpcode` 指令，`ZOptimizer` 多趟优化，`ZVm` 栈式执行含行断点/单步调试；
+  `ZlangParser.g4` 均 G4 驱动，`ZHandler` 枚举逐语法点产 `ZOpcode` 指令，`ZOptimizer` 多趟优化，`ZChunk.codeTable()`/`ZCodeTable` 导出码表，`ZVm` 栈式执行含行断点/单步调试；
   AI-friendly：`require`/`ensure` 契约、`check` 断言、`caps` 能力声明、`intent` 意图、结构化诊断 `toDiagnostic()`、`ZLang.manifest()` 机器可读清单，见 `12-zlang-ai-friendly.md`；
   表达式模式 `ZEvaluator` / `ZExpression`、对象整形 `ZShapeEngine` / `ShapeFunction` / `GroupAgg` / `TableSource` 与 `query(sql, tables?)` / `shape(spec, input?, tables?)` 同在一门语言内，见 `13-dsl-fusion.md`）、
   `ExpressionEngine`（自研 JS 引擎雏形）、`VirtualTableEngine`（内存 SQL）；

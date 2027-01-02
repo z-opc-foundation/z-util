@@ -18,6 +18,17 @@ public class ZTokenizer {
 
     private static final String LEXER_G4 = "ZlangLexer.g4";
     private static volatile String cachedG4Text;
+    /**
+     * 每线程复用一份已加载 ZlangLexer.g4 的 DynamicLexer：
+     * G4 文本解析与正则编译只在首次使用时做一次，后续 tokenize 仅 setInput/tokenize；
+     * DynamicLexer 实例非线程安全，故用 ThreadLocal 隔离。
+     */
+    private static final ThreadLocal<com.zifang.util.dsl.g4.DynamicLexer> LEXER =
+            ThreadLocal.withInitial(() -> {
+                com.zifang.util.dsl.g4.DynamicLexer lexer = new com.zifang.util.dsl.g4.DynamicLexer();
+                lexer.loadG4(getOrLoadG4Text());
+                return lexer;
+            });
 
     private final String src;
 
@@ -381,8 +392,7 @@ public class ZTokenizer {
 
     private static java.util.List<com.zifang.util.dsl.token.Token> dynamicTokenize(String text) {
         try {
-            com.zifang.util.dsl.g4.DynamicLexer lexer = new com.zifang.util.dsl.g4.DynamicLexer();
-            lexer.loadG4(getOrLoadG4Text());
+            com.zifang.util.dsl.g4.DynamicLexer lexer = LEXER.get();
             lexer.setInput(text);
             return lexer.tokenize();
         } catch (ZLangException e) {

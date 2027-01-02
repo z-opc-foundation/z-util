@@ -61,7 +61,7 @@ ZChunk（code + constants + names）
 ZOptimizer 多趟不动点            常量折叠 → 分支化简 → 跳转线程化 → 死代码消除 → 窥孔
   │  所有改写经 splice 同步重映射跳转目标（含 ITER_NEXT）
   ▼
-ZVm 栈式虚拟机                     逐指令执行 ZOpcode（48 个枚举；含 ASSERT 契约/断言校验）；帧/词法链/闭包/异常行号
+ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举；含 ASSERT 契约/断言校验）；帧/词法链/闭包/异常行号
   │  调试面：行断点（按行进入触发一次）、函数断点、单步回调、ZDebugFrame 快照
   ▼
 执行结果
@@ -71,6 +71,11 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（48 个枚举�
   新增语法点 = **改 g4 增规则 + 加 ZHandler 常量**，VM 指令集不变时无需改 `ZVm`。
 - 底层最小指令集完全枚举：`ZOpcode` 50 个，编码统一为 `(opcode, a, b, line)`；
   `a` 为常量/名字池下标或跳转目标或计数，`b` 为调用参数个数，`line` 为源码行号（调试/报错定位）。
+- 码表：`ZChunk.codeTable()` 导出 `ZCodeTable`，每条指令固定 4 个 int（`opcode.code()`/`a`/`b`/`line`），
+  支持 `toWordArray()/fromWords(int[])` 与 `toByteArray()/fromBytes(byte[])`（大端 4 字节/int）无损往返，
+  `instructions()` 还原为 `ZInsn` 列表；`ZOpcode.code()/of(int)` 提供码表编号映射。
+- 性能：`ZTokenizer` 通过 `ThreadLocal<DynamicLexer>` 每线程复用已加载 `ZlangLexer.g4` 的词法器（G4 解析与规则正则编译只做一次）；
+  `DynamicLexer` 按规则声明顺序缓存规则名与 `Matcher`，每个 token 仅 `reset/region` 复用，不再重复遍历 Map 与创建 Matcher。
 - 后续演进（2027-01-01 脚本执行五件套：try/catch/finally、switch、import 模块、执行预算、对象整形算子与聚合原生化（13 整形内置 + 7 聚合内置））见 `14-zlang-script-execution.md`；`ZHandler` 39→43、`ZOpcode` 48→50、内置白名单 40→60。
 - 优化可观察：`1 + 2 * 3` 被常量折叠成单条 `CONST 7`；`if false {...}` 死分支清除后结果不变。
 
@@ -92,7 +97,8 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（48 个枚举�
 ## 6. 测试守卫
 
 - `ZLangTest`（22）＋ `CrossEngineParityTest`（39 场景 zlang/groovy/lua 三引擎对拍）保持全绿；
-- `ZLangPipelineTest`（14）：管线/枚举指令/常量折叠/优化幂等/8 项语法糖/语法错误中文消息；
+- `ZLangPipelineTest`（15）：管线/枚举指令/常量折叠/优化幂等/8 项语法糖/语法错误中文消息/复用词法器重复编译；
+- `ZCodeTableTest`（4）：码表整型与大端字节往返、opcode 编号、非法码表拒绝、engine manifest 管线元数据；
 - `ZLangDebugTest`（9）：行断点单次命中、函数断点变量与栈、循环多次命中、通配断点、单步、
   中止执行、compile 保留断点、优化后行号绑定、lastBreakFrame/clearBreakpoints；
-- kernel：`G4TreeParserTest`（6）＋既有 118 个测试全绿，支撑 G4 语法树与失败行定位。
+- kernel：`G4TreeParserTest`（6）＋`DynamicLexerTest`（15，含规则/Matcher 跨输入复用）＋全量 130 个测试全绿，支撑 G4 语法树与失败行定位。

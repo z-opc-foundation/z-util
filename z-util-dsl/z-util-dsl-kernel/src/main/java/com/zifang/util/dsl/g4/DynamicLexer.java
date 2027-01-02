@@ -48,6 +48,9 @@ public class DynamicLexer implements Lexer {
     private int nextTypeId;
     // 解析结果
     private List<Token> tokens;
+    // 按声明顺序缓存规则名与 Matcher，避免每个 token 重复遍历 Map、重复创建 Matcher
+    private final List<String> patternNames = new ArrayList<>();
+    private final List<Matcher> matchers = new ArrayList<>();
     // 是否保留空白（关闭词法层对 ' '、'\t'、'\r' 的预跳过，默认 false 保持向后兼容）
     private boolean preserveWhitespace;
 
@@ -75,6 +78,8 @@ public class DynamicLexer implements Lexer {
         fragmentRules.clear();
         lexerRules.clear();
         hiddenTokenNames.clear();
+        patternNames.clear();
+        matchers.clear();
         nextTypeId = 1;
         tokens = null;
 
@@ -125,11 +130,15 @@ public class DynamicLexer implements Lexer {
             tokenDefinitions.add(def);
 
             // 编译正则表达式
+            Pattern compiled;
             try {
-                compiledPatterns.put(rule.getName(), Pattern.compile(pattern));
+                compiled = Pattern.compile(pattern);
+                compiledPatterns.put(rule.getName(), compiled);
             } catch (Exception e) {
                 throw new RuntimeException("Failed to compile pattern for rule: " + rule.getName() + ", pattern: " + pattern, e);
             }
+            patternNames.add(rule.getName());
+            matchers.add(compiled.matcher(""));
 
             tokenTypeMap.put(rule.getName(), nextTypeId++);
         }
@@ -591,20 +600,18 @@ public class DynamicLexer implements Lexer {
         int bestLength = -1;
         int inputLength = input.length();
 
-        for (Map.Entry<String, Pattern> entry : compiledPatterns.entrySet()) {
-            String tokenType = entry.getKey();
-            Pattern pattern = entry.getValue();
-
-            // 用 region 从当前位置匹配，避免每次 substring 造成 O(n^2) 拷贝
-            Matcher matcher = pattern.matcher(input);
-            matcher.region(pos, inputLength);
+        for (int i = 0; i < patternNames.size(); i++) {
+            // 复用 Matcher（本类实例本身非线程安全，逐 token 单线程使用）：只重置输入与 region，
+            // 避免每个 token 为每条规则创建 Matcher 的分配开销
+            Matcher matcher = matchers.get(i);
+            matcher.reset(input).region(pos, inputLength);
             if (matcher.lookingAt()) {
                 int end = matcher.end();
                 int matchedLength = end - pos;
                 // 找最长匹配；长度相等时保留先出现的规则（保持keyword优先于同长度Identifier）
                 if (matchedLength > bestLength) {
                     bestLength = matchedLength;
-                    bestTokenType = tokenType;
+                    bestTokenType = patternNames.get(i);
                     bestEndPos = end;
                 }
             }

@@ -90,6 +90,11 @@ public final class ZChunk {
         return Collections.unmodifiableList(code);
     }
 
+    /** 导出当前指令流的扁平码表（opcode 编号 + a + b + line），用于字节码检查与持久化 */
+    public ZCodeTable codeTable() {
+        return ZCodeTable.of(this);
+    }
+
     public String disassemble() {
         StringBuilder sb = new StringBuilder();
         for (int pc = 0; pc < code.size(); pc++) {

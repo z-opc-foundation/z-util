@@ -1,5 +1,7 @@
 package com.zifang.util.zlang;
 
+import com.zifang.util.zlang.bytecode.ZOpcode;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -30,6 +32,9 @@ public final class ZLangManifest {
         out.put("engine", "z-util-expr-zlang");
         out.put("manifestVersion", VERSION);
         out.put("modes", Arrays.asList("expression", "script"));
+        out.put("pipeline", Arrays.asList("g4-lexer", "g4-parser", "ZHandler", "ZOpcode", "ZOptimizer", "ZVm"));
+        out.put("handlers", ZHandler.values().length);
+        out.put("opcodes", ZOpcode.values().length);
         out.put("capabilities", new ArrayList<>(ZCapabilities.KNOWN));
         Map<String, Object> sandbox = new LinkedHashMap<>();
         sandbox.put("expressionHostAccess", false);
@@ -51,6 +56,9 @@ public final class ZLangManifest {
         sb.append("{\"language\":\"zlang\",\"engine\":\"z-util-expr-zlang\"");
         sb.append(",\"manifestVersion\":").append(VERSION);
         sb.append(",\"modes\":[\"expression\",\"script\"]");
+        sb.append(",\"pipeline\":[\"g4-lexer\",\"g4-parser\",\"ZHandler\",\"ZOpcode\",\"ZOptimizer\",\"ZVm\"]");
+        sb.append(",\"handlers\":").append(ZHandler.values().length);
+        sb.append(",\"opcodes\":").append(ZOpcode.values().length);
         sb.append(",\"capabilities\":[");
         boolean first = true;
         for (String cap : ZCapabilities.KNOWN) {

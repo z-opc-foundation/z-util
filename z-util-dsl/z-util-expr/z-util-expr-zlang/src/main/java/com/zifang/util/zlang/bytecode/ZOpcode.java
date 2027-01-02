@@ -126,5 +126,19 @@ public enum ZOpcode {
     /** 弹出栈顶写入当前帧 lastValue（表达式语句） */
     SET_LAST,
     /** 返回当前帧 lastValue（隐式返回/程序结束） */
-    RETURN_LAST
+    RETURN_LAST;
+
+    /** 码表编号：按枚举声明顺序从 0 连续编号，供 ZCodeTable 整型/字节编码使用 */
+    public int code() {
+        return ordinal();
+    }
+
+    /** 按码表编号还原操作码；越界抛 IllegalArgumentException */
+    public static ZOpcode of(int code) {
+        ZOpcode[] all = values();
+        if (code < 0 || code >= all.length) {
+            throw new IllegalArgumentException("非法 ZOpcode 码表编号: " + code);
+        }
+        return all[code];
+    }
 }

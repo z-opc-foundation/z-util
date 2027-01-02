@@ -13,7 +13,7 @@
 | `ZLangSandbox` | 统一入口：`eval(source, params)` 表达式模式（默认 `hostAccess=false`，禁止类型引用/构造器/宿主反射，仅保留只读数据访问与常用集合/字符串方法）；`eval(..., timeoutMs)` 墙钟超时；`runScript(source, params)` / `runScript(..., timeoutMs)` 脚本模式（VM 执行预算 `timeoutMillis`）；`ZLangSandbox(boolean hostAccess)` 可显式放宽 |
 | `ZLangSecurityException` | 沙箱/能力拦截统一异常，`code()` 默认 `E_SANDBOX` |
 | `ZLangTimeoutException` | 超时/中断统一异常 |
-| `ZLangManifest` | `of(sourceCode)` 调 `ZLang.compile(sourceCode).manifest()`；`engine()` 输出 engine 级清单（language=zlang、engine=z-util-expr-zlang、manifestVersion=1、modes=[expression,script]、capabilities=ZCapabilities.KNOWN、sandbox 策略、diagnosticCodes）；`engineJson()` 输出 JSON |
+| `ZLangManifest` | `of(sourceCode)` 调 `ZLang.compile(sourceCode).manifest()`；`engine()` 输出 engine 级清单（language=zlang、engine=z-util-expr-zlang、manifestVersion=1、modes=[expression,script]、pipeline=[g4-lexer,g4-parser,ZHandler,ZOpcode,ZOptimizer,ZVm]、handlers=ZHandler 常量数、opcodes=ZOpcode 常量数、capabilities=ZCapabilities.KNOWN、sandbox 策略、diagnosticCodes）；`engineJson()` 输出 JSON |
 | `ZLangDiagnostics` | `of(Throwable)` 结构化诊断 Map：`ZLangException` 走 `toDiagnostic()`（severity=error），`ZLangSecurityException` 归 `E_SANDBOX` 并附 caps 提示，`ZLangTimeoutException` 归 `E_TIMEOUT`，其他归 `E_RUNTIME` |
 
 失败翻译规则（`ZLangSandbox.translate`）：沿 cause 链检查所有 `ZLangException`；

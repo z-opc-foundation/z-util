@@ -159,4 +159,14 @@ public class ZLangPipelineTest {
                 () -> ZLang.create().eval("x = "));
         assertTrue(bad.getMessage().contains("语法错误"), bad.getMessage());
     }
+
+    @Test
+    public void repeatedCompilesResetReusedG4LexerState() {
+        ZLang lang = ZLang.create();
+        for (int i = 0; i < 5; i++) {
+            assertEquals(i + 1, lang.eval("x = " + i + "; x + 1"));
+        }
+        assertEquals("hi z", lang.eval("name = \"z\"; \"hi {name}\""));
+        assertEquals(6, lang.eval("fn f(n) { return n * 2 }\nf(3)"));
+    }
 }

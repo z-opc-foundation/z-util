@@ -274,4 +274,33 @@ public class DynamicLexerTest {
 
         assertNotNull(lexer.getTokenReader());
     }
+
+    @Test
+    public void reusesCompiledRulesAndMatchersAcrossInputs() {
+        DynamicLexer lexer = new DynamicLexer();
+        String g4 = "lexer grammar Test;\n" +
+                "ID : [a-z]+ ;\n" +
+                "NUM : [0-9]+ ;\n" +
+                "SPACE : [ \\t\\n]+ -> channel(HIDDEN);\n";
+        lexer.loadG4(g4);
+
+        lexer.setInput("abc 123");
+        List<Token> first = lexer.tokenize();
+        assertEquals(2, first.size());
+        assertEquals("abc", first.get(0).getText());
+        assertEquals("123", first.get(1).getText());
+
+        lexer.setInput("xyz 456");
+        List<Token> second = lexer.tokenize();
+        assertEquals(2, second.size());
+        assertEquals("xyz", second.get(0).getText());
+        assertEquals("456", second.get(1).getText());
+        assertEquals(1, second.get(0).getLine());
+
+        lexer.setInput("abc 123");
+        List<Token> third = lexer.tokenize();
+        assertEquals(2, third.size());
+        assertEquals("abc", third.get(0).getText());
+        assertEquals("123", third.get(1).getText());
+    }
 }
