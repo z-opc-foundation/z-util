@@ -11,11 +11,18 @@
     <modelVersion>4.0.0</modelVersion>
 
     <name>z-util :: http-core</name>
-    <description>HttpExecutor + HttpExecutionResult + SSE + curl parser + request POJOs</description>
+    <description>HttpExecutor + SSE + curl parser (request/response models live in z-util-http-common)</description>
 
     <artifactId>z-util-http-core</artifactId>
 
     <dependencies>
+        <!-- 公共注解与请求/响应对象定义（零内部依赖，不会经此传递 z-util-core / z-util-aop） -->
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-http-common</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
         <!-- SLF4J 日志门面（HttpExecutor 用 LoggerFactory） -->
         <dependency>
             <groupId>org.slf4j</groupId>

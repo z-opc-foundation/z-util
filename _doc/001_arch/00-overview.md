@@ -24,14 +24,14 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 `z-util-coder-it` 为纯测试载体不发布、不进 DM，其余已发布 jar 均在其中）。
 
 **盘面实测：** 仓内共 **100** 个 `pom.xml`（根 1 + 模块 99），其中 **89** 个 `packaging=jar`、
-**10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **33** 个条目。
+**10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **34** 个条目。
 Java 源共 **2,567** 个（`src/main/java` 下 1,653、`src/test/java` 下 914）。
 
 ## 2. 模块架构
 
 ```
 z-util/
-├── pom.xml                       # 聚合根：无 parent，revision=1.2.23，<modules> 33 条
+├── pom.xml                       # 聚合根：无 parent，revision=1.2.23，<modules> 34 条
 ├── z-util-core/                  # 基础件：集合/字符串/IO/并发/加密/JWT/限流/熔断/Guava 风格 lang 工具
 ├── z-util-media/                 # 图像/Captcha/GIF/二维码
 ├── z-util-dsl/                   # 语言处理家族（pom 聚合：kernel + expr）
@@ -54,7 +54,8 @@ z-util/
 ├── z-util-flow/                  # 内存工作流工具包（DAG + BPMN 解析 + 状态机/token runtime）
 ├── z-util-visualization/         # Swing 图表与算法可视化
 ├── z-util-jdbc/                  # 数据源注册 + 动态查询 + 内存 SQL + ORM + 读写分离/分片/分布式事务 + 自研 ZPoolDataSource
-├── z-util-http/                  # HTTP 聚合壳 + 三个子件（根 <modules> 直接列出三子件）
+├── z-util-http/                  # HTTP 聚合壳 + 四个子件（根 <modules> 直接列出四子件）
+│   ├── z-util-http-common/       #   公共注解 + 请求/响应对象定义（零内部依赖）
 │   ├── z-util-http-core/         #   JDK HttpClient 执行器 / curl 解析 / SSE
 │   ├── z-util-http-proxy/        #   注解式声明 + JDK 动态代理
 │   └── z-util-http-server/       #   JDK com.sun.net.httpserver 简易服务
@@ -174,10 +175,10 @@ ASM、POI / PDFBox、MyBatis、pinyin4j、github-api、kryo、JUnit4 / vintage-e
 
 ## 5. 技术特点
 
-1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，124 条
+1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，121 条
    `dependencyManagement` 全部自供；发布出去的根 pom 在 repo1 可被任何消费者独立解析。
-   DM 集合 = 已发布集合：99 条自家构件（89 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
-2. **聚合件 10 个、jar 件 91 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
+   DM 集合 = 已发布集合：97 条自家构件（87 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
+2. **聚合件 10 个、jar 件 89 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
    `-coder` / `-doc` / `-msg` / `-devops` / `-all` 只做模块编排，不产 jar。
 3. **自研优先的运行时栈**：HTTP 客户端（JDK HttpClient 封装）、JSON（`parser-json`）、连接池
    （`ZPoolDataSource`）、字节码（`z-util-bc`）、文档解析（`z-util-doc`）、脚本语言（ZScript）
@@ -213,8 +214,9 @@ z-util/
 │   └── … csv / toml / ini / properties / proto
 ├── z-util-flow/src/main/java/com/zifang/util/flow/
 ├── z-util-http/
-│   ├── z-util-http-core/src/main/java/com/zifang/util/http/{base,client,parser,sse}/
-│   ├── z-util-http-proxy/src/main/java/com/zifang/util/http/client/
+│   ├── z-util-http-common/src/main/java/com/zifang/util/http/{base,client}/
+│   ├── z-util-http-core/src/main/java/com/zifang/util/http/{client,parser,sse}/
+│   ├── z-util-http-proxy/src/main/java/com/zifang/util/http/{base,client}/
 │   └── z-util-http-server/src/main/java/com/zifang/util/http/server/
 ├── z-util-jdbc/src/main/java/com/zifang/util/db/                       # 包名是 db 不是 jdbc
 ├── z-util-pattern/z-util-pattern-*/src/main/java/com/zifang/util/pattern/<模式名>/

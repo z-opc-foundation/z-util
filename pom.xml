@@ -200,8 +200,10 @@
         <module>z-util-visualization</module>
         <module>z-util-jdbc</module>
         <module>z-util-http</module>
-        <!-- z-util-http 三拆 (2026-10-10, FT 反馈)：core=执行器/SSE/curl/POJO，proxy=注解代理层，server=服务端代理；
-             原 z-util-http 坐标保留为聚合壳做 classpath 兼容；三个新模块物理上置于 z-util-http/ 之下 -->
+        <!-- z-util-http 四件 (2026-10-10 三拆，2027-01-02 抽出 common)：common=注解与请求/响应对象定义（零内部依赖），
+             core=执行器/SSE/curl，proxy=注解代理层，server=服务端代理；
+             原 z-util-http 坐标保留为聚合壳做 classpath 兼容；四个新模块物理上置于 z-util-http/ 之下 -->
+        <module>z-util-http/z-util-http-common</module>
         <module>z-util-http/z-util-http-core</module>
         <module>z-util-http/z-util-http-proxy</module>
         <module>z-util-http/z-util-http-server</module>
@@ -459,7 +461,13 @@
             </dependency>
             <!-- 2026-12-30：http 三拆子件（core/proxy/server）与 doc-html、expr-zlang 此前漏登根 DM，
                  口径「DM 集合 = 已发布集合」不成立（这三格是已发布 jar）。补齐后 BOM 消费方
-                 无需逐件写版本，传递依赖也不会回落到别的版本。 -->
+                 无需逐件写版本，传递依赖也不会回落到别的版本。
+                 2027-01-02：抽出 z-util-http-common（公共注解/对象定义），同步登 DM。 -->
+            <dependency>
+                <groupId>io.github.yuku123</groupId>
+                <artifactId>z-util-http-common</artifactId>
+                <version>${revision}</version>
+            </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-http-core</artifactId>

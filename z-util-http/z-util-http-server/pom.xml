@@ -16,13 +16,20 @@
     <artifactId>z-util-http-server</artifactId>
 
     <dependencies>
+        <!-- 注解与请求/响应对象定义 -->
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-http-common</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
         <dependency>
             <groupId>io.github.yuku123</groupId>
             <artifactId>z-util-http-core</artifactId>
             <version>${revision}</version>
         </dependency>
 
-        <!-- 复用 define 注解与 HttpDefinitionSolver 解析入口方法 -->
+        <!-- 复用 HttpDefinitionSolver 解析入口方法 -->
         <dependency>
             <groupId>io.github.yuku123</groupId>
             <artifactId>z-util-http-proxy</artifactId>

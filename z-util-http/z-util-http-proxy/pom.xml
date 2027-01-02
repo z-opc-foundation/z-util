@@ -11,12 +11,19 @@
     <modelVersion>4.0.0</modelVersion>
 
     <name>z-util :: http-proxy</name>
-    <description>annotation-driven HTTP client: define annotations + definition solver + JDK proxy</description>
+    <description>annotation-driven HTTP client: definition solver + JDK proxy (annotations live in z-util-http-common)</description>
 
     <artifactId>z-util-http-proxy</artifactId>
 
     <dependencies>
-        <!-- 请求 POJO 与执行器本体在 core（本模块只做"接口注解 → HttpRequestDefinition"的翻译与代理） -->
+        <!-- 注解与请求/响应对象定义 -->
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-http-common</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
+        <!-- 执行器本体在 core（本模块只做"接口注解 → HttpRequestDefinition"的翻译与代理） -->
         <dependency>
             <groupId>io.github.yuku123</groupId>
             <artifactId>z-util-http-core</artifactId>

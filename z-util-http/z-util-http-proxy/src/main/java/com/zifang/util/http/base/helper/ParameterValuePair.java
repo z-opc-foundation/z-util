@@ -1,4 +1,4 @@
-package com.zifang.util.http.base.define;
+package com.zifang.util.http.base.helper;
 
 import com.zifang.util.core.lang.tuples.Pair;
 
