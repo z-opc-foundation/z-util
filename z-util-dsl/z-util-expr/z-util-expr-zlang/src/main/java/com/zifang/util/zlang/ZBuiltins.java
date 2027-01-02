@@ -248,7 +248,7 @@ public final class ZBuiltins {
                 }
                 out.append(ZRuntime.display(a.get(j)));
             }
-            System.out.println(out);
+            i.output(out.toString(), l);
             return null;
         });
         reg("now", (i, a, l) -> System.currentTimeMillis());

@@ -5,6 +5,7 @@ import com.zifang.util.zlang.opt.ZOptimizer;
 import com.zifang.util.zlang.vm.ZClosure;
 import com.zifang.util.zlang.vm.ZDebugFrame;
 import com.zifang.util.zlang.vm.ZDebugSession;
+import com.zifang.util.zlang.vm.ZSession;
 import com.zifang.util.zlang.vm.ZVm;
 
 import java.util.ArrayList;
@@ -50,6 +51,7 @@ public class ZLang {
     private final Map<String, String> modules = new java.util.LinkedHashMap<>();
     private ZChunk program;
     private ZVm vm;
+    private ZSession lastSession;
 
     private long maxSteps = 0;
     private int maxDepth = 512;
@@ -318,6 +320,20 @@ public class ZLang {
         return vm == null ? null : vm.lastBreakFrame();
     }
 
+    /** 基于当前已编译脚本创建普通执行会话（可拿到 vm()/logs()/状态/结果/导出） */
+    public ZSession session() {
+        requireCompiled();
+        ZSession session = new ZSession(this);
+        lastSession = session;
+        return session;
+    }
+
+    /** 编译脚本并创建普通执行会话；调用 {@code session.run()} 或 {@code start()} 执行 */
+    public ZSession session(String source) {
+        compile(source);
+        return session();
+    }
+
     /**
      * 基于当前已编译脚本创建交互式调试会话（后台线程执行，断点/单步暂停后等待外部恢复）。
      * 会话断点沿用当前 VM 上已注册断点，也可通过
@@ -325,13 +341,20 @@ public class ZLang {
      */
     public ZDebugSession debugSession() {
         requireCompiled();
-        return new ZDebugSession(this);
+        ZDebugSession session = new ZDebugSession(this);
+        lastSession = session;
+        return session;
     }
 
     /** 编译脚本并创建交互式调试会话（需调用 {@link ZDebugSession#start()} 启动） */
     public ZDebugSession debugSession(String source) {
         compile(source);
-        return new ZDebugSession(this);
+        return debugSession();
+    }
+
+    /** 最近一次通过 session()/debugSession() 创建的会话（未创建过为 null） */
+    public ZSession lastSession() {
+        return lastSession;
     }
 
     public ZVm vm() {

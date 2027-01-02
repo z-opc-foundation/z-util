@@ -40,6 +40,12 @@ public final class ZVm {
         void onStep(ZDebugFrame frame);
     }
 
+    /** 会话日志监听：接收脚本 print 输出与 trace 指令日志 */
+    @FunctionalInterface
+    public interface LogListener {
+        void onLog(String level, String message, int line);
+    }
+
     private final Map<String, Object> globals;
     private final Deque<ZFrame> frames = new ArrayDeque<>();
     private ZScope lastGlobalScope;
@@ -69,6 +75,7 @@ public final class ZVm {
     private boolean trace;
     private ZDebugFrame lastBreakFrame;
     private volatile ZDebugSession debugSession;
+    private volatile LogListener logListener;
 
     public ZVm(Map<String, Object> bindings) {
         this(bindings, null);
@@ -156,6 +163,12 @@ public final class ZVm {
 
     public ZVm setTrace(boolean trace) {
         this.trace = trace;
+        return this;
+    }
+
+    /** 绑定会话日志监听（脚本 print 与 trace 会写入会话日志而非直接 stdout） */
+    public ZVm setLogListener(LogListener listener) {
+        this.logListener = listener;
         return this;
     }
 
@@ -328,7 +341,14 @@ public final class ZVm {
             frame.lastLine = insn.line;
             checkBudget(insn.line);
             if (trace) {
-                System.out.println("[zvm] " + frame.functionName + ":" + insn.line + " pc=" + frame.pc + " " + insn);
+                String traceMessage = "[zvm] " + frame.functionName + ":" + insn.line
+                        + " pc=" + frame.pc + " " + insn;
+                LogListener listener = logListener;
+                if (listener != null) {
+                    listener.onLog("trace", traceMessage, insn.line);
+                } else {
+                    System.out.println(traceMessage);
+                }
             }
             // 行边界命中断点：同一行内只在进入该行时触发一次；跳转（含循环回边）落地后视为重新进入
             boolean lineEntry = insn.line >= 0 && insn.line != prevLine;
@@ -907,6 +927,16 @@ public final class ZVm {
         @Override
         public boolean hostAllowed() {
             return activeCaps == null || activeCaps.contains(ZCapabilities.HOST);
+        }
+
+        @Override
+        public void output(String text, int line) {
+            LogListener listener = logListener;
+            if (listener != null) {
+                listener.onLog("output", text, line);
+            } else {
+                System.out.println(text);
+            }
         }
     };
 }

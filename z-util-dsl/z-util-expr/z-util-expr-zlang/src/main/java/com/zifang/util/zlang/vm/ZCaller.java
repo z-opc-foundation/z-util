@@ -16,6 +16,11 @@ public interface ZCaller {
         return true;
     }
 
+    /** 脚本 print 输出通道（默认写 stdout；会话模式可重定向到会话日志） */
+    default void output(String text, int line) {
+        System.out.println(text);
+    }
+
     /** 统一入口：确保 fnValue 是闭包，否则报「期望函数值」 */
     static Object invoke(ZCaller caller, Object fnValue, List<Object> args, int line) {
         if (!(fnValue instanceof ZClosure)) {

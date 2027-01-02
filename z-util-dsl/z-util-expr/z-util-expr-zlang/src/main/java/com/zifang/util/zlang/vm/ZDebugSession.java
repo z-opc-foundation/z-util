@@ -24,43 +24,20 @@ import java.util.Map;
  * </pre>
  * 注意：一个会话对应单独的 {@link ZLang} 实例，启动后不要在其他线程并发操作同一实例。
  */
-public final class ZDebugSession implements AutoCloseable {
-
-    public enum Status {
-        NEW, RUNNING, PAUSED, FINISHED, FAILED, ABORTED
-    }
-
-    public enum StopReason {
-        BREAKPOINT, STEP, PAUSED, FINISHED, FAILED, ABORTED
-    }
+public final class ZDebugSession extends ZSession {
 
     private enum StepMode {
         NONE, STEP_INTO, STEP_OVER, STEP_OUT
     }
 
-    private final ZLang lang;
-    private final ZVm vm;
-    private final Object lock = new Object();
-
-    private Status status = Status.NEW;
-    private StopReason stopReason;
-    private StepMode mode = StepMode.NONE;
+    private StepMode stepMode = StepMode.NONE;
     private int stepDepth;
     private boolean abortRequested;
-    private ZDebugFrame currentFrame;
-    private ZDebugSnapshot current;
-    private final List<ZDebugSnapshot> history = new ArrayList<>();
     private final Map<String, ZBreakpoint> breakpoints = new LinkedHashMap<>();
     private final Map<String, Integer> hitCounts = new LinkedHashMap<>();
-    private Object result;
-    private Throwable error;
 
     public ZDebugSession(ZLang lang) {
-        if (lang == null) {
-            throw new IllegalArgumentException("lang 不能为 null");
-        }
-        this.lang = lang;
-        this.vm = lang.vm();
+        super(lang, "debug");
         vm.setDebugSession(this);
         importLegacyBreakpoints();
     }
@@ -187,10 +164,9 @@ public final class ZDebugSession implements AutoCloseable {
             if (abortRequested) {
                 throw new IllegalStateException("会话已中止");
             }
-            status = Status.RUNNING;
-            thread = new Thread(this::runWorker, "zlang-debug-session");
+            markRunningLocked();
+            thread = new Thread(this::runWorker, "zlang-debug-session-" + sessionId);
             thread.setDaemon(true);
-            lock.notifyAll();
         }
         thread.start();
         return this;
@@ -208,18 +184,21 @@ public final class ZDebugSession implements AutoCloseable {
             boolean aborted = abortRequested || isDebugAbort(failure);
             result = failure == null ? value : null;
             error = failure;
-            mode = StepMode.NONE;
+            stepMode = StepMode.NONE;
+            finishedAtMillis = System.currentTimeMillis();
             if (aborted) {
                 status = Status.ABORTED;
                 stopReason = StopReason.ABORTED;
             } else if (failure != null) {
                 status = Status.FAILED;
                 stopReason = StopReason.FAILED;
+                appendLog("error", failure.getMessage() == null ? failure.toString() : failure.getMessage(), -1);
             } else {
                 status = Status.FINISHED;
                 stopReason = StopReason.FINISHED;
             }
-            recordSnapshotLocked(stopReason, currentFrame, Collections.emptyList());
+            recordSnapshotLocked(stopReason, currentFrame,
+                    new ArrayList<>(breakpoints.values()), Collections.emptyList());
             lock.notifyAll();
         }
     }
@@ -244,11 +223,11 @@ public final class ZDebugSession implements AutoCloseable {
                 if (!hit.isEmpty()) {
                     reason = StopReason.BREAKPOINT;
                     triggered = hit;
-                } else if (mode == StepMode.STEP_INTO) {
+                } else if (stepMode == StepMode.STEP_INTO) {
                     reason = StopReason.STEP;
-                } else if (mode == StepMode.STEP_OVER && depth <= stepDepth) {
+                } else if (stepMode == StepMode.STEP_OVER && depth <= stepDepth) {
                     reason = StopReason.STEP;
-                } else if (mode == StepMode.STEP_OUT && depth < stepDepth) {
+                } else if (stepMode == StepMode.STEP_OUT && depth < stepDepth) {
                     reason = StopReason.STEP;
                 }
             }
@@ -258,10 +237,12 @@ public final class ZDebugSession implements AutoCloseable {
             ZDebugFrame snapshotFrame = new ZDebugFrame(vm, frame, line, depth);
             vm.recordBreakFrame(snapshotFrame);
             currentFrame = snapshotFrame;
-            mode = StepMode.NONE;
+            stepMode = StepMode.NONE;
             status = Status.PAUSED;
             stopReason = reason;
-            recordSnapshotLocked(reason, snapshotFrame, triggered);
+            appendLog("debug", "暂停 " + reason + " @ " + snapshotFrame.function() + ":" + line, line);
+            recordSnapshotLocked(reason, snapshotFrame,
+                    new ArrayList<>(breakpoints.values()), triggered);
             lock.notifyAll();
             while (status == Status.PAUSED && !abortRequested) {
                 try {
@@ -324,24 +305,6 @@ public final class ZDebugSession implements AutoCloseable {
         return ZLangException.of("E_DEBUG_ABORT", "调试器中止执行", line);
     }
 
-    private void recordSnapshotLocked(StopReason reason, ZDebugFrame frame, List<ZBreakpoint> triggered) {
-        ZDebugSnapshot snapshot = new ZDebugSnapshot(
-                status,
-                reason,
-                history.size() + 1,
-                frame == null ? null : frame.function(),
-                frame == null ? -1 : frame.line(),
-                frame == null ? -1 : frame.pc(),
-                frame == null ? 0 : frame.depth(),
-                frame == null ? Collections.emptyMap() : frame.variables(),
-                frame == null ? "" : frame.stackTrace(),
-                new ArrayList<>(breakpoints.values()),
-                triggered,
-                vm.steps());
-        current = snapshot;
-        history.add(snapshot);
-    }
-
     // ---------------------------------------------------------------- 控制命令
 
     /** 从暂停点继续执行，直到下一个断点或结束 */
@@ -359,7 +322,7 @@ public final class ZDebugSession implements AutoCloseable {
         synchronized (lock) {
             requirePausedLocked("stepOver");
             stepDepth = currentFrame == null ? 0 : currentFrame.depth();
-            mode = StepMode.STEP_OVER;
+            stepMode = StepMode.STEP_OVER;
             status = Status.RUNNING;
             lock.notifyAll();
             return this;
@@ -371,7 +334,7 @@ public final class ZDebugSession implements AutoCloseable {
         synchronized (lock) {
             requirePausedLocked("stepOut");
             stepDepth = currentFrame == null ? 0 : currentFrame.depth();
-            mode = StepMode.STEP_OUT;
+            stepMode = StepMode.STEP_OUT;
             status = Status.RUNNING;
             lock.notifyAll();
             return this;
@@ -381,7 +344,7 @@ public final class ZDebugSession implements AutoCloseable {
     private ZDebugSession command(StepMode nextMode) {
         synchronized (lock) {
             requirePausedLocked(nextMode.name());
-            mode = nextMode;
+            stepMode = nextMode;
             stepDepth = currentFrame == null ? 0 : currentFrame.depth();
             status = Status.RUNNING;
             lock.notifyAll();
@@ -405,7 +368,8 @@ public final class ZDebugSession implements AutoCloseable {
             if (status == Status.NEW) {
                 status = Status.ABORTED;
                 stopReason = StopReason.ABORTED;
-                recordSnapshotLocked(StopReason.ABORTED, currentFrame, Collections.emptyList());
+                recordSnapshotLocked(StopReason.ABORTED, currentFrame,
+                        new ArrayList<>(breakpoints.values()), Collections.emptyList());
                 lock.notifyAll();
             } else {
                 lock.notifyAll();
@@ -416,10 +380,6 @@ public final class ZDebugSession implements AutoCloseable {
     @Override
     public void close() {
         abort();
-    }
-
-    private static boolean isTerminal(Status status) {
-        return status == Status.FINISHED || status == Status.FAILED || status == Status.ABORTED;
     }
 
     // ---------------------------------------------------------------- 等待
@@ -448,109 +408,14 @@ public final class ZDebugSession implements AutoCloseable {
         }
     }
 
-    /** 等待会话结束（FINISHED / FAILED / ABORTED） */
-    public ZDebugSession awaitTerminated() {
-        synchronized (lock) {
-            if (status == Status.NEW) {
-                throw new IllegalStateException("会话尚未启动");
-            }
-            while (!isTerminal(status)) {
-                waitLocked(0);
-            }
-            return this;
+    @Override
+    protected void fillExportExtra(Map<String, Object> out) {
+        List<Map<String, Object>> bps = new ArrayList<>();
+        for (ZBreakpoint breakpoint : breakpoints.values()) {
+            Map<String, Object> item = breakpoint.toMap();
+            item.put("hits", hitCounts.getOrDefault(breakpoint.id(), 0));
+            bps.add(item);
         }
-    }
-
-    private void waitLocked(long millis) {
-        waitLocked(millis, 0);
-    }
-
-    private void waitLocked(long millis, int nanos) {
-        try {
-            lock.wait(millis, nanos);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("等待调试会话被中断", e);
-        }
-    }
-
-    // ---------------------------------------------------------------- 状态与导出
-
-    public Status status() {
-        synchronized (lock) {
-            return status;
-        }
-    }
-
-    public StopReason stopReason() {
-        synchronized (lock) {
-            return stopReason;
-        }
-    }
-
-    public boolean isPaused() {
-        return status() == Status.PAUSED;
-    }
-
-    public boolean isTerminated() {
-        synchronized (lock) {
-            return isTerminal(status);
-        }
-    }
-
-    /** 最近一次暂停/终态快照；尚未产生事件时为 null */
-    public ZDebugSnapshot snapshot() {
-        synchronized (lock) {
-            return current;
-        }
-    }
-
-    /** 全部暂停/终态快照（按事件顺序） */
-    public List<ZDebugSnapshot> history() {
-        synchronized (lock) {
-            return Collections.unmodifiableList(new ArrayList<>(history));
-        }
-    }
-
-    public Object result() {
-        synchronized (lock) {
-            return result;
-        }
-    }
-
-    public Throwable error() {
-        synchronized (lock) {
-            return error;
-        }
-    }
-
-    /** 导出会话完整状态（可直接序列化）：状态、当前快照、历史轨迹、结果/错误 */
-    public Map<String, Object> export() {
-        synchronized (lock) {
-            Map<String, Object> out = new LinkedHashMap<>();
-            out.put("status", status.name());
-            out.put("stopReason", stopReason == null ? null : stopReason.name());
-            List<Map<String, Object>> bps = new ArrayList<>();
-            for (ZBreakpoint breakpoint : breakpoints.values()) {
-                Map<String, Object> item = breakpoint.toMap();
-                item.put("hits", hitCounts.getOrDefault(breakpoint.id(), 0));
-                bps.add(item);
-            }
-            out.put("breakpoints", bps);
-            out.put("current", current == null ? null : current.toMap());
-            List<Map<String, Object>> trail = new ArrayList<>();
-            for (ZDebugSnapshot snapshot : history) {
-                trail.add(snapshot.toMap());
-            }
-            out.put("history", trail);
-            out.put("result", result);
-            out.put("error", error == null ? null : error.getMessage());
-            return out;
-        }
-    }
-
-    /** 导出会话完整状态为 JSON（确定性输出，零第三方依赖） */
-    public String exportJson() {
-        return ZDebugSnapshot.writeJson(export());
+        out.put("breakpoints", bps);
     }
 }

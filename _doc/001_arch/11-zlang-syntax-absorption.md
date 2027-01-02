@@ -90,7 +90,10 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
 | `ZLang.lastBreakFrame()` | 最近一次命中时的 `ZDebugFrame`（变量/栈快照，定格在断点时刻） |
 | `ZLang.clearBreakpoints()` | 清空断点 |
 | `ZDebugFrame` | `line()/function()/depth()/pc()/has()/get()/variables()/stackTrace()/vm()` |
-| `ZLang.debugSession(source)` / `debugSession()` | 创建交互式 `ZDebugSession`（后台线程执行，暂停后等待外部命令） |
+| `ZLang.session(source)` / `session()` | 创建普通执行 `ZSession`；`run()` 同步执行或 `start()` 后台执行，`lastSession()` 可取最近一次会话 |
+| `ZSession` 公共信息面 | `vm()`（拿 VM 实例）、`chunk()`、`sessionId()/mode()/isDebug()`、`status()/stopReason()/result()/error()`、`startedAtMillis()/finishedAtMillis()/durationMillis()` |
+| `ZSession` 日志与导出 | `logs()`/`logMessages()`/`logText()`/`log()` 捕获脚本 print（`output`）、VM trace（`trace`）、错误与宿主/调试事件（`info`/`debug`）；`export()/exportJson()` 导出会话 id/模式/耗时/步数/快照/历史/日志/结果 |
+| `ZLang.debugSession(source)` / `debugSession()` | 创建交互式 `ZDebugSession`（继承 `ZSession`，后台线程执行，暂停后等待外部命令） |
 | `ZDebugSession.start()/awaitPaused()/awaitTerminated()` | 启动与等待暂停/结束；`status()` 为 `NEW/RUNNING/PAUSED/FINISHED/FAILED/ABORTED` |
 | `ZDebugSession.resume()/stepInto()/stepOver()/stepOut()/abort()` | 从暂停点继续、单步进入/跳过/跳出、中止执行 |
 | `ZDebugSession.addBreakpoint(ZBreakpoint)` / `updateBreakpoint` / `removeBreakpoint` / `clearBreakpoints` | 注册/替换/移除断点对象；暂停期间也可动态增删改，`breakpoint(int)`/`breakpoint(fn,int)` 为便捷重载 |
@@ -110,6 +113,9 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
 - `ZCodeTableTest`（4）：码表整型与大端字节往返、opcode 编号、非法码表拒绝、engine manifest 管线元数据；
 - `ZLangDebugTest`（9）：行断点单次命中、函数断点变量与栈、循环多次命中、通配断点、单步、
   中止执行、compile 保留断点、优化后行号绑定、lastBreakFrame/clearBreakpoints；
-- `ZLangDebugSessionTest`（8）：暂停/恢复、Step Over/Into/Out、暂停期动态断点、中止、脚本错误终态、
-  非法控制调用、快照与历史 JSON 导出；zlang 模块合计 283 测试全绿；
+- `ZLangSessionTest`（4）：普通会话同步/异步执行、VM 实例同一性、print/trace/error/宿主日志捕获、
+  会话导出；调试会话共享同一会话抽象与日志/vm 信息；
+- `ZLangDebugSessionTest`（11）：暂停/恢复、Step Over/Into/Out、暂停期动态断点、断点对象属性
+  （id/函数/启用/条件/hitCount/多断点/替换/移除）、条件与命中计数门控、旧断点导入、中止、脚本错误终态、
+  非法控制调用、快照与历史 JSON 导出；zlang 模块合计 290 测试全绿；
 - kernel：`G4TreeParserTest`（6）＋`DynamicLexerTest`（15，含规则/Matcher 跨输入复用）＋全量 130 个测试全绿，支撑 G4 语法树与失败行定位。

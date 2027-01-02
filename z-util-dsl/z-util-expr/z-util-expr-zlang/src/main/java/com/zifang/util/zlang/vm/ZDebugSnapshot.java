@@ -14,8 +14,8 @@ import java.util.Map;
  */
 public final class ZDebugSnapshot {
 
-    private final ZDebugSession.Status status;
-    private final ZDebugSession.StopReason stopReason;
+    private final ZSession.Status status;
+    private final ZSession.StopReason stopReason;
     private final int sequence;
     private final String function;
     private final int line;
@@ -27,7 +27,7 @@ public final class ZDebugSnapshot {
     private final List<ZBreakpoint> triggered;
     private final long steps;
 
-    ZDebugSnapshot(ZDebugSession.Status status, ZDebugSession.StopReason stopReason, int sequence,
+    ZDebugSnapshot(ZSession.Status status, ZSession.StopReason stopReason, int sequence,
                    String function, int line, int pc, int depth,
                    Map<String, Object> variables, String stackTrace,
                    List<ZBreakpoint> breakpoints, List<ZBreakpoint> triggered, long steps) {
@@ -45,11 +45,11 @@ public final class ZDebugSnapshot {
         this.steps = steps;
     }
 
-    public ZDebugSession.Status status() {
+    public ZSession.Status status() {
         return status;
     }
 
-    public ZDebugSession.StopReason stopReason() {
+    public ZSession.StopReason stopReason() {
         return stopReason;
     }
 
