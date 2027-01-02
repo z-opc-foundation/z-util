@@ -20,10 +20,9 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 `<properties><revision>1.2.23</revision>`。**本仓无 parent** —— 2026-10-03 起根 POM 不写
 `<parent>`、也不 import 外部 BOM，第三方版本全部由本仓根 POM 的 `<properties>` +
 `<dependencyManagement>`（118 条）自供，发布出去的根 pom 在 repo1 可被独立解析。
-根 DM 覆盖 **92** 条自家构件（82 个 jar + 10 个聚合 pom；`z-util-serialize-it` /
-`z-util-coder-it` 为纯测试载体不发布、不进 DM，其余已发布 jar 均在其中）。
+根 DM 覆盖 **83** 条自家构件（73 个 jar + 10 个聚合 pom；`z-util-serialize-it` 为纯测试载体不发布、不进 DM，其余已发布 jar 均在其中）。
 
-**盘面实测：** 仓内共 **95** 个 `pom.xml`（根 1 + 模块 94），其中 **84** 个 `packaging=jar`、
+**盘面实测：** 仓内共 **85** 个 `pom.xml`（根 1 + 模块 84），其中 **74** 个 `packaging=jar`、
 **10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **32** 个条目。
 Java 源共 **2,584** 个（`src/main/java` 下 1,674、`src/test/java` 下 910）。
 
@@ -171,8 +170,8 @@ ASM、POI / PDFBox、MyBatis、pinyin4j、github-api、kryo、JUnit4 / vintage-e
 
 1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，116 条
    `dependencyManagement` 全部自供；发布出去的根 pom 在 repo1 可被任何消费者独立解析。
-   DM 集合 = 已发布集合：92 条自家构件（82 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
-2. **聚合件 10 个、jar 件 84 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
+   DM 集合 = 已发布集合：83 条自家构件（73 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
+2. **聚合件 10 个、jar 件 74 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
    `-coder` / `-doc` / `-msg` / `-devops` / `-all` 只做模块编排，不产 jar。
 3. **自研优先的运行时栈**：HTTP 客户端（JDK HttpClient 封装）、JSON（`parser-json`）、连接池
    （`ZPoolDataSource`）、字节码（`z-util-bc`）、文档解析（`z-util-doc`）、脚本语言（ZScript）

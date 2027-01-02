@@ -90,11 +90,11 @@ z-util-coder-bean          → annotations + core + slf4j-api
 z-util-coder-mapper        → annotations + core
 z-util-coder-service       → annotations + core
 z-util-coder-meta          → annotations + core
-z-util-coder-it            test 载体，src/main 无源码；不发布（excludeArtifacts）
 ```
 
-发布口径与 serialize-it 同款：DM 集合 = 已发布集合，六个 jar 进根 DM 与 `z-util-all` BOM，
-coder-it 由 central profile `excludeArtifacts` 退出发布。
+发布口径：DM 集合 = 已发布集合，六个 jar 进根 DM 与 `z-util-all` BOM。
+2027-01-02 起集成测试不再单设 `coder-it` 载体模块，直接放在 bean/mapper/service/meta
+各自模块的 `src/test`（`testCompile` 阶段真实跑注解处理器；模块 POM 的 default-compile 设 `proc=none`）。
 
 ## 4. 运行前提（消费者必须知道的一条）
 
@@ -106,13 +106,13 @@ AST 注入触碰 `com.sun.tools.javac.{tree,util,code,processing}` 内部包，�
    会把整个 jdk.compiler 模块 open 给处理器 classloader，运行期不再需要任何
    `--add-opens`/`--add-exports` JVM 参数。JDK 17 与 23 均实测存在且有效。
 
-`z-util-coder-it/pom.xml` 是可拷贝的完整配置样例（`annotationProcessorPaths` + 上述参数）。
+`z-util-coder-bean/pom.xml`（及 mapper/service/meta）的 execution 配置是可拷贝的完整样例（`annotationProcessorPaths` + 上述参数）。
 这是对"纯标准 APT"的显式偏离：代价是绑死 javac（JDK 换 ECJ/Groovy 编译器不可用），
 换来的是 Lombok 级体验。升级 JDK 大版本时 `JCTree.Tag`/`TypeTag` 枚举需回归验证。
 
 ## 5. 测试证据
 
-`z-util-coder-it`（2026-11-19 全绿，14/14）：
+四个 coder 模块的 `src/test`（2027-01-02 自原 IT 收纳，当前全绿 15 例）：
 `BeanFeatureTest` 3 例（data 全家桶 + `@ZNonNull` NPE、builder）、
 `MapperFeatureTest` 4 例（同名映射、null 透传、嵌套映射、显式规则）、
 `ServiceFeatureTest` 3 例（ServiceLoader 发现双 provider、单 provider 多 service、
@@ -120,7 +120,7 @@ AST 注入触碰 `com.sun.tools.javac.{tree,util,code,processing}` 内部包，�
 `MetaModelFeatureTest` 2 例（常量与字段名对应、ALL 全覆盖）——
 全部 test 域真实跑注解处理器。
 
-注意增量编译陷阱：改了处理器之后必须 `mvn clean` 掉 IT 模块再测——
+注意增量编译陷阱：改了处理器之后必须 `mvn clean` 掉对应 coder 模块再测——
 增量编译发现注解处理器 jar 未变时会跳过重跑，留下旧版本生成物。
 
 ## 6. 不做什么

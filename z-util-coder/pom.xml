@@ -20,7 +20,6 @@
         <module>z-util-coder-mapper</module>
         <module>z-util-coder-service</module>
         <module>z-util-coder-meta</module>
-        <module>z-util-coder-it</module>
     </modules>
 
 </project>

@@ -342,8 +342,8 @@
                 <artifactId>z-util-serialize-formats</artifactId>
                 <version>${revision}</version>
             </dependency>
-            <!-- 编译期代码生成引擎（2026-11-19）：coder-it 是纯测试载体、不对外发布，
-                 故不进 DM（口径与 z-util-serialize-it 一致：DM 集合 = 已发布集合）。 -->
+            <!-- 编译期代码生成引擎（2026-11-19）：2027-01-02 起集成测试已收纳回
+                 bean/mapper/service/meta 各自 src/test，coder-it 载体模块删除，全部产物对外发布。 -->
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-coder-annotations</artifactId>
@@ -1259,11 +1259,9 @@
                                  三个 codec，跨 core/formats/codegen 三模块），模块必须留在 reactor，
                                  但产物对消费者没有任何价值。excludeArtifacts 按 artifactId 匹配，
                                  写在父级即对全 reactor 生效、只命中这一个模块。
-                                 z-util-coder-it（2026-11-19）同理：纯注解处理集成测试载体，
-                                 src/main 无源码，jar 同样是空壳，一并退出发布。 -->
+                                 （2027-01-02 起 coder-it 载体模块已删除，测试落回各 coder 模块 test 域，不再需要排除项） -->
                             <excludeArtifacts>
                                 <excludeArtifact>z-util-serialize-it</excludeArtifact>
-                                <excludeArtifact>z-util-coder-it</excludeArtifact>
                             </excludeArtifacts>
                         </configuration>
                     </plugin>
