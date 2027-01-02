@@ -190,7 +190,7 @@ POI/PDFBox 路线的 `z-util-office` 已从仓库删除（模块目录、根 pom
 ```
 z-util/
 ├── pom.xml                # 根聚合 POM：无 parent，<revision> 统一版本，DM 自供全部第三方+自家构件版本
-├── z-util-core/           # 基础库（45 个包：lang/io/jwt/encrypt/ratelimit/resilience/meta/sandbox/...）
+├── z-util-core/           # 基础库（46 个包：auth/lang/io/jwt/encrypt/ratelimit/resilience/meta/sandbox/...）
 ├── z-util-{aop,ioc,proxy,cache,validation,bc}/          # 容器、切面、代理、缓存、校验、字节码+源码工具
 ├── z-util-dsl/            # 自研 lexer/parser/AST，运行时加载 .g4
 │   ├── z-util-dsl-kernel/ #   自研词法/语法/AST 内核（DynamicLexer/DynamicParser）
