@@ -1,7 +1,7 @@
 package com.zifang.util.ml.nn.activations;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Leaky ReLU activation
@@ -43,8 +43,8 @@ public class LeakyReLU extends com.zifang.util.ml.nn.Module {
         int size = input.size();
 
         for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            com.zifang.util.numpy.Array.set(outData, i, val > 0 ? val : negativeSlope * val);
+            float val = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
+            com.zifang.util.math.array.Array.set(outData, i, val > 0 ? val : negativeSlope * val);
         }
 
         return output;
@@ -69,10 +69,10 @@ public class LeakyReLU extends com.zifang.util.ml.nn.Module {
         int size = gradOutput.size();
 
         for (int i = 0; i < size; i++) {
-            float x = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, i)).floatValue();
+            float x = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
+            float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, i)).floatValue();
             float slope = x > 0 ? 1.0f : negativeSlope;
-            com.zifang.util.numpy.Array.set(gInData, i, gOut * slope);
+            com.zifang.util.math.array.Array.set(gInData, i, gOut * slope);
         }
 
         this.savedInput.remove();

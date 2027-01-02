@@ -2,9 +2,9 @@ package com.zifang.util.ml.nn;
 
 import com.zifang.util.ml.nn.activations.ReLU;
 import com.zifang.util.ml.nn.activations.Tanh;
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -30,7 +30,7 @@ class ModuleTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -55,7 +55,7 @@ class ModuleTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -65,7 +65,7 @@ class ModuleTest {
         NdArray gradOutput = NdArray.zeros(new Shape(2, 8), DType.FLOAT32);
         Object gradData = gradOutput.getData();
         for (int i = 0; i < gradOutput.size(); i++) {
-            com.zifang.util.numpy.Array.set(gradData, i, 1.0);
+            com.zifang.util.math.array.Array.set(gradData, i, 1.0);
         }
 
         // Backward pass
@@ -88,7 +88,7 @@ class ModuleTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Test train mode

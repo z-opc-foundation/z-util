@@ -1,7 +1,7 @@
 package com.zifang.util.ml.nn.activations;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Swish activation function
@@ -33,11 +33,11 @@ public class Swish extends com.zifang.util.ml.nn.Module {
         int size = input.size();
 
         for (int i = 0; i < size; i++) {
-            float x = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
+            float x = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
             float sig = (float) (1.0 / (1.0 + Math.exp(-x)));
             float result = x * sig;
-            com.zifang.util.numpy.Array.set(outData, i, result);
-            com.zifang.util.numpy.Array.set(sigData, i, sig);
+            com.zifang.util.math.array.Array.set(outData, i, result);
+            com.zifang.util.math.array.Array.set(sigData, i, sig);
         }
 
         savedSigmoid.set(sigmoid);
@@ -64,15 +64,15 @@ public class Swish extends com.zifang.util.ml.nn.Module {
         int size = gradOutput.size();
 
         for (int i = 0; i < size; i++) {
-            float x = ((Number) com.zifang.util.numpy.Array.get(savedInput.getData(), i)).floatValue();
-            float sig = ((Number) com.zifang.util.numpy.Array.get(sigData, i)).floatValue();
-            float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, i)).floatValue();
+            float x = ((Number) com.zifang.util.math.array.Array.get(savedInput.getData(), i)).floatValue();
+            float sig = ((Number) com.zifang.util.math.array.Array.get(sigData, i)).floatValue();
+            float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, i)).floatValue();
 
             // f'(x) = sigmoid(x) + x * sigmoid(x) * (1 - sigmoid(x))
             float dsig = sig * (1.0f - sig);
             float dx = sig + x * dsig;
 
-            com.zifang.util.numpy.Array.set(gInData, i, gOut * dx);
+            com.zifang.util.math.array.Array.set(gInData, i, gOut * dx);
         }
 
         this.savedInput.remove();

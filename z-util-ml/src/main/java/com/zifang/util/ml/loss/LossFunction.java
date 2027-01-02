@@ -1,6 +1,6 @@
 package com.zifang.util.ml.loss;
 
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Loss function interface for machine learning.

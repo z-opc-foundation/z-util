@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -31,7 +31,7 @@ class Conv2dTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -63,7 +63,7 @@ class Conv2dTest {
         NdArray input = NdArray.zeros(new Shape(batchSize, inChannels, height, width), DType.FLOAT32);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, 1.0);
+            com.zifang.util.math.array.Array.set(data, i, 1.0);
         }
 
         // Forward pass
@@ -73,7 +73,7 @@ class Conv2dTest {
         Object outData = output.getData();
         boolean hasNonZero = false;
         for (int i = 0; i < output.size(); i++) {
-            double val = ((Number) com.zifang.util.numpy.Array.get(outData, i)).doubleValue();
+            double val = ((Number) com.zifang.util.math.array.Array.get(outData, i)).doubleValue();
             if (val != 0) {
                 hasNonZero = true;
                 break;
@@ -107,7 +107,7 @@ class Conv2dTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -135,7 +135,7 @@ class Conv2dTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -145,7 +145,7 @@ class Conv2dTest {
         NdArray gradOutput = NdArray.zeros(output.getShape(), DType.FLOAT32);
         Object gradData = gradOutput.getData();
         for (int i = 0; i < gradOutput.size(); i++) {
-            com.zifang.util.numpy.Array.set(gradData, i, 1.0);
+            com.zifang.util.math.array.Array.set(gradData, i, 1.0);
         }
 
         // Backward pass

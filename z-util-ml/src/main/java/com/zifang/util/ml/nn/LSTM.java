@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -384,9 +384,9 @@ public class LSTM extends Module {
         Object sd = src.getData();
         int n = dst.size();
         for (int i = 0; i < n; i++) {
-            double a = ((Number) com.zifang.util.numpy.Array.get(dd, i)).doubleValue();
-            double b = ((Number) com.zifang.util.numpy.Array.get(sd, i)).doubleValue();
-            com.zifang.util.numpy.Array.set(dd, i, (float) (a + b));
+            double a = ((Number) com.zifang.util.math.array.Array.get(dd, i)).doubleValue();
+            double b = ((Number) com.zifang.util.math.array.Array.get(sd, i)).doubleValue();
+            com.zifang.util.math.array.Array.set(dd, i, (float) (a + b));
         }
     }
 
@@ -399,9 +399,9 @@ public class LSTM extends Module {
         for (int j = 0; j < cols; j++) {
             double s = 0.0;
             for (int i = 0; i < rows; i++) {
-                s += ((Number) com.zifang.util.numpy.Array.get(inData, i * cols + j)).doubleValue();
+                s += ((Number) com.zifang.util.math.array.Array.get(inData, i * cols + j)).doubleValue();
             }
-            com.zifang.util.numpy.Array.set(outData, j, (float) s);
+            com.zifang.util.math.array.Array.set(outData, j, (float) s);
         }
         return result;
     }
@@ -412,8 +412,8 @@ public class LSTM extends Module {
         Object outData = out.getData();
         int size = tanhOutput.size();
         for (int i = 0; i < size; i++) {
-            double v = ((Number) com.zifang.util.numpy.Array.get(inData, i)).doubleValue();
-            com.zifang.util.numpy.Array.set(outData, i, (float) (1.0 - v * v));
+            double v = ((Number) com.zifang.util.math.array.Array.get(inData, i)).doubleValue();
+            com.zifang.util.math.array.Array.set(outData, i, (float) (1.0 - v * v));
         }
         return out;
     }
@@ -430,8 +430,8 @@ public class LSTM extends Module {
             for (int i = 0; i < inputSize; i++) {
                 int inIdx = (t * batchSize + b) * totalCols + i;
                 int outIdx = b * inputSize + i;
-                Object val = com.zifang.util.numpy.Array.get(inData, inIdx);
-                com.zifang.util.numpy.Array.set(outData, outIdx, val);
+                Object val = com.zifang.util.math.array.Array.get(inData, inIdx);
+                com.zifang.util.math.array.Array.set(outData, outIdx, val);
             }
         }
         return result;
@@ -449,8 +449,8 @@ public class LSTM extends Module {
             for (int i = 0; i < hiddenSize; i++) {
                 int inIdx = (t * batchSize + b) * totalCols + i;
                 int outIdx = b * hiddenSize + i;
-                Object val = com.zifang.util.numpy.Array.get(inData, inIdx);
-                com.zifang.util.numpy.Array.set(outData, outIdx, val);
+                Object val = com.zifang.util.math.array.Array.get(inData, inIdx);
+                com.zifang.util.math.array.Array.set(outData, outIdx, val);
             }
         }
         return result;
@@ -469,8 +469,8 @@ public class LSTM extends Module {
             for (int i = 0; i < features; i++) {
                 int outIdx = (t * batchSize + b) * features + i;
                 int inIdx = b * features + i;
-                Object val = com.zifang.util.numpy.Array.get(inData, inIdx);
-                com.zifang.util.numpy.Array.set(outData, outIdx, val);
+                Object val = com.zifang.util.math.array.Array.get(inData, inIdx);
+                com.zifang.util.math.array.Array.set(outData, outIdx, val);
             }
         }
         return result;
@@ -484,9 +484,9 @@ public class LSTM extends Module {
         int size = input.size();
 
         for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
+            float val = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
             float sig = (float) (1.0 / (1.0 + Math.exp(-val)));
-            com.zifang.util.numpy.Array.set(outData, i, sig);
+            com.zifang.util.math.array.Array.set(outData, i, sig);
         }
         return output;
     }
@@ -498,8 +498,8 @@ public class LSTM extends Module {
         Object outData = output.getData();
         int size = sigmoidOutput.size();
         for (int i = 0; i < size; i++) {
-            double s = ((Number) com.zifang.util.numpy.Array.get(inData, i)).doubleValue();
-            com.zifang.util.numpy.Array.set(outData, i, (float) (s * (1.0 - s)));
+            double s = ((Number) com.zifang.util.math.array.Array.get(inData, i)).doubleValue();
+            com.zifang.util.math.array.Array.set(outData, i, (float) (s * (1.0 - s)));
         }
         return output;
     }
@@ -512,9 +512,9 @@ public class LSTM extends Module {
         int size = input.size();
 
         for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
+            float val = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
             float th = (float) Math.tanh(val);
-            com.zifang.util.numpy.Array.set(outData, i, 1 - th * th);
+            com.zifang.util.math.array.Array.set(outData, i, 1 - th * th);
         }
         return output;
     }
@@ -527,8 +527,8 @@ public class LSTM extends Module {
         int size = input.size();
 
         for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            com.zifang.util.numpy.Array.set(outData, i, (float) Math.tanh(val));
+            float val = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
+            com.zifang.util.math.array.Array.set(outData, i, (float) Math.tanh(val));
         }
         return output;
     }
@@ -546,9 +546,9 @@ public class LSTM extends Module {
         int size = a.size();
 
         for (int i = 0; i < size; i++) {
-            float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i)).floatValue();
-            float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, i)).floatValue();
-            com.zifang.util.numpy.Array.set(cData, i, aVal * bVal);
+            float aVal = ((Number) com.zifang.util.math.array.Array.get(aData, i)).floatValue();
+            float bVal = ((Number) com.zifang.util.math.array.Array.get(bData, i)).floatValue();
+            com.zifang.util.math.array.Array.set(cData, i, aVal * bVal);
         }
         return result;
     }
@@ -569,11 +569,11 @@ public class LSTM extends Module {
                 for (int j = 0; j < n; j++) {
                     float sum = 0.0f;
                     for (int l = 0; l < k; l++) {
-                        float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i * k + l)).floatValue();
-                        float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, l * n + j)).floatValue();
+                        float aVal = ((Number) com.zifang.util.math.array.Array.get(aData, i * k + l)).floatValue();
+                        float bVal = ((Number) com.zifang.util.math.array.Array.get(bData, l * n + j)).floatValue();
                         sum += aVal * bVal;
                     }
-                    com.zifang.util.numpy.Array.set(cData, i * n + j, sum);
+                    com.zifang.util.math.array.Array.set(cData, i * n + j, sum);
                 }
             }
             return result;
@@ -594,9 +594,9 @@ public class LSTM extends Module {
             int size = a.size();
 
             for (int i = 0; i < size; i++) {
-                float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i)).floatValue();
-                float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, i)).floatValue();
-                com.zifang.util.numpy.Array.set(cData, i, aVal + bVal);
+                float aVal = ((Number) com.zifang.util.math.array.Array.get(aData, i)).floatValue();
+                float bVal = ((Number) com.zifang.util.math.array.Array.get(bData, i)).floatValue();
+                com.zifang.util.math.array.Array.set(cData, i, aVal + bVal);
             }
             return result;
         }
@@ -613,9 +613,9 @@ public class LSTM extends Module {
 
             for (int i = 0; i < batchSize; i++) {
                 for (int j = 0; j < hiddenSize; j++) {
-                    float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i * hiddenSize + j)).floatValue();
-                    float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, j)).floatValue();
-                    com.zifang.util.numpy.Array.set(cData, i * hiddenSize + j, aVal + bVal);
+                    float aVal = ((Number) com.zifang.util.math.array.Array.get(aData, i * hiddenSize + j)).floatValue();
+                    float bVal = ((Number) com.zifang.util.math.array.Array.get(bData, j)).floatValue();
+                    com.zifang.util.math.array.Array.set(cData, i * hiddenSize + j, aVal + bVal);
                 }
             }
             return result;
@@ -638,8 +638,8 @@ public class LSTM extends Module {
         for (int t = 0; t < seqLen; t++) {
             Object inData = arrays[t].getData();
             for (int i = 0; i < batchSize * hiddenSize; i++) {
-                com.zifang.util.numpy.Array.set(outData, t * batchSize * hiddenSize + i,
-                        com.zifang.util.numpy.Array.get(inData, i));
+                com.zifang.util.math.array.Array.set(outData, t * batchSize * hiddenSize + i,
+                        com.zifang.util.math.array.Array.get(inData, i));
             }
         }
         return result;

@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 /**
  * Layer Normalization layer
@@ -85,7 +85,7 @@ public class LayerNorm extends Module {
                 float sum = 0.0f;
                 for (int i = 0; i < featureSize; i++) {
                     int idx = b * featureSize + i;
-                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                    float val = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).floatValue();
                     sum += val;
                 }
                 meanArr[b] = sum / featureSize;
@@ -93,7 +93,7 @@ public class LayerNorm extends Module {
                 sum = 0.0f;
                 for (int i = 0; i < featureSize; i++) {
                     int idx = b * featureSize + i;
-                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                    float val = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).floatValue();
                     float diff = val - meanArr[b];
                     sum += diff * diff;
                 }
@@ -108,11 +108,11 @@ public class LayerNorm extends Module {
 
                 for (int i = 0; i < featureSize; i++) {
                     int idx = b * featureSize + i;
-                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                    float val = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).floatValue();
                     float normalized = (val - mean) / std;
-                    float w = ((Number) com.zifang.util.numpy.Array.get(wData, i)).floatValue();
-                    float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, i)).floatValue();
-                    com.zifang.util.numpy.Array.set(outData, idx, w * normalized + bVal);
+                    float w = ((Number) com.zifang.util.math.array.Array.get(wData, i)).floatValue();
+                    float bVal = ((Number) com.zifang.util.math.array.Array.get(bData, i)).floatValue();
+                    com.zifang.util.math.array.Array.set(outData, idx, w * normalized + bVal);
                 }
             }
         } else {
@@ -121,7 +121,7 @@ public class LayerNorm extends Module {
                 float sum = 0.0f;
                 for (int i = 0; i < featureSize; i++) {
                     int idx = b * featureSize + i;
-                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                    float val = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).floatValue();
                     sum += val;
                 }
                 float mean = sum / featureSize;
@@ -129,7 +129,7 @@ public class LayerNorm extends Module {
                 sum = 0.0f;
                 for (int i = 0; i < featureSize; i++) {
                     int idx = b * featureSize + i;
-                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                    float val = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).floatValue();
                     float diff = val - mean;
                     sum += diff * diff;
                 }
@@ -137,11 +137,11 @@ public class LayerNorm extends Module {
 
                 for (int i = 0; i < featureSize; i++) {
                     int idx = b * featureSize + i;
-                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                    float val = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).floatValue();
                     float normalized = (val - mean) / std;
-                    float w = ((Number) com.zifang.util.numpy.Array.get(wData, i)).floatValue();
-                    float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, i)).floatValue();
-                    com.zifang.util.numpy.Array.set(outData, idx, w * normalized + bVal);
+                    float w = ((Number) com.zifang.util.math.array.Array.get(wData, i)).floatValue();
+                    float bVal = ((Number) com.zifang.util.math.array.Array.get(bData, i)).floatValue();
+                    com.zifang.util.math.array.Array.set(outData, idx, w * normalized + bVal);
                 }
             }
         }
@@ -178,12 +178,12 @@ public class LayerNorm extends Module {
         for (int b = 0; b < batchSize; b++) {
             double mean = 0.0;
             for (int i = 0; i < featureSize; i++) {
-                mean += ((Number) com.zifang.util.numpy.Array.get(inData, b * featureSize + i)).doubleValue();
+                mean += ((Number) com.zifang.util.math.array.Array.get(inData, b * featureSize + i)).doubleValue();
             }
             mean /= featureSize;
             double var = 0.0;
             for (int i = 0; i < featureSize; i++) {
-                double x = ((Number) com.zifang.util.numpy.Array.get(inData, b * featureSize + i)).doubleValue();
+                double x = ((Number) com.zifang.util.math.array.Array.get(inData, b * featureSize + i)).doubleValue();
                 double d = x - mean;
                 var += d * d;
             }
@@ -194,26 +194,26 @@ public class LayerNorm extends Module {
             double meanDyXNorm = 0.0;
             for (int i = 0; i < featureSize; i++) {
                 int idx = b * featureSize + i;
-                double x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).doubleValue();
+                double x = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).doubleValue();
                 double xn = (x - mean) / std;
-                double gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).doubleValue();
-                double g = ((Number) com.zifang.util.numpy.Array.get(wData, i)).doubleValue();
+                double gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, idx)).doubleValue();
+                double g = ((Number) com.zifang.util.math.array.Array.get(wData, i)).doubleValue();
                 double d = gOut * g;
                 xNorm[i] = xn;
                 dy[i] = d;
                 meanDy += d;
                 meanDyXNorm += d * xn;
-                double wg = ((Number) com.zifang.util.numpy.Array.get(wgData, i)).doubleValue();
-                double bg = ((Number) com.zifang.util.numpy.Array.get(bgData, i)).doubleValue();
-                com.zifang.util.numpy.Array.set(wgData, i, (float) (wg + gOut * xn));
-                com.zifang.util.numpy.Array.set(bgData, i, (float) (bg + gOut));
+                double wg = ((Number) com.zifang.util.math.array.Array.get(wgData, i)).doubleValue();
+                double bg = ((Number) com.zifang.util.math.array.Array.get(bgData, i)).doubleValue();
+                com.zifang.util.math.array.Array.set(wgData, i, (float) (wg + gOut * xn));
+                com.zifang.util.math.array.Array.set(bgData, i, (float) (bg + gOut));
             }
             meanDy /= featureSize;
             meanDyXNorm /= featureSize;
             for (int i = 0; i < featureSize; i++) {
                 int idx = b * featureSize + i;
                 double dx = (dy[i] - meanDy - xNorm[i] * meanDyXNorm) / std;
-                com.zifang.util.numpy.Array.set(giData, idx, (float) dx);
+                com.zifang.util.math.array.Array.set(giData, idx, (float) dx);
             }
         }
         weightGrad = localWGrad;

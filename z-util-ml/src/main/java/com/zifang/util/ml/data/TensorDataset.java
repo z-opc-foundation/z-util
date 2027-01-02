@@ -1,7 +1,7 @@
 package com.zifang.util.ml.data;
 
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Slice;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Slice;
 
 import java.util.ArrayList;
 import java.util.List;

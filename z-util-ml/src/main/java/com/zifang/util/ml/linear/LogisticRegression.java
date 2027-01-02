@@ -1,8 +1,8 @@
 package com.zifang.util.ml.linear;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 /**
  * Logistic Regression classifier using binary cross-entropy loss with L2 regularization.

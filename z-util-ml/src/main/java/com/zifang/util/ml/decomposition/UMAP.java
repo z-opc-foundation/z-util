@@ -1,8 +1,8 @@
 package com.zifang.util.ml.decomposition;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 /**
  * Uniform Manifold Approximation and Projection (UMAP)

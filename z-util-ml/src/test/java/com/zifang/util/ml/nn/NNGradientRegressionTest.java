@@ -1,9 +1,9 @@
 package com.zifang.util.ml.nn;
 
 import com.zifang.util.ml.nn.activations.ReLU;
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -16,11 +16,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class NNGradientRegressionTest {
 
     private static double get(NdArray a, int i) {
-        return ((Number) com.zifang.util.numpy.Array.get(a.getData(), i)).doubleValue();
+        return ((Number) com.zifang.util.math.array.Array.get(a.getData(), i)).doubleValue();
     }
 
     private static void set(NdArray a, int i, double v) {
-        com.zifang.util.numpy.Array.set(a.getData(), i, (float) v);
+        com.zifang.util.math.array.Array.set(a.getData(), i, (float) v);
     }
 
     private static NdArray filled(Shape shape, double... vals) {

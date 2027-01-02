@@ -1,6 +1,6 @@
 package com.zifang.util.ml.clustering;
 
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.NdArray;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;

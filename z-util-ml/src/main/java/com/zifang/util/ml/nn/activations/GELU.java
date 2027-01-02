@@ -1,7 +1,7 @@
 package com.zifang.util.ml.nn.activations;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * GELU (Gaussian Error Linear Unit) activation
@@ -68,18 +68,18 @@ public class GELU extends com.zifang.util.ml.nn.Module {
             float coeff = 0.044715f;
 
             for (int i = 0; i < size; i++) {
-                float x = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
+                float x = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
                 float xCubed = x * x * x;
                 float inner = sqrt2OverPi * (x + coeff * xCubed);
                 float result = 0.5f * x * (1.0f + tanhApprox(inner));
-                com.zifang.util.numpy.Array.set(outData, i, result);
+                com.zifang.util.math.array.Array.set(outData, i, result);
             }
         } else {
             // Use exact: x * Phi(x)
             for (int i = 0; i < size; i++) {
-                float x = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
+                float x = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
                 float result = x * normalCdf(x);
-                com.zifang.util.numpy.Array.set(outData, i, result);
+                com.zifang.util.math.array.Array.set(outData, i, result);
             }
         }
 
@@ -110,8 +110,8 @@ public class GELU extends com.zifang.util.ml.nn.Module {
             float coeff = 0.044715f;
 
             for (int i = 0; i < size; i++) {
-                float x = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-                float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, i)).floatValue();
+                float x = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
+                float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, i)).floatValue();
 
                 float xCubed = x * x * x;
                 float inner = sqrt2OverPi * (x + coeff * xCubed);
@@ -121,19 +121,19 @@ public class GELU extends com.zifang.util.ml.nn.Module {
                         0.5f * x * (1.0f - tanhVal * tanhVal) *
                                 sqrt2OverPi * (1.0f + 3.0f * coeff * x * x);
 
-                com.zifang.util.numpy.Array.set(gInData, i, gOut * dx);
+                com.zifang.util.math.array.Array.set(gInData, i, gOut * dx);
             }
         } else {
             // Derivative of exact GELU: Phi(x) + x * phi(x)
             for (int i = 0; i < size; i++) {
-                float x = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-                float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, i)).floatValue();
+                float x = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
+                float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, i)).floatValue();
 
                 float cdf = normalCdf(x);
                 float pdf = normalPdf(x);
                 float dx = cdf + x * pdf;
 
-                com.zifang.util.numpy.Array.set(gInData, i, gOut * dx);
+                com.zifang.util.math.array.Array.set(gInData, i, gOut * dx);
             }
         }
 

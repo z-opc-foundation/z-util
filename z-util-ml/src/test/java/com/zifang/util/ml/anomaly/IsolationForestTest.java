@@ -1,7 +1,7 @@
 package com.zifang.util.ml.anomaly;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

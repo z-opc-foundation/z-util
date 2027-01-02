@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 /**
  * 2D Convolution layer: applies conv2d over input tensor
@@ -171,19 +171,19 @@ public class Conv2d extends Module {
                                         int inIdx = ((b * inChannels + inC) * inH + inY) * inW + inX;
                                         int wIdx = ((outC * inChannels + inC) * kernelSize + kY) * kernelSize + kX;
 
-                                        float x = ((Number) com.zifang.util.numpy.Array.get(inData, inIdx)).floatValue();
-                                        float w = ((Number) com.zifang.util.numpy.Array.get(wData, wIdx)).floatValue();
+                                        float x = ((Number) com.zifang.util.math.array.Array.get(inData, inIdx)).floatValue();
+                                        float w = ((Number) com.zifang.util.math.array.Array.get(wData, wIdx)).floatValue();
                                         sum += x * w;
                                     }
                                 }
                             }
                         }
 
-                        float biasVal = ((Number) com.zifang.util.numpy.Array.get(bData, outC)).floatValue();
+                        float biasVal = ((Number) com.zifang.util.math.array.Array.get(bData, outC)).floatValue();
                         float outVal = sum + biasVal;
 
                         int outIdx = ((b * outChannels + outC) * outH + outY) * outW + outX;
-                        com.zifang.util.numpy.Array.set(outData, outIdx, outVal);
+                        com.zifang.util.math.array.Array.set(outData, outIdx, outVal);
                     }
                 }
             }
@@ -239,9 +239,9 @@ public class Conv2d extends Module {
                 for (int outY = 0; outY < outH; outY++) {
                     for (int outX = 0; outX < outW; outX++) {
                         int outIdx = ((b * outChannels + outC) * outH + outY) * outW + outX;
-                        float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, outIdx)).floatValue();
-                        float bGrad = ((Number) com.zifang.util.numpy.Array.get(bGradData, outC)).floatValue();
-                        com.zifang.util.numpy.Array.set(bGradData, outC, bGrad + gOut);
+                        float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, outIdx)).floatValue();
+                        float bGrad = ((Number) com.zifang.util.math.array.Array.get(bGradData, outC)).floatValue();
+                        com.zifang.util.math.array.Array.set(bGradData, outC, bGrad + gOut);
                     }
                 }
 
@@ -259,16 +259,16 @@ public class Conv2d extends Module {
                                         int outIdx = ((b * outChannels + outC) * outH + outY) * outW + outX;
                                         int inIdx = ((b * inChannels + inC) * inH + inY) * inW + inX;
 
-                                        float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, outIdx)).floatValue();
-                                        float x = ((Number) com.zifang.util.numpy.Array.get(inData, inIdx)).floatValue();
+                                        float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, outIdx)).floatValue();
+                                        float x = ((Number) com.zifang.util.math.array.Array.get(inData, inIdx)).floatValue();
                                         wGrad += gOut * x;
                                     }
                                 }
                             }
 
                             int wGradIdx = ((outC * inChannels + inC) * kernelSize + kY) * kernelSize + kX;
-                            float existingWGrad = ((Number) com.zifang.util.numpy.Array.get(wGradData, wGradIdx)).floatValue();
-                            com.zifang.util.numpy.Array.set(wGradData, wGradIdx, existingWGrad + wGrad);
+                            float existingWGrad = ((Number) com.zifang.util.math.array.Array.get(wGradData, wGradIdx)).floatValue();
+                            com.zifang.util.math.array.Array.set(wGradData, wGradIdx, existingWGrad + wGrad);
                         }
                     }
                 }
@@ -300,8 +300,8 @@ public class Conv2d extends Module {
                                         int outIdx = ((b * outChannels + outC) * outH + outY) * outW + outX;
                                         int wIdx = ((outC * inChannels + inC) * kernelSize + kY) * kernelSize + kX;
 
-                                        float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, outIdx)).floatValue();
-                                        float w = ((Number) com.zifang.util.numpy.Array.get(wData, wIdx)).floatValue();
+                                        float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, outIdx)).floatValue();
+                                        float w = ((Number) com.zifang.util.math.array.Array.get(wData, wIdx)).floatValue();
                                         sum += gOut * w;
                                     }
                                 }
@@ -309,7 +309,7 @@ public class Conv2d extends Module {
                         }
 
                         int inIdx = ((b * inChannels + inC) * inH + inY) * inW + inX;
-                        com.zifang.util.numpy.Array.set(gInData, inIdx, sum);
+                        com.zifang.util.math.array.Array.set(gInData, inIdx, sum);
                     }
                 }
             }

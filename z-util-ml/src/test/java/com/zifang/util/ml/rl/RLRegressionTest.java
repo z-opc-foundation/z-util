@@ -1,8 +1,8 @@
 package com.zifang.util.ml.rl;
 
 import com.zifang.util.ml.nn.Module;
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -15,7 +15,7 @@ class RLRegressionTest {
     private static double[] snapshot(NdArray a) {
         double[] out = new double[a.size()];
         for (int i = 0; i < a.size(); i++) {
-            out[i] = ((Number) com.zifang.util.numpy.Array.get(a.getData(), i)).doubleValue();
+            out[i] = ((Number) com.zifang.util.math.array.Array.get(a.getData(), i)).doubleValue();
         }
         return out;
     }
@@ -36,7 +36,7 @@ class RLRegressionTest {
         NdArray param = dqn.getOnlineNetwork().parameters().get(0);
         double[] beforeWeights = snapshot(param);
         NdArray qBefore = dqn.getOnlineNetwork().forward(state);
-        double qAction0Before = ((Number) com.zifang.util.numpy.Array.get(qBefore.getData(), 0)).doubleValue();
+        double qAction0Before = ((Number) com.zifang.util.math.array.Array.get(qBefore.getData(), 0)).doubleValue();
 
         for (int i = 0; i < 100; i++) {
             dqn.train(state, 0, 10.0, nextState, true);
@@ -44,7 +44,7 @@ class RLRegressionTest {
 
         assertTrue(anyDifferent(beforeWeights, snapshot(param)), "DQN training must update network parameters");
         NdArray qAfter = dqn.getOnlineNetwork().forward(state);
-        double qAction0After = ((Number) com.zifang.util.numpy.Array.get(qAfter.getData(), 0)).doubleValue();
+        double qAction0After = ((Number) com.zifang.util.math.array.Array.get(qAfter.getData(), 0)).doubleValue();
         assertTrue(qAction0After > qAction0Before + 0.1,
                 "DQN should move Q(s,a) toward reward target: before=" + qAction0Before + ", after=" + qAction0After);
     }
@@ -57,7 +57,7 @@ class RLRegressionTest {
         NdArray param = agent.getPolicyNetwork().parameters().get(0);
         double[] beforeWeights = snapshot(param);
         NdArray logitsBefore = agent.getPolicyNetwork().forward(state);
-        double score1Before = ((Number) com.zifang.util.numpy.Array.get(logitsBefore.getData(), 1)).doubleValue();
+        double score1Before = ((Number) com.zifang.util.math.array.Array.get(logitsBefore.getData(), 1)).doubleValue();
 
         int T = 5;
         NdArray[] states = new NdArray[T];
@@ -72,7 +72,7 @@ class RLRegressionTest {
 
         assertTrue(anyDifferent(beforeWeights, snapshot(param)), "PolicyGradient must update parameters");
         NdArray logitsAfter = agent.getPolicyNetwork().forward(state);
-        double score1After = ((Number) com.zifang.util.numpy.Array.get(logitsAfter.getData(), 1)).doubleValue();
+        double score1After = ((Number) com.zifang.util.math.array.Array.get(logitsAfter.getData(), 1)).doubleValue();
         assertTrue(score1After > score1Before,
                 "PolicyGradient should increase logit of rewarded action: before=" + score1Before + ", after=" + score1After);
     }

@@ -5,8 +5,8 @@ import com.zifang.util.ml.nn.Module;
 import com.zifang.util.ml.nn.Sequential;
 import com.zifang.util.ml.nn.activations.ReLU;
 import com.zifang.util.ml.optim.Adam;
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -133,8 +133,8 @@ public class DQN {
                 Object tgtWData = targetWeight.getData();
                 int wSize = sourceWeight.size();
                 for (int j = 0; j < wSize; j++) {
-                    float val = ((Number) com.zifang.util.numpy.Array.get(srcWData, j)).floatValue();
-                    com.zifang.util.numpy.Array.set(tgtWData, j, val);
+                    float val = ((Number) com.zifang.util.math.array.Array.get(srcWData, j)).floatValue();
+                    com.zifang.util.math.array.Array.set(tgtWData, j, val);
                 }
 
                 // Copy biases
@@ -142,8 +142,8 @@ public class DQN {
                 Object tgtBData = targetBias.getData();
                 int bSize = sourceBias.size();
                 for (int j = 0; j < bSize; j++) {
-                    float val = ((Number) com.zifang.util.numpy.Array.get(srcBData, j)).floatValue();
-                    com.zifang.util.numpy.Array.set(tgtBData, j, val);
+                    float val = ((Number) com.zifang.util.math.array.Array.get(srcBData, j)).floatValue();
+                    com.zifang.util.math.array.Array.set(tgtBData, j, val);
                 }
             }
         }
@@ -175,7 +175,7 @@ public class DQN {
 
         Object data = qValues.getData();
         for (int i = 0; i < actionCount; i++) {
-            double val = ((Number) com.zifang.util.numpy.Array.get(data, i)).doubleValue();
+            double val = ((Number) com.zifang.util.math.array.Array.get(data, i)).doubleValue();
             if (val > bestValue) {
                 bestValue = val;
                 bestAction = i;
@@ -233,7 +233,7 @@ public class DQN {
                 double maxNextQ = Double.NEGATIVE_INFINITY;
                 Object nextQData = nextQValues.getData();
                 for (int a = 0; a < actionCount; a++) {
-                    double val = ((Number) com.zifang.util.numpy.Array.get(nextQData, a)).doubleValue();
+                    double val = ((Number) com.zifang.util.math.array.Array.get(nextQData, a)).doubleValue();
                     if (val > maxNextQ) {
                         maxNextQ = val;
                     }
@@ -251,7 +251,7 @@ public class DQN {
                 throw new IllegalArgumentException("State size mismatch: expected " + stateDim + ", got " + state.size());
             }
             for (int d = 0; d < stateDim; d++) {
-                flatStates[i * stateDim + d] = ((Number) com.zifang.util.numpy.Array.get(data, d)).floatValue();
+                flatStates[i * stateDim + d] = ((Number) com.zifang.util.math.array.Array.get(data, d)).floatValue();
             }
         }
         NdArray stackedStates = NdArray.array(flatStates, DType.FLOAT32).reshape(actualBatch, stateDim);
@@ -264,9 +264,9 @@ public class DQN {
         Object gradData = gradOutput.getData();
         for (int i = 0; i < actualBatch; i++) {
             int action = batch[i].action;
-            double currentQ = ((Number) com.zifang.util.numpy.Array.get(qData, i * actionCount + action)).doubleValue();
+            double currentQ = ((Number) com.zifang.util.math.array.Array.get(qData, i * actionCount + action)).doubleValue();
             double grad = (currentQ - targets[i]) / actualBatch;
-            com.zifang.util.numpy.Array.set(gradData, i * actionCount + action, (float) grad);
+            com.zifang.util.math.array.Array.set(gradData, i * actionCount + action, (float) grad);
         }
 
         onlineNetwork.backward(gradOutput);

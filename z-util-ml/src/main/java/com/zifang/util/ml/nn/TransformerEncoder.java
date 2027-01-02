@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -522,11 +522,11 @@ public class TransformerEncoder extends Module {
     }
 
     private static double getD(Object data, int idx) {
-        return ((Number) com.zifang.util.numpy.Array.get(data, idx)).doubleValue();
+        return ((Number) com.zifang.util.math.array.Array.get(data, idx)).doubleValue();
     }
 
     private static void setD(Object data, int idx, double value) {
-        com.zifang.util.numpy.Array.set(data, idx, (float) value);
+        com.zifang.util.math.array.Array.set(data, idx, (float) value);
     }
 
     private static void addTo(NdArray arr, int idx, double delta) {

@@ -1,7 +1,7 @@
 package com.zifang.util.ml.nn.activations;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Tanh (Hyperbolic Tangent) activation function
@@ -25,9 +25,9 @@ public class Tanh extends com.zifang.util.ml.nn.Module {
         int size = input.size();
 
         for (int i = 0; i < size; i++) {
-            float x = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
+            float x = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
             float result = (float) Math.tanh(x);
-            com.zifang.util.numpy.Array.set(outData, i, result);
+            com.zifang.util.math.array.Array.set(outData, i, result);
         }
 
         savedOutput.set(output.copy());
@@ -53,13 +53,13 @@ public class Tanh extends com.zifang.util.ml.nn.Module {
         int size = gradOutput.size();
 
         for (int i = 0; i < size; i++) {
-            float tanhVal = ((Number) com.zifang.util.numpy.Array.get(tanhData, i)).floatValue();
-            float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, i)).floatValue();
+            float tanhVal = ((Number) com.zifang.util.math.array.Array.get(tanhData, i)).floatValue();
+            float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, i)).floatValue();
 
             // d/dx tanh(x) = 1 - tanh^2(x)
             float dx = 1.0f - tanhVal * tanhVal;
 
-            com.zifang.util.numpy.Array.set(gInData, i, gOut * dx);
+            com.zifang.util.math.array.Array.set(gInData, i, gOut * dx);
         }
 
         this.savedOutput.remove();

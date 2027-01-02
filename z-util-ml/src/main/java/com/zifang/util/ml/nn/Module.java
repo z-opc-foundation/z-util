@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -153,7 +153,7 @@ public abstract class Module {
         int size = tensor.size();
         for (int i = 0; i < size; i++) {
             double value = (random.nextDouble() * 2 - 1) * limit;
-            com.zifang.util.numpy.Array.set(data, i, value);
+            com.zifang.util.math.array.Array.set(data, i, value);
         }
         return tensor;
     }
@@ -170,7 +170,7 @@ public abstract class Module {
             double u1 = Math.max(random.nextDouble(), Double.MIN_VALUE);
             double u2 = random.nextDouble();
             double value = std * Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
-            com.zifang.util.numpy.Array.set(data, i, value);
+            com.zifang.util.math.array.Array.set(data, i, value);
         }
         return tensor;
     }
@@ -186,7 +186,7 @@ public abstract class Module {
             double u1 = Math.max(random.nextDouble(), Double.MIN_VALUE);
             double u2 = random.nextDouble();
             double value = std * Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
-            com.zifang.util.numpy.Array.set(data, i, value);
+            com.zifang.util.math.array.Array.set(data, i, value);
         }
         return tensor;
     }

@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -222,9 +222,9 @@ public class RNN extends Module {
         Object sd = src.getData();
         int n = dst.size();
         for (int i = 0; i < n; i++) {
-            double a = ((Number) com.zifang.util.numpy.Array.get(dd, i)).doubleValue();
-            double b = ((Number) com.zifang.util.numpy.Array.get(sd, i)).doubleValue();
-            com.zifang.util.numpy.Array.set(dd, i, (float) (a + b));
+            double a = ((Number) com.zifang.util.math.array.Array.get(dd, i)).doubleValue();
+            double b = ((Number) com.zifang.util.math.array.Array.get(sd, i)).doubleValue();
+            com.zifang.util.math.array.Array.set(dd, i, (float) (a + b));
         }
     }
 
@@ -241,8 +241,8 @@ public class RNN extends Module {
             for (int i = 0; i < inputSize; i++) {
                 int inIdx = (t * batchSize + b) * totalCols + i;
                 int outIdx = b * inputSize + i;
-                Object val = com.zifang.util.numpy.Array.get(inData, inIdx);
-                com.zifang.util.numpy.Array.set(outData, outIdx, val);
+                Object val = com.zifang.util.math.array.Array.get(inData, inIdx);
+                com.zifang.util.math.array.Array.set(outData, outIdx, val);
             }
         }
         return result;
@@ -261,8 +261,8 @@ public class RNN extends Module {
             for (int i = 0; i < hiddenSize; i++) {
                 int inIdx = (t * batchSize + b) * totalCols + i;
                 int outIdx = b * hiddenSize + i;
-                Object val = com.zifang.util.numpy.Array.get(inData, inIdx);
-                com.zifang.util.numpy.Array.set(outData, outIdx, val);
+                Object val = com.zifang.util.math.array.Array.get(inData, inIdx);
+                com.zifang.util.math.array.Array.set(outData, outIdx, val);
             }
         }
         return result;
@@ -281,8 +281,8 @@ public class RNN extends Module {
             for (int i = 0; i < features; i++) {
                 int outIdx = (t * batchSize + b) * features + i;
                 int inIdx = b * features + i;
-                Object val = com.zifang.util.numpy.Array.get(inData, inIdx);
-                com.zifang.util.numpy.Array.set(outData, outIdx, val);
+                Object val = com.zifang.util.math.array.Array.get(inData, inIdx);
+                com.zifang.util.math.array.Array.set(outData, outIdx, val);
             }
         }
         return result;
@@ -295,8 +295,8 @@ public class RNN extends Module {
         Object outData = output.getData();
         int size = tanhOutput.size();
         for (int i = 0; i < size; i++) {
-            double h = ((Number) com.zifang.util.numpy.Array.get(inData, i)).doubleValue();
-            com.zifang.util.numpy.Array.set(outData, i, (float) (1.0 - h * h));
+            double h = ((Number) com.zifang.util.math.array.Array.get(inData, i)).doubleValue();
+            com.zifang.util.math.array.Array.set(outData, i, (float) (1.0 - h * h));
         }
         return output;
     }
@@ -317,11 +317,11 @@ public class RNN extends Module {
                 for (int j = 0; j < n; j++) {
                     float sum = 0.0f;
                     for (int l = 0; l < k; l++) {
-                        float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i * k + l)).floatValue();
-                        float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, l * n + j)).floatValue();
+                        float aVal = ((Number) com.zifang.util.math.array.Array.get(aData, i * k + l)).floatValue();
+                        float bVal = ((Number) com.zifang.util.math.array.Array.get(bData, l * n + j)).floatValue();
                         sum += aVal * bVal;
                     }
-                    com.zifang.util.numpy.Array.set(cData, i * n + j, sum);
+                    com.zifang.util.math.array.Array.set(cData, i * n + j, sum);
                 }
             }
             return result;
@@ -337,8 +337,8 @@ public class RNN extends Module {
         int size = input.size();
 
         for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            com.zifang.util.numpy.Array.set(outData, i, (float) Math.tanh(val));
+            float val = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
+            com.zifang.util.math.array.Array.set(outData, i, (float) Math.tanh(val));
         }
         return output;
     }
@@ -356,9 +356,9 @@ public class RNN extends Module {
         int size = a.size();
 
         for (int i = 0; i < size; i++) {
-            float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i)).floatValue();
-            float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, i)).floatValue();
-            com.zifang.util.numpy.Array.set(cData, i, aVal * bVal);
+            float aVal = ((Number) com.zifang.util.math.array.Array.get(aData, i)).floatValue();
+            float bVal = ((Number) com.zifang.util.math.array.Array.get(bData, i)).floatValue();
+            com.zifang.util.math.array.Array.set(cData, i, aVal * bVal);
         }
         return result;
     }
@@ -376,9 +376,9 @@ public class RNN extends Module {
             int size = a.size();
 
             for (int i = 0; i < size; i++) {
-                float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i)).floatValue();
-                float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, i)).floatValue();
-                com.zifang.util.numpy.Array.set(cData, i, aVal + bVal);
+                float aVal = ((Number) com.zifang.util.math.array.Array.get(aData, i)).floatValue();
+                float bVal = ((Number) com.zifang.util.math.array.Array.get(bData, i)).floatValue();
+                com.zifang.util.math.array.Array.set(cData, i, aVal + bVal);
             }
             return result;
         }
@@ -395,9 +395,9 @@ public class RNN extends Module {
 
             for (int i = 0; i < batchSize; i++) {
                 for (int j = 0; j < hiddenSize; j++) {
-                    float aVal = ((Number) com.zifang.util.numpy.Array.get(aData, i * hiddenSize + j)).floatValue();
-                    float bVal = ((Number) com.zifang.util.numpy.Array.get(bData, j)).floatValue();
-                    com.zifang.util.numpy.Array.set(cData, i * hiddenSize + j, aVal + bVal);
+                    float aVal = ((Number) com.zifang.util.math.array.Array.get(aData, i * hiddenSize + j)).floatValue();
+                    float bVal = ((Number) com.zifang.util.math.array.Array.get(bData, j)).floatValue();
+                    com.zifang.util.math.array.Array.set(cData, i * hiddenSize + j, aVal + bVal);
                 }
             }
             return result;
@@ -418,10 +418,10 @@ public class RNN extends Module {
             for (int j = 0; j < cols; j++) {
                 float sum = 0.0f;
                 for (int i = 0; i < rows; i++) {
-                    float val = ((Number) com.zifang.util.numpy.Array.get(inData, i * cols + j)).floatValue();
+                    float val = ((Number) com.zifang.util.math.array.Array.get(inData, i * cols + j)).floatValue();
                     sum += val;
                 }
-                com.zifang.util.numpy.Array.set(outData, j, sum);
+                com.zifang.util.math.array.Array.set(outData, j, sum);
             }
             return result;
         }
@@ -434,9 +434,9 @@ public class RNN extends Module {
             for (int i = 0; i < rows; i++) {
                 float sum = 0.0f;
                 for (int j = 0; j < cols; j++) {
-                    sum += ((Number) com.zifang.util.numpy.Array.get(inData, i * cols + j)).floatValue();
+                    sum += ((Number) com.zifang.util.math.array.Array.get(inData, i * cols + j)).floatValue();
                 }
-                com.zifang.util.numpy.Array.set(outData, i, sum);
+                com.zifang.util.math.array.Array.set(outData, i, sum);
             }
             return result;
         }
@@ -457,8 +457,8 @@ public class RNN extends Module {
         for (int t = 0; t < seqLen; t++) {
             Object inData = arrays[t].getData();
             for (int i = 0; i < batchSize * hiddenSize; i++) {
-                com.zifang.util.numpy.Array.set(outData, t * batchSize * hiddenSize + i,
-                        com.zifang.util.numpy.Array.get(inData, i));
+                com.zifang.util.math.array.Array.set(outData, t * batchSize * hiddenSize + i,
+                        com.zifang.util.math.array.Array.get(inData, i));
             }
         }
         return result;

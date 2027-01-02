@@ -1,6 +1,6 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Flatten layer - reshapes input to 2D tensor (batch, features)

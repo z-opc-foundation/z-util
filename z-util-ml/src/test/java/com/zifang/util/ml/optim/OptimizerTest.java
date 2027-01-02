@@ -1,8 +1,8 @@
 package com.zifang.util.ml.optim;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -23,7 +23,7 @@ class OptimizerTest {
         Random rand = new Random(42);
         Object data = param.getData();
         for (int i = 0; i < paramSize; i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
+            com.zifang.util.math.array.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
         }
 
         // Create SGD optimizer
@@ -34,7 +34,7 @@ class OptimizerTest {
         NdArray grad = NdArray.zeros(new Shape(paramSize), DType.FLOAT32);
         Object gradData = grad.getData();
         for (int i = 0; i < paramSize; i++) {
-            com.zifang.util.numpy.Array.set(gradData, i, 1.0);
+            com.zifang.util.math.array.Array.set(gradData, i, 1.0);
         }
         optimizer.setGradient("weight", grad);
 
@@ -42,7 +42,7 @@ class OptimizerTest {
         Object paramData = param.getData();
         double[] initialValues = new double[paramSize];
         for (int i = 0; i < paramSize; i++) {
-            initialValues[i] = ((Number) com.zifang.util.numpy.Array.get(paramData, i)).doubleValue();
+            initialValues[i] = ((Number) com.zifang.util.math.array.Array.get(paramData, i)).doubleValue();
         }
 
         // Step
@@ -50,7 +50,7 @@ class OptimizerTest {
 
         // Verify parameters were updated (should move in negative gradient direction)
         for (int i = 0; i < paramSize; i++) {
-            double newValue = ((Number) com.zifang.util.numpy.Array.get(paramData, i)).doubleValue();
+            double newValue = ((Number) com.zifang.util.math.array.Array.get(paramData, i)).doubleValue();
             // With lr=0.1 and grad=1, param should decrease by 0.1
             assertEquals(initialValues[i] - 0.1, newValue, 0.001);
         }
@@ -65,7 +65,7 @@ class OptimizerTest {
         Random rand = new Random(42);
         Object data = param.getData();
         for (int i = 0; i < paramSize; i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
+            com.zifang.util.math.array.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
         }
 
         // Create Adam optimizer
@@ -76,7 +76,7 @@ class OptimizerTest {
         NdArray grad = NdArray.zeros(new Shape(paramSize), DType.FLOAT32);
         Object gradData = grad.getData();
         for (int i = 0; i < paramSize; i++) {
-            com.zifang.util.numpy.Array.set(gradData, i, 1.0);
+            com.zifang.util.math.array.Array.set(gradData, i, 1.0);
         }
         optimizer.setGradient("weight", grad);
 
@@ -84,7 +84,7 @@ class OptimizerTest {
         Object paramData = param.getData();
         double initialSum = 0;
         for (int i = 0; i < paramSize; i++) {
-            initialSum += ((Number) com.zifang.util.numpy.Array.get(paramData, i)).doubleValue();
+            initialSum += ((Number) com.zifang.util.math.array.Array.get(paramData, i)).doubleValue();
         }
 
         // Step
@@ -93,7 +93,7 @@ class OptimizerTest {
         // Verify parameters were updated
         double newSum = 0;
         for (int i = 0; i < paramSize; i++) {
-            newSum += ((Number) com.zifang.util.numpy.Array.get(paramData, i)).doubleValue();
+            newSum += ((Number) com.zifang.util.math.array.Array.get(paramData, i)).doubleValue();
         }
 
         // Adam should have updated the parameters
@@ -109,7 +109,7 @@ class OptimizerTest {
         Random rand = new Random(42);
         Object data = param.getData();
         for (int i = 0; i < paramSize; i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
+            com.zifang.util.math.array.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
         }
 
         // Create SGD optimizer
@@ -120,7 +120,7 @@ class OptimizerTest {
         NdArray grad = NdArray.zeros(new Shape(paramSize), DType.FLOAT32);
         Object gradData = grad.getData();
         for (int i = 0; i < paramSize; i++) {
-            com.zifang.util.numpy.Array.set(gradData, i, 1.0);
+            com.zifang.util.math.array.Array.set(gradData, i, 1.0);
         }
         optimizer.setGradient("weight", grad);
 
@@ -141,7 +141,7 @@ class OptimizerTest {
         Random rand = new Random(42);
         Object data = param.getData();
         for (int i = 0; i < paramSize; i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
+            com.zifang.util.math.array.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
         }
 
         // Create SGD with momentum
@@ -152,7 +152,7 @@ class OptimizerTest {
         NdArray grad = NdArray.zeros(new Shape(paramSize), DType.FLOAT32);
         Object gradData = grad.getData();
         for (int i = 0; i < paramSize; i++) {
-            com.zifang.util.numpy.Array.set(gradData, i, 1.0);
+            com.zifang.util.math.array.Array.set(gradData, i, 1.0);
         }
         optimizer.setGradient("weight", grad);
 

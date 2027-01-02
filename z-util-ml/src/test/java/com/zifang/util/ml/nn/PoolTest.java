@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -30,7 +30,7 @@ class PoolTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -69,7 +69,7 @@ class PoolTest {
         // First window [1,2,5,6] should have max of 6
         // Get output value
         Object outData = output.getData();
-        double firstMax = ((Number) com.zifang.util.numpy.Array.get(outData, 0)).doubleValue();
+        double firstMax = ((Number) com.zifang.util.math.array.Array.get(outData, 0)).doubleValue();
 
         assertEquals(6.0, firstMax, 0.001);
     }
@@ -90,7 +90,7 @@ class PoolTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -100,7 +100,7 @@ class PoolTest {
         NdArray gradOutput = NdArray.zeros(output.getShape(), DType.FLOAT32);
         Object gradData = gradOutput.getData();
         for (int i = 0; i < gradOutput.size(); i++) {
-            com.zifang.util.numpy.Array.set(gradData, i, 1.0);
+            com.zifang.util.math.array.Array.set(gradData, i, 1.0);
         }
 
         // Backward pass
@@ -129,7 +129,7 @@ class PoolTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -158,7 +158,7 @@ class PoolTest {
         NdArray input = NdArray.zeros(new Shape(batchSize, channels, height, width), DType.FLOAT32);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, 4.0); // All values = 4
+            com.zifang.util.math.array.Array.set(data, i, 4.0); // All values = 4
         }
 
         // Forward pass
@@ -167,7 +167,7 @@ class PoolTest {
         // All outputs should be 4 (average of 4s is 4)
         Object outData = output.getData();
         for (int i = 0; i < output.size(); i++) {
-            double val = ((Number) com.zifang.util.numpy.Array.get(outData, i)).doubleValue();
+            double val = ((Number) com.zifang.util.math.array.Array.get(outData, i)).doubleValue();
             assertEquals(4.0, val, 0.001);
         }
     }
@@ -188,7 +188,7 @@ class PoolTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -198,7 +198,7 @@ class PoolTest {
         NdArray gradOutput = NdArray.zeros(output.getShape(), DType.FLOAT32);
         Object gradData = gradOutput.getData();
         for (int i = 0; i < gradOutput.size(); i++) {
-            com.zifang.util.numpy.Array.set(gradData, i, 1.0);
+            com.zifang.util.math.array.Array.set(gradData, i, 1.0);
         }
 
         // Backward pass

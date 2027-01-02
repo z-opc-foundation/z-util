@@ -1,6 +1,6 @@
 package com.zifang.util.ml.ensemble;
 
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Interface for estimators used in ensemble methods.

@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 import java.util.List;
 import java.util.Random;
@@ -149,7 +149,7 @@ public class GAN {
             double u1 = Math.max(random.nextDouble(), Double.MIN_VALUE);
             double u2 = random.nextDouble();
             double z = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
-            com.zifang.util.numpy.Array.set(noiseData, i, (float) z);
+            com.zifang.util.math.array.Array.set(noiseData, i, (float) z);
         }
 
         return noise;
@@ -162,8 +162,8 @@ public class GAN {
 
         double loss = 0.0;
         for (int i = 0; i < size; i++) {
-            float pred = clamp(((Number) com.zifang.util.numpy.Array.get(predData, i)).floatValue(), (float) EPSILON, (float) (1 - EPSILON));
-            float target = ((Number) com.zifang.util.numpy.Array.get(targetData, i)).floatValue();
+            float pred = clamp(((Number) com.zifang.util.math.array.Array.get(predData, i)).floatValue(), (float) EPSILON, (float) (1 - EPSILON));
+            float target = ((Number) com.zifang.util.math.array.Array.get(targetData, i)).floatValue();
             loss += -target * Math.log(pred) - (1 - target) * Math.log(1 - pred);
         }
 
@@ -195,9 +195,9 @@ public class GAN {
             int size = param.size();
 
             for (int j = 0; j < size; j++) {
-                float val = ((Number) com.zifang.util.numpy.Array.get(paramData, j)).floatValue();
+                float val = ((Number) com.zifang.util.math.array.Array.get(paramData, j)).floatValue();
                 val += (float) (random.nextGaussian() * lr * 0.01);
-                com.zifang.util.numpy.Array.set(paramData, j, val);
+                com.zifang.util.math.array.Array.set(paramData, j, val);
             }
         }
     }
@@ -222,8 +222,8 @@ public class GAN {
             for (int j = 0; j < rowSize; j++) {
                 int srcIdx = indices[i] * rowSize + j;
                 int dstIdx = i * rowSize + j;
-                Object val = com.zifang.util.numpy.Array.get(inData, srcIdx);
-                com.zifang.util.numpy.Array.set(outData, dstIdx, val);
+                Object val = com.zifang.util.math.array.Array.get(inData, srcIdx);
+                com.zifang.util.math.array.Array.set(outData, dstIdx, val);
             }
         }
 
@@ -243,8 +243,8 @@ public class GAN {
             for (int j = 0; j < rowSize; j++) {
                 int srcIdx = (start + i) * rowSize + j;
                 int dstIdx = i * rowSize + j;
-                Object val = com.zifang.util.numpy.Array.get(inData, srcIdx);
-                com.zifang.util.numpy.Array.set(outData, dstIdx, val);
+                Object val = com.zifang.util.math.array.Array.get(inData, srcIdx);
+                com.zifang.util.math.array.Array.set(outData, dstIdx, val);
             }
         }
         return batch;
@@ -254,7 +254,7 @@ public class GAN {
         NdArray result = NdArray.zeros(new Shape(n, 1), DType.FLOAT32);
         Object data = result.getData();
         for (int i = 0; i < n; i++) {
-            com.zifang.util.numpy.Array.set(data, i, 1.0f);
+            com.zifang.util.math.array.Array.set(data, i, 1.0f);
         }
         return result;
     }

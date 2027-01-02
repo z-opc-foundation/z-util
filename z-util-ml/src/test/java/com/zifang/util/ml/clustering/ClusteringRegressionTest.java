@@ -1,7 +1,7 @@
 package com.zifang.util.ml.clustering;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -93,7 +93,7 @@ class ClusteringRegressionTest {
         for (int i = 0; i < 5; i++) {
             double sum = 0;
             for (int c = 0; c < 2; c++) {
-                double v = ((Number) com.zifang.util.numpy.Array.get(proba.getData(), i * 2 + c)).doubleValue();
+                double v = ((Number) com.zifang.util.math.array.Array.get(proba.getData(), i * 2 + c)).doubleValue();
                 assertTrue(Double.isFinite(v) && v >= 0);
                 sum += v;
             }

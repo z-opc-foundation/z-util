@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -29,7 +29,7 @@ class RNNTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
+            com.zifang.util.math.array.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
         }
 
         // Forward pass
@@ -56,7 +56,7 @@ class RNNTest {
         Random rand = new Random(123);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
+            com.zifang.util.math.array.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
         }
 
         // Forward pass
@@ -70,7 +70,7 @@ class RNNTest {
         // Verify output values are in valid range (tanh output is in [-1, 1])
         Object outData = output.getData();
         for (int i = 0; i < output.size(); i++) {
-            double val = ((Number) com.zifang.util.numpy.Array.get(outData, i)).doubleValue();
+            double val = ((Number) com.zifang.util.math.array.Array.get(outData, i)).doubleValue();
             assertTrue(val >= -1.0f && val <= 1.0f, "RNN output should be in [-1, 1]");
         }
     }
@@ -90,7 +90,7 @@ class RNNTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
+            com.zifang.util.math.array.Array.set(data, i, (float) (rand.nextDouble() * 2 - 1));
         }
 
         // Forward pass
@@ -100,7 +100,7 @@ class RNNTest {
         NdArray gradOutput = NdArray.zeros(new Shape(seqLen, batchSize, hiddenSize), DType.FLOAT32);
         Object gradData = gradOutput.getData();
         for (int i = 0; i < gradOutput.size(); i++) {
-            com.zifang.util.numpy.Array.set(gradData, i, 1.0);
+            com.zifang.util.math.array.Array.set(gradData, i, 1.0);
         }
 
         // Backward pass

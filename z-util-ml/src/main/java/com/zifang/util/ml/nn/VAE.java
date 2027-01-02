@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -85,10 +85,10 @@ public class VAE extends Module {
 
         for (int b = 0; b < batchSize; b++) {
             for (int i = 0; i < latentDim; i++) {
-                float muVal = ((Number) com.zifang.util.numpy.Array.get(encData, b * 2 * latentDim + i)).floatValue();
-                float logVarVal = ((Number) com.zifang.util.numpy.Array.get(encData, b * 2 * latentDim + latentDim + i)).floatValue();
-                com.zifang.util.numpy.Array.set(muData, b * latentDim + i, muVal);
-                com.zifang.util.numpy.Array.set(logVarData, b * latentDim + i, logVarVal);
+                float muVal = ((Number) com.zifang.util.math.array.Array.get(encData, b * 2 * latentDim + i)).floatValue();
+                float logVarVal = ((Number) com.zifang.util.math.array.Array.get(encData, b * 2 * latentDim + latentDim + i)).floatValue();
+                com.zifang.util.math.array.Array.set(muData, b * latentDim + i, muVal);
+                com.zifang.util.math.array.Array.set(logVarData, b * latentDim + i, logVarVal);
             }
         }
 
@@ -137,8 +137,8 @@ public class VAE extends Module {
         Random rng = random.get();
         for (int b = 0; b < batchSize; b++) {
             for (int i = 0; i < latentDim; i++) {
-                float muVal = ((Number) com.zifang.util.numpy.Array.get(muData, b * latentDim + i)).floatValue();
-                float logVarVal = ((Number) com.zifang.util.numpy.Array.get(logVarData, b * latentDim + i)).floatValue();
+                float muVal = ((Number) com.zifang.util.math.array.Array.get(muData, b * latentDim + i)).floatValue();
+                float logVarVal = ((Number) com.zifang.util.math.array.Array.get(logVarData, b * latentDim + i)).floatValue();
                 float std = (float) Math.sqrt(Math.exp(logVarVal));
 
                 double u1 = Math.max(rng.nextDouble(), Double.MIN_VALUE);
@@ -146,7 +146,7 @@ public class VAE extends Module {
                 double epsilon = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
 
                 float zVal = muVal + std * (float) epsilon;
-                com.zifang.util.numpy.Array.set(zData, b * latentDim + i, zVal);
+                com.zifang.util.math.array.Array.set(zData, b * latentDim + i, zVal);
             }
         }
 
@@ -185,8 +185,8 @@ public class VAE extends Module {
 
         double loss = 0.0;
         for (int i = 0; i < size; i++) {
-            float xVal = ((Number) com.zifang.util.numpy.Array.get(xData, i)).floatValue();
-            float reconVal = ((Number) com.zifang.util.numpy.Array.get(reconData, i)).floatValue();
+            float xVal = ((Number) com.zifang.util.math.array.Array.get(xData, i)).floatValue();
+            float reconVal = ((Number) com.zifang.util.math.array.Array.get(reconData, i)).floatValue();
 
             reconVal = clamp(reconVal, 1e-7f, 1 - 1e-7f);
             loss += -xVal * Math.log(reconVal) - (1 - xVal) * Math.log(1 - reconVal);
@@ -204,8 +204,8 @@ public class VAE extends Module {
         Random rng = random.get();
         for (int b = 0; b < batchSize; b++) {
             for (int i = 0; i < latentDim; i++) {
-                float muVal = ((Number) com.zifang.util.numpy.Array.get(muData, b * latentDim + i)).floatValue();
-                float logVarVal = ((Number) com.zifang.util.numpy.Array.get(logVarData, b * latentDim + i)).floatValue();
+                float muVal = ((Number) com.zifang.util.math.array.Array.get(muData, b * latentDim + i)).floatValue();
+                float logVarVal = ((Number) com.zifang.util.math.array.Array.get(logVarData, b * latentDim + i)).floatValue();
                 float var = (float) Math.exp(logVarVal);
 
                 klLoss += 0.5 * (logVarVal - muVal * muVal - var + 1);
@@ -262,8 +262,8 @@ public class VAE extends Module {
                 Object inData = arr.getData();
                 int rows = arr.getShape().get(0);
                 for (int i = 0; i < rows * features; i++) {
-                    com.zifang.util.numpy.Array.set(outData, offset + i,
-                            com.zifang.util.numpy.Array.get(inData, i));
+                    com.zifang.util.math.array.Array.set(outData, offset + i,
+                            com.zifang.util.math.array.Array.get(inData, i));
                 }
                 offset += rows * features;
             }
@@ -287,8 +287,8 @@ public class VAE extends Module {
                     for (int i = 0; i < arr.getShape().get(1); i++) {
                         int outIdx = b * totalFeatures + offset + i;
                         int inIdx = b * arr.getShape().get(1) + i;
-                        com.zifang.util.numpy.Array.set(outData, outIdx,
-                                com.zifang.util.numpy.Array.get(inData, inIdx));
+                        com.zifang.util.math.array.Array.set(outData, outIdx,
+                                com.zifang.util.math.array.Array.get(inData, inIdx));
                     }
                 }
                 offset += arr.getShape().get(1);
@@ -312,8 +312,8 @@ public class VAE extends Module {
             for (int i = 0; i < features; i++) {
                 int inIdx = (rowStart + b) * totalFeatures + colStart + i;
                 int outIdx = b * features + i;
-                com.zifang.util.numpy.Array.set(outData, outIdx,
-                        com.zifang.util.numpy.Array.get(inData, inIdx));
+                com.zifang.util.math.array.Array.set(outData, outIdx,
+                        com.zifang.util.math.array.Array.get(inData, inIdx));
             }
         }
 

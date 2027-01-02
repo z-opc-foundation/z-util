@@ -1,8 +1,8 @@
 package com.zifang.util.ml.loss;
 
-import com.zifang.util.numpy.Array;
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.Array;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Cross Entropy Loss combining LogSoftmax and NLL for one-hot targets.

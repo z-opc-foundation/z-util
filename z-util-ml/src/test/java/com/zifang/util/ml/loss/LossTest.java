@@ -1,7 +1,7 @@
 package com.zifang.util.ml.loss;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -33,7 +33,7 @@ class LossTest {
 
         // Loss should be approximately 0
         Object lossData = loss.getData();
-        double lossValue = (double) com.zifang.util.numpy.Array.get(lossData, 0);
+        double lossValue = (double) com.zifang.util.math.array.Array.get(lossData, 0);
         assertEquals(0.0, lossValue, 0.001);
     }
 
@@ -56,7 +56,7 @@ class LossTest {
 
         // MSE = (1 + 1 + 1 + 1) / 4 = 1
         Object lossData = loss.getData();
-        double lossValue = (double) com.zifang.util.numpy.Array.get(lossData, 0);
+        double lossValue = (double) com.zifang.util.math.array.Array.get(lossData, 0);
         assertEquals(1.0, lossValue, 0.001);
     }
 
@@ -80,7 +80,7 @@ class LossTest {
         // Gradient = 2 * (pred - target) / n = 2 * (-1, -1, -1, -1) / 4 = (-0.5, -0.5, -0.5, -0.5)
         Object gradData = gradient.getData();
         for (int i = 0; i < size; i++) {
-            double gradValue = (double) com.zifang.util.numpy.Array.get(gradData, i);
+            double gradValue = (double) com.zifang.util.math.array.Array.get(gradData, i);
             assertEquals(-0.5, gradValue, 0.001);
         }
     }
@@ -108,7 +108,7 @@ class LossTest {
 
         // Loss should be positive
         Object lossData = loss.getData();
-        double lossValue = (double) com.zifang.util.numpy.Array.get(lossData, 0);
+        double lossValue = (double) com.zifang.util.math.array.Array.get(lossData, 0);
         assertTrue(lossValue > 0, "CrossEntropyLoss should be positive");
     }
 
@@ -201,19 +201,19 @@ class LossTest {
         double lse0 = Math.log(Math.exp(2.0) + Math.exp(1.0) + Math.exp(0.5));
         double lse1 = Math.log(Math.exp(0.5) + Math.exp(2.0) + Math.exp(1.0));
         double expectedLoss = ((lse0 - 2.0) + (lse1 - 2.0)) / 2.0;
-        assertEquals(expectedLoss, ((Number) com.zifang.util.numpy.Array.get(loss.compute(pred, target).getData(), 0)).doubleValue(), 1e-9);
+        assertEquals(expectedLoss, ((Number) com.zifang.util.math.array.Array.get(loss.compute(pred, target).getData(), 0)).doubleValue(), 1e-9);
 
         NdArray grad = loss.gradient(pred, target);
         // Row 0: softmax([2,1,0.5]) - [1,0,0], divided by batch size 2.
         double e0 = Math.exp(0.0), e1 = Math.exp(-1.0), e2 = Math.exp(-1.5);
         double s = e0 + e1 + e2;
-        assertEquals((e0 / s - 1.0) / 2.0, ((Number) com.zifang.util.numpy.Array.get(grad.getData(), 0)).doubleValue(), 1e-9);
-        assertEquals((e1 / s) / 2.0, ((Number) com.zifang.util.numpy.Array.get(grad.getData(), 1)).doubleValue(), 1e-9);
+        assertEquals((e0 / s - 1.0) / 2.0, ((Number) com.zifang.util.math.array.Array.get(grad.getData(), 0)).doubleValue(), 1e-9);
+        assertEquals((e1 / s) / 2.0, ((Number) com.zifang.util.math.array.Array.get(grad.getData(), 1)).doubleValue(), 1e-9);
         // Row 1: softmax([0.5,2,1]) - [0,1,0] over 2.
         double f0 = Math.exp(-1.5), f1 = Math.exp(0.0), f2 = Math.exp(-1.0);
         double t = f0 + f1 + f2;
-        assertEquals((f0 / t) / 2.0, ((Number) com.zifang.util.numpy.Array.get(grad.getData(), 3)).doubleValue(), 1e-9);
-        assertEquals((f1 / t - 1.0) / 2.0, ((Number) com.zifang.util.numpy.Array.get(grad.getData(), 4)).doubleValue(), 1e-9);
+        assertEquals((f0 / t) / 2.0, ((Number) com.zifang.util.math.array.Array.get(grad.getData(), 3)).doubleValue(), 1e-9);
+        assertEquals((f1 / t - 1.0) / 2.0, ((Number) com.zifang.util.math.array.Array.get(grad.getData(), 4)).doubleValue(), 1e-9);
         assertEquals(2, grad.getShape().get(0));
         assertEquals(3, grad.getShape().get(1));
     }

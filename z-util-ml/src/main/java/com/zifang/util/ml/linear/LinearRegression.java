@@ -1,9 +1,9 @@
 package com.zifang.util.ml.linear;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.Linalg;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.linalg.Linalg;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 /**
  * Linear Regression using Ordinary Least Squares with optional Ridge regularization.

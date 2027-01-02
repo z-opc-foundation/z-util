@@ -1,6 +1,6 @@
 package com.zifang.util.ml.optim;
 
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.NdArray;
 
 import java.util.HashMap;
 import java.util.Map;

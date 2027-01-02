@@ -1,6 +1,6 @@
 package com.zifang.util.ml.optim;
 
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Represents a single parameter with its gradient for optimization.

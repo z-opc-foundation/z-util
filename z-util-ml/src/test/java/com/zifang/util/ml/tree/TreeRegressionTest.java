@@ -1,7 +1,7 @@
 package com.zifang.util.ml.tree;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -112,7 +112,7 @@ class TreeRegressionTest {
         for (int i = 0; i < n; i++) {
             double sum = 0;
             for (int c = 0; c < 2; c++) {
-                sum += ((Number) com.zifang.util.numpy.Array.get(proba.getData(), i * 2 + c)).doubleValue();
+                sum += ((Number) com.zifang.util.math.array.Array.get(proba.getData(), i * 2 + c)).doubleValue();
             }
             assertEquals(1.0, sum, 1e-6);
         }
@@ -139,7 +139,7 @@ class TreeRegressionTest {
         for (int i = 0; i < 40; i++) {
             double sum = 0;
             for (int c = 0; c < 2; c++) {
-                sum += ((Number) com.zifang.util.numpy.Array.get(proba.getData(), i * 2 + c)).doubleValue();
+                sum += ((Number) com.zifang.util.math.array.Array.get(proba.getData(), i * 2 + c)).doubleValue();
             }
             assertEquals(1.0, sum, 1e-6);
         }

@@ -1,7 +1,7 @@
 package com.zifang.util.ml.nn.activations;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * ReLU (Rectified Linear Unit) activation
@@ -27,8 +27,8 @@ public class ReLU extends com.zifang.util.ml.nn.Module {
         int size = input.size();
 
         for (int i = 0; i < size; i++) {
-            float val = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            com.zifang.util.numpy.Array.set(outData, i, Math.max(0, val));
+            float val = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
+            com.zifang.util.math.array.Array.set(outData, i, Math.max(0, val));
         }
 
         return output;
@@ -53,10 +53,10 @@ public class ReLU extends com.zifang.util.ml.nn.Module {
         int size = gradOutput.size();
 
         for (int i = 0; i < size; i++) {
-            float x = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, i)).floatValue();
+            float x = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
+            float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, i)).floatValue();
             // dL/dx = dL/dy * f'(x) where f'(x) = 1 if x > 0, else 0
-            com.zifang.util.numpy.Array.set(gInData, i, x > 0 ? gOut : 0);
+            com.zifang.util.math.array.Array.set(gInData, i, x > 0 ? gOut : 0);
         }
 
         this.savedInput.remove();

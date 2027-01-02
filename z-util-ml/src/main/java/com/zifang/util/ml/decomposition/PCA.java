@@ -1,8 +1,8 @@
 package com.zifang.util.ml.decomposition;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.Linalg;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.linalg.Linalg;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Principal Component Analysis (PCA)
@@ -94,7 +94,7 @@ public class PCA {
                 flatCov[i * nFeatures + j] = covariance[i][j];
             }
         }
-        NdArray covNd = NdArray.create(flatCov, DType.FLOAT64, new com.zifang.util.numpy.Shape(nFeatures, nFeatures));
+        NdArray covNd = NdArray.create(flatCov, DType.FLOAT64, new com.zifang.util.math.array.Shape(nFeatures, nFeatures));
 
         // Step 3: Compute eigenvalues and eigenvectors using SVD
         // For SVD: A = U S V^T, for covariance matrix A = V S^2 V^T
@@ -131,7 +131,7 @@ public class PCA {
         }
 
         this.principalComponents = NdArray.create(flatten2D(sortedComponents), DType.FLOAT64,
-                new com.zifang.util.numpy.Shape(nComponents, nFeatures));
+                new com.zifang.util.math.array.Shape(nComponents, nFeatures));
         this.explainedVariance = NdArray.array(sortedEigenvalues, DType.FLOAT64).reshape(nComponents);
         double total = 0.0;
         for (double eigenvalue : eigenvalues) {
@@ -188,7 +188,7 @@ public class PCA {
         }
 
         return NdArray.create(flatten2D(result), DType.FLOAT64,
-                new com.zifang.util.numpy.Shape(nSamples, nComponents));
+                new com.zifang.util.math.array.Shape(nSamples, nComponents));
     }
 
     /**
@@ -242,7 +242,7 @@ public class PCA {
         }
 
         return NdArray.create(flatten2D(result), DType.FLOAT64,
-                new com.zifang.util.numpy.Shape(nSamples, nFeatures));
+                new com.zifang.util.math.array.Shape(nSamples, nFeatures));
     }
 
     /**
@@ -270,7 +270,7 @@ public class PCA {
         Object data = explainedVariance.getData();
         int n = explainedVariance.size();
         for (int i = 0; i < n; i++) {
-            retainedVariance += ((Number) com.zifang.util.numpy.Array.get(data, i)).doubleValue();
+            retainedVariance += ((Number) com.zifang.util.math.array.Array.get(data, i)).doubleValue();
         }
         return retainedVariance / totalVariance;
     }

@@ -1,6 +1,6 @@
 package com.zifang.util.ml.sequence;
 
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.NdArray;
 
 import java.util.function.BiFunction;
 import java.util.logging.Logger;

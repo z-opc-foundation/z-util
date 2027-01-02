@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 /**
  * Dense (fully connected) layer: y = x @ W^T + b
@@ -33,7 +33,7 @@ public class Dense extends Module {
     }
 
     private static double read(Object data, int idx) {
-        return ((Number) com.zifang.util.numpy.Array.get(data, idx)).doubleValue();
+        return ((Number) com.zifang.util.math.array.Array.get(data, idx)).doubleValue();
     }
 
     @Override
@@ -82,9 +82,9 @@ public class Dense extends Module {
                 }
                 double outVal = sum + read(bData, outIdx);
                 if (output.ndim() == 1) {
-                    com.zifang.util.numpy.Array.set(outData, outIdx, (float) outVal);
+                    com.zifang.util.math.array.Array.set(outData, outIdx, (float) outVal);
                 } else {
-                    com.zifang.util.numpy.Array.set(outData, b * outputFeatures + outIdx, (float) outVal);
+                    com.zifang.util.math.array.Array.set(outData, b * outputFeatures + outIdx, (float) outVal);
                 }
             }
         }
@@ -126,7 +126,7 @@ public class Dense extends Module {
                         : read(gOutData, b * outputFeatures + outIdx);
                 bGradSum += gOut;
             }
-            com.zifang.util.numpy.Array.set(bGradData, outIdx, (float) bGradSum);
+            com.zifang.util.math.array.Array.set(bGradData, outIdx, (float) bGradSum);
         }
 
         for (int outIdx = 0; outIdx < outputFeatures; outIdx++) {
@@ -141,7 +141,7 @@ public class Dense extends Module {
                             : read(inData, b * inputFeatures + inIdx);
                     wGradVal += gOut * x;
                 }
-                com.zifang.util.numpy.Array.set(wGradData, outIdx * inputFeatures + inIdx, (float) wGradVal);
+                com.zifang.util.math.array.Array.set(wGradData, outIdx * inputFeatures + inIdx, (float) wGradVal);
             }
         }
         weightGrad = localWGrad;
@@ -169,9 +169,9 @@ public class Dense extends Module {
                     sum += gOut * w;
                 }
                 if (gradInput.ndim() == 1) {
-                    com.zifang.util.numpy.Array.set(gInData, inIdx, (float) sum);
+                    com.zifang.util.math.array.Array.set(gInData, inIdx, (float) sum);
                 } else {
-                    com.zifang.util.numpy.Array.set(gInData, b * inputFeatures + inIdx, (float) sum);
+                    com.zifang.util.math.array.Array.set(gInData, b * inputFeatures + inIdx, (float) sum);
                 }
             }
         }

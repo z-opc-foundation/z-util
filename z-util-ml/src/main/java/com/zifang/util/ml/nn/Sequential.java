@@ -1,6 +1,6 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.NdArray;
 
 import java.util.ArrayList;
 import java.util.List;

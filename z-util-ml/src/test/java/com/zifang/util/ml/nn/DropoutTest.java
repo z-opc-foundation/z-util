@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -26,7 +26,7 @@ class DropoutTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Train mode - should apply dropout
@@ -41,8 +41,8 @@ class DropoutTest {
         Object trainData = trainOutput.getData();
         boolean dropoutApplied = false;
         for (int i = 0; i < input.size(); i++) {
-            double inVal = ((Number) com.zifang.util.numpy.Array.get(data, i)).doubleValue();
-            double outVal = ((Number) com.zifang.util.numpy.Array.get(trainData, i)).doubleValue();
+            double inVal = ((Number) com.zifang.util.math.array.Array.get(data, i)).doubleValue();
+            double outVal = ((Number) com.zifang.util.math.array.Array.get(trainData, i)).doubleValue();
             // In train mode with p=0.5, values should either be 0 or scaled by 2
             if (inVal != outVal) {
                 dropoutApplied = true;
@@ -60,14 +60,14 @@ class DropoutTest {
 
         Object evalData = evalOutput.getData();
         for (int i = 0; i < input.size(); i++) {
-            double inVal = ((Number) com.zifang.util.numpy.Array.get(data, i)).doubleValue();
-            double outVal = ((Number) com.zifang.util.numpy.Array.get(evalData, i)).doubleValue();
+            double inVal = ((Number) com.zifang.util.math.array.Array.get(data, i)).doubleValue();
+            double outVal = ((Number) com.zifang.util.math.array.Array.get(evalData, i)).doubleValue();
             assertEquals(inVal, outVal, 0.0001);
         }
         NdArray evalGrad = dropout.backward(NdArray.array(new float[]{1f, 2f}, DType.FLOAT32).reshape(1, 2));
         assertArrayEquals(new double[]{1.0, 2.0}, new double[]{
-                ((Number) com.zifang.util.numpy.Array.get(evalGrad.getData(), 0)).doubleValue(),
-                ((Number) com.zifang.util.numpy.Array.get(evalGrad.getData(), 1)).doubleValue()}, 1e-6);
+                ((Number) com.zifang.util.math.array.Array.get(evalGrad.getData(), 0)).doubleValue(),
+                ((Number) com.zifang.util.math.array.Array.get(evalGrad.getData(), 1)).doubleValue()}, 1e-6);
     }
 
     @Test
@@ -82,7 +82,7 @@ class DropoutTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -105,7 +105,7 @@ class DropoutTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Train mode
@@ -118,7 +118,7 @@ class DropoutTest {
         NdArray gradOutput = NdArray.zeros(new Shape(batchSize, features), DType.FLOAT32);
         Object gradData = gradOutput.getData();
         for (int i = 0; i < gradOutput.size(); i++) {
-            com.zifang.util.numpy.Array.set(gradData, i, 1.0);
+            com.zifang.util.math.array.Array.set(gradData, i, 1.0);
         }
 
         // Backward pass
@@ -143,7 +143,7 @@ class DropoutTest {
         Random rand = new Random(42);
         Object data = input.getData();
         for (int i = 0; i < input.size(); i++) {
-            com.zifang.util.numpy.Array.set(data, i, (float) rand.nextDouble());
+            com.zifang.util.math.array.Array.set(data, i, (float) rand.nextDouble());
         }
 
         // Forward pass
@@ -152,8 +152,8 @@ class DropoutTest {
         // With p=0, output should equal input scaled by 1 (no change)
         Object outData = output.getData();
         for (int i = 0; i < input.size(); i++) {
-            double inVal = ((Number) com.zifang.util.numpy.Array.get(data, i)).doubleValue();
-            double outVal = ((Number) com.zifang.util.numpy.Array.get(outData, i)).doubleValue();
+            double inVal = ((Number) com.zifang.util.math.array.Array.get(data, i)).doubleValue();
+            double outVal = ((Number) com.zifang.util.math.array.Array.get(outData, i)).doubleValue();
             assertEquals(inVal, outVal, 0.001);
         }
     }
@@ -165,16 +165,16 @@ class DropoutTest {
         Dropout dropout = new Dropout(0.0f, new Random(1));
         dropout.train();
         NdArray input = NdArray.zeros(new Shape(1, 3), DType.FLOAT32);
-        com.zifang.util.numpy.Array.set(input.getData(), 1, 5.0f);
+        com.zifang.util.math.array.Array.set(input.getData(), 1, 5.0f);
         NdArray out = dropout.forward(input);
-        assertEquals(0.0, ((Number) com.zifang.util.numpy.Array.get(out.getData(), 0)).doubleValue(), 1e-6);
+        assertEquals(0.0, ((Number) com.zifang.util.math.array.Array.get(out.getData(), 0)).doubleValue(), 1e-6);
         NdArray gradOut = NdArray.zeros(new Shape(1, 3), DType.FLOAT32);
         for (int i = 0; i < 3; i++) {
-            com.zifang.util.numpy.Array.set(gradOut.getData(), i, 1.0f);
+            com.zifang.util.math.array.Array.set(gradOut.getData(), i, 1.0f);
         }
         NdArray gradIn = dropout.backward(gradOut);
         for (int i = 0; i < 3; i++) {
-            assertEquals(1.0, ((Number) com.zifang.util.numpy.Array.get(gradIn.getData(), i)).doubleValue(), 1e-6);
+            assertEquals(1.0, ((Number) com.zifang.util.math.array.Array.get(gradIn.getData(), i)).doubleValue(), 1e-6);
         }
     }
 
@@ -185,11 +185,11 @@ class DropoutTest {
         NdArray input = NdArray.array(new float[]{1f, 2f, 3f}, DType.FLOAT32);
         NdArray out = dropout.forward(input);
         for (int i = 0; i < 3; i++) {
-            assertEquals(0.0, ((Number) com.zifang.util.numpy.Array.get(out.getData(), i)).doubleValue(), 1e-6);
+            assertEquals(0.0, ((Number) com.zifang.util.math.array.Array.get(out.getData(), i)).doubleValue(), 1e-6);
         }
         NdArray gradIn = dropout.backward(NdArray.array(new float[]{1f, 1f, 1f}, DType.FLOAT32));
         for (int i = 0; i < 3; i++) {
-            assertEquals(0.0, ((Number) com.zifang.util.numpy.Array.get(gradIn.getData(), i)).doubleValue(), 1e-6);
+            assertEquals(0.0, ((Number) com.zifang.util.math.array.Array.get(gradIn.getData(), i)).doubleValue(), 1e-6);
         }
     }
 }

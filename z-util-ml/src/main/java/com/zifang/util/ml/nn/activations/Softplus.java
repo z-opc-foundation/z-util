@@ -1,7 +1,7 @@
 package com.zifang.util.ml.nn.activations;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Softplus activation function
@@ -27,7 +27,7 @@ public class Softplus extends com.zifang.util.ml.nn.Module {
         int size = input.size();
 
         for (int i = 0; i < size; i++) {
-            float x = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
+            float x = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
             // softplus(x) = log(1 + exp(x))
             // Use numerical stability: if x > 20, return x; if x < -20, return exp(x)
             float result;
@@ -38,7 +38,7 @@ public class Softplus extends com.zifang.util.ml.nn.Module {
             } else {
                 result = (float) Math.log(1.0 + Math.exp(x));
             }
-            com.zifang.util.numpy.Array.set(outData, i, result);
+            com.zifang.util.math.array.Array.set(outData, i, result);
         }
 
         return output;
@@ -63,8 +63,8 @@ public class Softplus extends com.zifang.util.ml.nn.Module {
         int size = gradOutput.size();
 
         for (int i = 0; i < size; i++) {
-            float x = ((Number) com.zifang.util.numpy.Array.get(inData, i)).floatValue();
-            float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, i)).floatValue();
+            float x = ((Number) com.zifang.util.math.array.Array.get(inData, i)).floatValue();
+            float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, i)).floatValue();
 
             // d/dx log(1 + exp(x)) = exp(x) / (1 + exp(x)) = sigmoid(x)
             float sigmoid;
@@ -76,7 +76,7 @@ public class Softplus extends com.zifang.util.ml.nn.Module {
                 sigmoid = (float) (1.0 / (1.0 + Math.exp(-x)));
             }
 
-            com.zifang.util.numpy.Array.set(gInData, i, gOut * sigmoid);
+            com.zifang.util.math.array.Array.set(gInData, i, gOut * sigmoid);
         }
 
         this.savedInput.remove();

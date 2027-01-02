@@ -4,8 +4,8 @@ import com.zifang.util.ml.nn.Dense;
 import com.zifang.util.ml.nn.Sequential;
 import com.zifang.util.ml.nn.activations.ReLU;
 import com.zifang.util.ml.optim.Adam;
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -122,7 +122,7 @@ public class PolicyGradient {
 
         Object probData = actionProbs.getData();
         for (int i = 0; i < actionCount; i++) {
-            double prob = ((Number) com.zifang.util.numpy.Array.get(probData, i)).doubleValue();
+            double prob = ((Number) com.zifang.util.math.array.Array.get(probData, i)).doubleValue();
             cumulative += prob;
             if (r <= cumulative) {
                 return i;
@@ -150,7 +150,7 @@ public class PolicyGradient {
             int base = row * rowWidth;
             double maxVal = Double.NEGATIVE_INFINITY;
             for (int i = 0; i < rowWidth; i++) {
-                double val = ((Number) com.zifang.util.numpy.Array.get(inData, base + i)).doubleValue();
+                double val = ((Number) com.zifang.util.math.array.Array.get(inData, base + i)).doubleValue();
                 if (val > maxVal) {
                     maxVal = val;
                 }
@@ -158,12 +158,12 @@ public class PolicyGradient {
             double sum = 0.0;
             double[] expVals = new double[rowWidth];
             for (int i = 0; i < rowWidth; i++) {
-                double val = ((Number) com.zifang.util.numpy.Array.get(inData, base + i)).doubleValue();
+                double val = ((Number) com.zifang.util.math.array.Array.get(inData, base + i)).doubleValue();
                 expVals[i] = Math.exp(val - maxVal);
                 sum += expVals[i];
             }
             for (int i = 0; i < rowWidth; i++) {
-                com.zifang.util.numpy.Array.set(outData, base + i, (float) (expVals[i] / sum));
+                com.zifang.util.math.array.Array.set(outData, base + i, (float) (expVals[i] / sum));
             }
         }
         return output;
@@ -177,7 +177,7 @@ public class PolicyGradient {
         NdArray actionProbs = softmax(actionScores);
 
         Object probData = actionProbs.getData();
-        return ((Number) com.zifang.util.numpy.Array.get(probData, action)).doubleValue();
+        return ((Number) com.zifang.util.math.array.Array.get(probData, action)).doubleValue();
     }
 
     /**
@@ -239,7 +239,7 @@ public class PolicyGradient {
             }
             Object data = state.getData();
             for (int i = 0; i < stateDim; i++) {
-                flatStates[t * stateDim + i] = ((Number) com.zifang.util.numpy.Array.get(data, i)).floatValue();
+                flatStates[t * stateDim + i] = ((Number) com.zifang.util.math.array.Array.get(data, i)).floatValue();
             }
         }
         NdArray stackedStates = NdArray.array(flatStates, DType.FLOAT32).reshape(trajectoryLength, stateDim);
@@ -254,9 +254,9 @@ public class PolicyGradient {
             int action = actions[t];
             double ret = returns[t] / trajectoryLength;
             for (int a = 0; a < actionCount; a++) {
-                double prob = ((Number) com.zifang.util.numpy.Array.get(probData, t * actionCount + a)).doubleValue();
+                double prob = ((Number) com.zifang.util.math.array.Array.get(probData, t * actionCount + a)).doubleValue();
                 double grad = ret * ((a == action) ? (prob - 1.0) : prob);
-                com.zifang.util.numpy.Array.set(gradData, t * actionCount + a, (float) grad);
+                com.zifang.util.math.array.Array.set(gradData, t * actionCount + a, (float) grad);
             }
         }
 

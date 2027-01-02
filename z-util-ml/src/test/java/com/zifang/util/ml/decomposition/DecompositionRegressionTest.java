@@ -1,7 +1,7 @@
 package com.zifang.util.ml.decomposition;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -61,7 +61,7 @@ class DecompositionRegressionTest {
         assertEquals(10, embedding.getShape().get(0));
         assertEquals(2, embedding.getShape().get(1));
         for (int i = 0; i < embedding.size(); i++) {
-            assertTrue(Double.isFinite(((Number) com.zifang.util.numpy.Array.get(embedding.getData(), i)).doubleValue()),
+            assertTrue(Double.isFinite(((Number) com.zifang.util.math.array.Array.get(embedding.getData(), i)).doubleValue()),
                     "tSNE output must not contain NaN/Inf for zero distances");
         }
     }

@@ -1,8 +1,8 @@
 package com.zifang.util.ml.ensemble;
 
 import com.zifang.util.ml.tree.DecisionTree;
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 
 import java.util.ArrayList;
 import java.util.List;

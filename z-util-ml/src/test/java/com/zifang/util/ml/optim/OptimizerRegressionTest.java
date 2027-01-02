@@ -1,7 +1,7 @@
 package com.zifang.util.ml.optim;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class OptimizerRegressionTest {
 
     private static double get(NdArray a, int i) {
-        return ((Number) com.zifang.util.numpy.Array.get(a.getData(), i)).doubleValue();
+        return ((Number) com.zifang.util.math.array.Array.get(a.getData(), i)).doubleValue();
     }
 
     @Test

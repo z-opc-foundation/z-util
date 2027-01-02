@@ -1,7 +1,7 @@
 package com.zifang.util.ml.data;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -85,9 +85,9 @@ class DataLoaderTest {
 
         // Verify sample 0 has feature values [0, 1, 2]
         Object featData = sampleFeatures.getData();
-        assertEquals(0.0, ((Number) com.zifang.util.numpy.Array.get(featData, 0)).doubleValue(), 0.001);
-        assertEquals(1.0, ((Number) com.zifang.util.numpy.Array.get(featData, 1)).doubleValue(), 0.001);
-        assertEquals(2.0, ((Number) com.zifang.util.numpy.Array.get(featData, 2)).doubleValue(), 0.001);
+        assertEquals(0.0, ((Number) com.zifang.util.math.array.Array.get(featData, 0)).doubleValue(), 0.001);
+        assertEquals(1.0, ((Number) com.zifang.util.math.array.Array.get(featData, 1)).doubleValue(), 0.001);
+        assertEquals(2.0, ((Number) com.zifang.util.math.array.Array.get(featData, 2)).doubleValue(), 0.001);
     }
 
     @Test

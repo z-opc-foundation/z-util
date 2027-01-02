@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 /**
  * 2D Batch Normalization layer
@@ -101,7 +101,7 @@ public class BatchNorm2d extends Module {
                     for (int h = 0; h < height; h++) {
                         for (int w = 0; w < width; w++) {
                             int idx = ((b * channels + c) * height + h) * width + w;
-                            float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                            float val = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).floatValue();
                             sum += val;
                         }
                     }
@@ -117,7 +117,7 @@ public class BatchNorm2d extends Module {
                     for (int h = 0; h < height; h++) {
                         for (int w = 0; w < width; w++) {
                             int idx = ((b * channels + c) * height + h) * width + w;
-                            float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                            float val = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).floatValue();
                             float diff = val - batchMean[c];
                             sum += diff * diff;
                         }
@@ -132,26 +132,26 @@ public class BatchNorm2d extends Module {
 
             // Update running statistics
             for (int c = 0; c < channels; c++) {
-                float rm = ((Number) com.zifang.util.numpy.Array.get(rmData, c)).floatValue();
-                float rv = ((Number) com.zifang.util.numpy.Array.get(rvData, c)).floatValue();
-                com.zifang.util.numpy.Array.set(rmData, c, momentum * rm + (1 - momentum) * batchMean[c]);
-                com.zifang.util.numpy.Array.set(rvData, c, momentum * rv + (1 - momentum) * batchVar[c]);
+                float rm = ((Number) com.zifang.util.math.array.Array.get(rmData, c)).floatValue();
+                float rv = ((Number) com.zifang.util.math.array.Array.get(rvData, c)).floatValue();
+                com.zifang.util.math.array.Array.set(rmData, c, momentum * rm + (1 - momentum) * batchMean[c]);
+                com.zifang.util.math.array.Array.set(rvData, c, momentum * rv + (1 - momentum) * batchVar[c]);
             }
 
             // Normalize and scale
             for (int c = 0; c < channels; c++) {
-                float g = ((Number) com.zifang.util.numpy.Array.get(gData, c)).floatValue();
-                float b = ((Number) com.zifang.util.numpy.Array.get(bData, c)).floatValue();
+                float g = ((Number) com.zifang.util.math.array.Array.get(gData, c)).floatValue();
+                float b = ((Number) com.zifang.util.math.array.Array.get(bData, c)).floatValue();
                 float std = (float) Math.sqrt(batchVar[c] + eps);
 
                 for (int bb = 0; bb < batchSize; bb++) {
                     for (int h = 0; h < height; h++) {
                         for (int w = 0; w < width; w++) {
                             int idx = ((bb * channels + c) * height + h) * width + w;
-                            float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                            float val = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).floatValue();
                             float normalized = (val - batchMean[c]) / std;
                             float outVal = g * normalized + b;
-                            com.zifang.util.numpy.Array.set(outData, idx, outVal);
+                            com.zifang.util.math.array.Array.set(outData, idx, outVal);
                         }
                     }
                 }
@@ -161,20 +161,20 @@ public class BatchNorm2d extends Module {
             savedMean.set(runningMean.copy());
             savedVar.set(runningVar.copy());
             for (int c = 0; c < channels; c++) {
-                float g = ((Number) com.zifang.util.numpy.Array.get(gData, c)).floatValue();
-                float b = ((Number) com.zifang.util.numpy.Array.get(bData, c)).floatValue();
-                float rm = ((Number) com.zifang.util.numpy.Array.get(rmData, c)).floatValue();
-                float rv = ((Number) com.zifang.util.numpy.Array.get(rvData, c)).floatValue();
+                float g = ((Number) com.zifang.util.math.array.Array.get(gData, c)).floatValue();
+                float b = ((Number) com.zifang.util.math.array.Array.get(bData, c)).floatValue();
+                float rm = ((Number) com.zifang.util.math.array.Array.get(rmData, c)).floatValue();
+                float rv = ((Number) com.zifang.util.math.array.Array.get(rvData, c)).floatValue();
                 float std = (float) Math.sqrt(rv + eps);
 
                 for (int bb = 0; bb < batchSize; bb++) {
                     for (int h = 0; h < height; h++) {
                         for (int w = 0; w < width; w++) {
                             int idx = ((bb * channels + c) * height + h) * width + w;
-                            float val = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).floatValue();
+                            float val = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).floatValue();
                             float normalized = (val - rm) / std;
                             float outVal = g * normalized + b;
-                            com.zifang.util.numpy.Array.set(outData, idx, outVal);
+                            com.zifang.util.math.array.Array.set(outData, idx, outVal);
                         }
                     }
                 }
@@ -216,10 +216,10 @@ public class BatchNorm2d extends Module {
 
         int spatial = batchSize * height * width;
         for (int c = 0; c < channels; c++) {
-            double mean = ((Number) com.zifang.util.numpy.Array.get(mData, c)).doubleValue();
-            double var = ((Number) com.zifang.util.numpy.Array.get(vData, c)).doubleValue();
+            double mean = ((Number) com.zifang.util.math.array.Array.get(mData, c)).doubleValue();
+            double var = ((Number) com.zifang.util.math.array.Array.get(vData, c)).doubleValue();
             double std = Math.sqrt(var + eps);
-            double gammaVal = ((Number) com.zifang.util.numpy.Array.get(gammaData, c)).doubleValue();
+            double gammaVal = ((Number) com.zifang.util.math.array.Array.get(gammaData, c)).doubleValue();
 
             double sumDy = 0.0;
             double sumDyXNorm = 0.0;
@@ -229,9 +229,9 @@ public class BatchNorm2d extends Module {
                 for (int h = 0; h < height; h++) {
                     for (int w = 0; w < width; w++) {
                         int idx = ((b * channels + c) * height + h) * width + w;
-                        double x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).doubleValue();
+                        double x = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).doubleValue();
                         double xNorm = (x - mean) / std;
-                        double dOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).doubleValue();
+                        double dOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, idx)).doubleValue();
                         double dy = dOut * gammaVal;
                         sumDy += dy;
                         sumDyXNorm += dy * xNorm;
@@ -242,19 +242,19 @@ public class BatchNorm2d extends Module {
             }
             double meanDy = sumDy / spatial;
             double meanDyXNorm = sumDyXNorm / spatial;
-            com.zifang.util.numpy.Array.set(ggData, c, (float) gammaG);
-            com.zifang.util.numpy.Array.set(bgData, c, (float) betaG);
+            com.zifang.util.math.array.Array.set(ggData, c, (float) gammaG);
+            com.zifang.util.math.array.Array.set(bgData, c, (float) betaG);
 
             for (int b = 0; b < batchSize; b++) {
                 for (int h = 0; h < height; h++) {
                     for (int w = 0; w < width; w++) {
                         int idx = ((b * channels + c) * height + h) * width + w;
-                        double x = ((Number) com.zifang.util.numpy.Array.get(inData, idx)).doubleValue();
+                        double x = ((Number) com.zifang.util.math.array.Array.get(inData, idx)).doubleValue();
                         double xNorm = (x - mean) / std;
-                        double dOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, idx)).doubleValue();
+                        double dOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, idx)).doubleValue();
                         double dy = dOut * gammaVal;
                         double dx = (dy - meanDy - xNorm * meanDyXNorm) / std;
-                        com.zifang.util.numpy.Array.set(gInData, idx, (float) dx);
+                        com.zifang.util.math.array.Array.set(gInData, idx, (float) dx);
                     }
                 }
             }

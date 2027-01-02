@@ -1,6 +1,6 @@
 package com.zifang.util.ml.data;
 
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.NdArray;
 
 /**
  * Dataset interface for machine learning data handling.

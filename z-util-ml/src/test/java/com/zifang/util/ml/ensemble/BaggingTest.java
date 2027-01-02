@@ -1,7 +1,7 @@
 package com.zifang.util.ml.ensemble;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -127,7 +127,7 @@ class BaggingTest {
         for (int i = 0; i < nSamples; i++) {
             float sum = 0;
             for (int c = 0; c < nClasses; c++) {
-                float val = ((Number) com.zifang.util.numpy.Array.get(data, i * nClasses + c)).floatValue();
+                float val = ((Number) com.zifang.util.math.array.Array.get(data, i * nClasses + c)).floatValue();
                 sum += val;
             }
             assertTrue(Math.abs(sum - 1.0f) < 0.01f, "Probabilities should sum to 1");

@@ -1,8 +1,8 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 /**
  * 2D Average Pooling layer
@@ -73,13 +73,13 @@ public class AvgPool2d extends Module {
                                 int inX = outX * stride + kX;
 
                                 int inIdx = ((b * channels + c) * inH + inY) * inW + inX;
-                                float val = ((Number) com.zifang.util.numpy.Array.get(inData, inIdx)).floatValue();
+                                float val = ((Number) com.zifang.util.math.array.Array.get(inData, inIdx)).floatValue();
                                 sum += val;
                             }
                         }
 
                         int outIdx = ((b * channels + c) * outH + outY) * outW + outX;
-                        com.zifang.util.numpy.Array.set(outData, outIdx, sum / kernelArea);
+                        com.zifang.util.math.array.Array.set(outData, outIdx, sum / kernelArea);
                     }
                 }
             }
@@ -119,7 +119,7 @@ public class AvgPool2d extends Module {
                 for (int outY = 0; outY < outH; outY++) {
                     for (int outX = 0; outX < outW; outX++) {
                         int outIdx = ((b * channels + c) * outH + outY) * outW + outX;
-                        float gOut = ((Number) com.zifang.util.numpy.Array.get(gOutData, outIdx)).floatValue();
+                        float gOut = ((Number) com.zifang.util.math.array.Array.get(gOutData, outIdx)).floatValue();
                         float gVal = gOut / kernelArea;
 
                         for (int kY = 0; kY < kernelSize; kY++) {
@@ -128,8 +128,8 @@ public class AvgPool2d extends Module {
                                 int inX = outX * stride + kX;
 
                                 int inIdx = ((b * channels + c) * inH + inY) * inW + inX;
-                                float existing = ((Number) com.zifang.util.numpy.Array.get(gInData, inIdx)).floatValue();
-                                com.zifang.util.numpy.Array.set(gInData, inIdx, existing + gVal);
+                                float existing = ((Number) com.zifang.util.math.array.Array.get(gInData, inIdx)).floatValue();
+                                com.zifang.util.math.array.Array.set(gInData, inIdx, existing + gVal);
                             }
                         }
                     }

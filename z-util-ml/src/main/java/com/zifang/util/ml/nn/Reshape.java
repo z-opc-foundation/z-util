@@ -1,7 +1,7 @@
 package com.zifang.util.ml.nn;
 
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 
 /**
  * Reshape layer - reshapes input to specified shape

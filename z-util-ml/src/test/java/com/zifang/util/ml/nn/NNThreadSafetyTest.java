@@ -2,9 +2,9 @@ package com.zifang.util.ml.nn;
 
 import com.zifang.util.ml.nn.activations.ReLU;
 import com.zifang.util.ml.nn.activations.Swish;
-import com.zifang.util.numpy.DType;
-import com.zifang.util.numpy.NdArray;
-import com.zifang.util.numpy.Shape;
+import com.zifang.util.math.array.DType;
+import com.zifang.util.math.array.NdArray;
+import com.zifang.util.math.array.Shape;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -27,7 +27,7 @@ class NNThreadSafetyTest {
     private static NdArray values(Shape shape, double... vals) {
         NdArray a = NdArray.zeros(shape, DType.FLOAT32);
         for (int i = 0; i < vals.length; i++) {
-            com.zifang.util.numpy.Array.set(a.getData(), i, (float) vals[i]);
+            com.zifang.util.math.array.Array.set(a.getData(), i, (float) vals[i]);
         }
         return a;
     }
@@ -35,13 +35,13 @@ class NNThreadSafetyTest {
     private static NdArray ones(Shape shape) {
         NdArray a = NdArray.zeros(shape, DType.FLOAT32);
         for (int i = 0; i < a.size(); i++) {
-            com.zifang.util.numpy.Array.set(a.getData(), i, 1.0f);
+            com.zifang.util.math.array.Array.set(a.getData(), i, 1.0f);
         }
         return a;
     }
 
     private static double get(NdArray a, int i) {
-        return ((Number) com.zifang.util.numpy.Array.get(a.getData(), i)).doubleValue();
+        return ((Number) com.zifang.util.math.array.Array.get(a.getData(), i)).doubleValue();
     }
 
     private static void assertClose(NdArray expected, NdArray actual, String label) {
