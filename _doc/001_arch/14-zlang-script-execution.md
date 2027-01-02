@@ -1,6 +1,6 @@
 # ZScript 脚本执行能力：异常处理 / 多分支 / 模块 / 预算 / 对象整形原生化
 
-> 日期：2027-01-01。对象：`z-util-expr-zlang`（`com.zifang.util.zlang` 与 `com.zifang.util.zlang.shape`；同日原 `z-util-expr-obj` 的整形能力并入并退场）。
+> 日期：2027-01-01。对象：`z-util-expr`（`com.zifang.util.zlang` 与 `com.zifang.util.zlang.shape`；同日原 `z-util-expr-obj` 的整形能力并入并退场）。
 > 结论先行：ZLang（ZScript）收口为唯一表达式/脚本语言后，本轮补齐「脚本执行」五件套——
 > **try/catch/finally + throw**、**switch/case/default**、**import 模块**、**执行预算**、
 > **对象整形算子 + 聚合原生化**；词法/语法仍由 `.g4` 驱动，管线不变
@@ -184,5 +184,5 @@ Object v = ZLang.create()
   7 聚合内置（EL/字段/lambda/标量列表/去重/null 忽略/非数值报错）、与 `shape`/`query` 互操作；
 - 新增 `ZLangModuleSystemTest`（6）与 `ZLangEntryLoaderTest`（5）：显式导出/具名导入/重导出/星号冲突/错误归属、
   多 `main` 入口选择与入参、会话调试入口归属、简单缺省 API 与本地/内存加载器等价；
-- 合计：`z-util-expr-zlang` 合并原 `z-util-expr-obj` 的 64 个整形测试后全部 321 测试全绿；
-  验证命令 `mvn -o test -pl z-util-dsl/z-util-expr/z-util-expr-zlang -am`。
+- 合计：`z-util-expr` 合并原 `z-util-expr-obj` 的 64 个整形测试后全部 321 测试全绿；
+  验证命令 `mvn -o test -pl z-util-expr -am`。

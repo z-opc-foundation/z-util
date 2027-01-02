@@ -8,7 +8,7 @@ import com.zifang.util.db.query.DynamicQuery;
 import com.zifang.util.db.query.Query;
 import com.zifang.util.db.query.SqlSpec;
 import com.zifang.util.zlang.shape.ZShapeException;
-import com.zifang.util.expr.sql.engine.Table;
+import com.zifang.util.zlang.sql.engine.Table;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;

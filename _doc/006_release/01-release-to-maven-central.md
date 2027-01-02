@@ -267,11 +267,11 @@ unzip -oq z-util-parser-json-1.0.24-sources.jar && grep -n "<你要确认的改�
     <artifactId>z-util-parser-json</artifactId>
     <version>1.0.23</version>
 </dependency>
-<!-- parser-json 的 POM 依赖 dsl-kernel 同版本，dependencyManagement 对传递依赖同样生效，
-     只钉 parser-json 会被 BOM 把 dsl-kernel 压回旧版造成运行期版本裂开 ⇒ 必须同笔钉 -->
+<!-- parser-json 的 POM 依赖 z-util-dsl 同版本，dependencyManagement 对传递依赖同样生效，
+     只钉 parser-json 会被 BOM 把 z-util-dsl 压回旧版造成运行期版本裂开 ⇒ 必须同笔钉 -->
 <dependency>
     <groupId>io.github.yuku123</groupId>
-    <artifactId>z-util-dsl-kernel</artifactId>
+    <artifactId>z-util-dsl</artifactId>
     <version>1.0.23</version>
 </dependency>
 ```
@@ -279,7 +279,7 @@ unzip -oq z-util-parser-json-1.0.24-sources.jar && grep -n "<你要确认的改�
 改完务必实测，别只信 BUILD SUCCESS：
 
 ```bash
-mvn dependency:tree -Dincludes=io.github.yuku123:z-util-parser-json,io.github.yuku123:z-util-dsl-kernel
+mvn dependency:tree -Dincludes=io.github.yuku123:z-util-parser-json,io.github.yuku123:z-util-dsl
 # 两格都该是新版本；若仍显示旧版，说明钉版没压过 BOM
 ```
 

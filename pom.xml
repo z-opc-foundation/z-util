@@ -195,7 +195,8 @@
         <module>z-util-media</module>
         <module>z-util-dsl</module>
         <module>z-util-parser</module>
-        <!-- z-util-expr 仍收编在 z-util-dsl 家族之下；z-util-parser 已于 2027-01-02 提升为根级模块 -->
+        <module>z-util-expr</module>
+        <!-- z-util-parser 已于 2027-01-02 提升为根级模块；原 z-util-expr 聚合层删除后，其坐标由根级 ZScript 模块（原 z-util-expr-zlang）完整占据 -->
         <module>z-util-flow</module>
         <module>z-util-visualization</module>
         <module>z-util-db</module>
@@ -255,11 +256,6 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-dsl</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-expr</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
@@ -401,11 +397,7 @@
                 <version>${revision}</version>
             </dependency>
 
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-expr-sql</artifactId>
-                <version>${revision}</version>
-            </dependency>
+            <!-- z-util-expr-sql 已于 2027-01-02 合并到 z-util-expr（原 z-util-expr-zlang；原生 SQL 语法 + 内存 SQL 引擎同模块） -->
 
             <dependency>
                 <groupId>io.github.yuku123</groupId>
@@ -433,11 +425,6 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-media</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-dsl-kernel</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
@@ -608,7 +595,7 @@
                  不在任何树里。DM 集合 = 已发布集合，这个等式比多一条无害条目值钱。 -->
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-expr-zlang</artifactId>
+                <artifactId>z-util-expr</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>

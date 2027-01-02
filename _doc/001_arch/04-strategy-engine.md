@@ -21,12 +21,12 @@
 
 | 组件 | 回答的问题 | 有无状态 |
 |---|---|---|
-| `z-util-dsl/z-util-expr-*` | 一个表达式求值成什么值 | 无 |
+| `z-util-expr` | 一个表达式求值成什么值 | 无 |
 | `z-wf` | 流程走到哪一步、token 怎么流转、任务派给谁（原 `z-camuda` 已于 2026-11-17 退役归档，由 z-wf-admin 兼容层承接）| 有（`ZWF_*` 9 表）|
 | **`z-util-strategy`** | 这一步该判什么、判成什么、这条规则靠不靠谱 | 无（单次调用内） |
 
 **z-wf 决定"要不要走风控这一步"，z-util-strategy 决定"这一步判什么"。**
-网关条件求值与本引擎共用 `z-util-expr-*`，不允许出现第二套表达式实现。
+网关条件求值与本引擎共用 `z-util-expr`，不允许出现第二套表达式实现。
 
 ## 2. 三个核心概念的关系
 
@@ -94,7 +94,7 @@ Conditions.and(
 ```
 
 内部由编译器翻译成 DSL 文本（`amount > 10000 AND (country = 'CN' OR country = 'US')`），
-交给 `z-util-expr-sql` 的 `ExpressionEvaluator` 求值。理由：
+交给 `z-util-expr` 的 `ExpressionEvaluator`（原 `z-util-expr-sql` 已并入）求值。理由：
 
 - 业务方用 Java builder 写条件，有类型检查、IDE 补全、不会写出语法错误的字符串
 - 执行路径仍走仓内已有的 DSL 栈，不引第二套表达式引擎

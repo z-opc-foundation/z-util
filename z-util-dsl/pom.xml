@@ -11,12 +11,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>z-util-dsl</artifactId>
-    <packaging>pom</packaging>
+    <packaging>jar</packaging>
     <name>z-util :: dsl</name>
-    <description>语言处理家族：自研词法/语法/AST 内核（kernel）、脚本表达式引擎（expr） / language family aggregator: kernel lexer/parser/AST + expr engines</description>
-
-    <modules>
-        <module>z-util-dsl-kernel</module>
-        <module>z-util-expr</module>
-    </modules>
+    <description>语言处理内核：自研词法/语法/AST + 运行时动态加载 .g4（原 z-util-dsl-kernel 源码完整并入本模块，不再分子模块） / self-made lexer/parser/AST framework with ANTLR g4 dynamic loading</description>
 </project>

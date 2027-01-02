@@ -4,7 +4,7 @@ package com.zifang.util.strategy.rule;
  * 对象化的条件表达。
  * <p>
  * 业务方用 {@link Conditions} 的工厂方法拼一棵 Java 对象树，
- * 执行时由 {@link #toDsl()} 翻译成 DSL 文本，交给 {@code z-util-expr-sql} 求值。
+ * 执行时由 {@link #toDsl()} 翻译成 DSL 文本，交给 {@code z-util-expr} 求值。
  * 这样条件有类型检查和 IDE 补全，同时不引第二套表达式引擎。
  */
 public abstract class Condition {

@@ -1,6 +1,6 @@
 # ZScript 的 AI-friendly 特性（面向 Agent 的语言设计）
 
-> 日期：2026-12-31。对象：`z-util-expr-zlang`（`com.zifang.util.zlang`）。
+> 日期：2026-12-31。对象：`z-util-expr`（`com.zifang.util.zlang`）。
 > 背景：调研「为 AI Agent 设计的编程语言」共性后，把对 Agent 友好的语法与运行面能力吸收进 ZScript，
 > 并在既有 G4 → ZHandler 枚举 → ZOpcode 枚举 → ZOptimizer → ZVm 管线上落地（未改 VM 语义契约，仅增 1 条 `ASSERT` 指令）。
 

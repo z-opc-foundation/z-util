@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xmlns="http://maven.apache.org/POM/4.0.0"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>z-util</artifactId>
+        <groupId>io.github.yuku123</groupId>
+        <version>${revision}</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>z-util-expr</artifactId>
+    <packaging>jar</packaging>
+    <name>z-util :: expr</name>
+    <description>ZScript：自研脚本语言（动态类型/控制流/一等函数/闭包/集合字面量/字符串插值/Java 对象互操作/语法糖/原生内嵌 SQL），G4 词法（ZlangLexer.g4）+ G4 语法（ZlangParser.g4）+ ZHandler 枚举产 ZOpcode 执行码 + ZOptimizer 优化 + ZVm 含断点单步调试；表达式模式（ZEvaluator/ZExpression）+ 内存 SQL 引擎（VirtualTableEngine 已融合，支持原生 SQL 语句与 query 内置）+ 内置 shape 对象整形（ZShapeEngine/ShapeFunction），零第三方依赖</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-dsl</artifactId>
+            <version>${revision}</version>
+        </dependency>
+        <!-- 三 DSL 融合：表达式/内存 SQL/对象整形全部收进 ZScript（SQL 引擎与原生 SQL 语法已并入本模块，
+             纯 JDK 自研件，ZScript 运行时零第三方依赖） -->
+        <!-- 跨引擎对拍参考（test 域）：同一批脚本场景 zlang/groovy/lua 三家各跑一遍，
+             语义与结果对齐；groovy/luaj 仅存在于测试 classpath，运行时零依赖 -->
+        <dependency>
+            <groupId>org.codehaus.groovy</groupId>
+            <artifactId>groovy</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.luaj</groupId>
+            <artifactId>luaj-jse</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- SqlJsonFunctions 运行期依赖 JSON 解析（内部纯 JDK 构件） -->
+        <dependency>
+            <groupId>io.github.yuku123</groupId>
+            <artifactId>z-util-parser-json</artifactId>
+            <version>${revision}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

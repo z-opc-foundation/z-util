@@ -12,7 +12,7 @@ z-util 是 z-opc-foundation 的**基础库** —— 面向日常 Java 开发的�
 
 **技术栈：** Java 17（根 POM `compile.version=17`，`maven-compiler-plugin` 钉
 `source/target=${compile.version}`）+ Maven 多模块 + JUnit Jupiter 5.11.4（vintage 引擎已退场，
-测试台只剩 junit-jupiter）+ 自研 `z-util-dsl-kernel` 的 `.g4` 动态词法（`src/main` 下 **23** 个 `.g4`）。
+测试台只剩 junit-jupiter）+ 自研 `z-util-dsl` 的 `.g4` 动态词法（`src/main` 下 **23** 个 `.g4`）。
 HTTP 客户端是 JDK 17 `java.net.http.HttpClient`（OkHttp 已于 2026-12-30 全线退场），server 是
 JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全仓零 Jackson）。
 
@@ -20,24 +20,20 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 `<properties><revision>1.2.23</revision>`。**本仓无 parent** —— 2026-10-03 起根 POM 不写
 `<parent>`、也不 import 外部 BOM，第三方版本全部由本仓根 POM 的 `<properties>` +
 `<dependencyManagement>`（118 条）自供，发布出去的根 pom 在 repo1 可被独立解析。
-根 DM 覆盖 **83** 条自家构件（73 个 jar + 10 个聚合 pom；其余已发布 jar 均在其中）。
+根 DM 覆盖 **80** 条自家构件（72 个 jar + 8 个聚合 pom；其余已发布 jar 均在其中）。
 
-**盘面实测：** 仓内共 **84** 个 `pom.xml`（根 1 + 模块 83），其中 **73** 个 `packaging=jar`、
-**10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **32** 个条目。
+**盘面实测：** 仓内共 **81** 个 `pom.xml`（根 1 + 模块 80），其中 **72** 个 `packaging=jar`、
+**8** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **33** 个条目。
 Java 源共 **2,584** 个（`src/main/java` 下 1,674、`src/test/java` 下 910）。
 
 ## 2. 模块架构
 
 ```
 z-util/
-├── pom.xml                       # 聚合根：无 parent，revision=1.2.23，<modules> 34 条
+├── pom.xml                       # 聚合根：无 parent，revision=1.2.23，<modules> 33 条
 ├── z-util-core/                  # 基础件：集合/字符串/IO/并发/加密/JWT/限流/熔断/Guava 风格 lang 工具
 ├── z-util-media/                 # 图像/Captcha/GIF/二维码
-├── z-util-dsl/                   # 语言处理家族（pom 聚合：kernel + expr）
-│   ├── z-util-dsl-kernel/        # 自研词法/语法/AST + 运行时动态加载 .g4
-│   └── z-util-expr/              # 表达式家族（pom 聚合，2 引擎；js/groovy/lua 参考宿主已退役）
-│       ├── z-util-expr-zlang/    #   自研语言 ZScript（表达式/脚本/对象整形统一；test 域直连 groovy/luaj 对拍）
-│       └── z-util-expr-sql/      #   内存 SQL：把行数据当表查（join / group by / 聚合）
+├── z-util-dsl/                   # 语言处理内核：自研词法/语法/AST + 运行时动态加载 .g4（kernel 完整并入，不再分子模块）
 ├── z-util-parser/                # 格式解析家族（根级 pom 聚合，8 格式，词法层统一 G4 动态词法）
 │   ├── z-util-parser-json/       #   JSONParser + JsonObject/JsonArray + 序列化注解
 │   ├── z-util-parser-xml/        #   XDocument / XElement / XPath / 注解绑定
@@ -47,6 +43,7 @@ z-util/
 │   ├── z-util-parser-ini/        #   IniParser / IniG4Parser
 │   ├── z-util-parser-properties/
 │   └── z-util-parser-proto/      #   ProtoParser / ProtoG4Parser
+├── z-util-expr/            # 自研语言 ZScript（根级模块；表达式/脚本/对象整形/原生 SQL 统一；test 域直连 groovy/luaj 对拍）
 ├── z-util-flow/                  # 内存工作流工具包（DAG + BPMN 解析 + 状态机/token runtime）
 ├── z-util-visualization/         # HTML/SVG 图表 + HTTP 渲染服务（零 Swing/AWT）
 ├── z-util-db/                  # 数据源注册 + 动态查询 + 内存 SQL + ORM + 读写分离/分片/分布式事务 + 自研 ZPoolDataSource
@@ -93,15 +90,15 @@ z-util/
 `resilience.CircuitBreaker`、`lang.concurrency.NameThreadFactory`；
 cron 解析与下次触发同在 core 的 `time.cron` 包：`CronExpression`（`parsePosix` 5 段 / `parseQuartz` 6-7 段 / `parseSpring` 6 段、`matches`、`nextFireAfter`，日/周同时受限取或）、`Dialect`、`Field`（2027-01-02 自独立模块 `z-util-cron` 并入）。
 
-### 3.2 语言处理家族 `z-util-dsl`（kernel / expr）与格式解析家族 `z-util-parser`
+### 3.2 语言处理模块 `z-util-dsl`（kernel 完整并入，无子模块）、根级 ZScript 模块 `z-util-expr` 与格式解析家族 `z-util-parser`
 
 - **kernel**：自研词法 / 语法 / AST，运行时可动态加载 `.g4` 语法文件（`DynamicLexer` / `G4TreeParser`）；
-- **expr**：2 个在役子件各自独立、**彼此不共用 SPI**：`zlang`（自研 ZScript，主力，词法 `ZlangLexer.g4` + 语法
+- **zlang（根级模块 `z-util-expr`，2027-01-02 从原 `z-util-dsl/z-util-expr` 聚合层提升并完整占据该坐标）**：`zlang`（自研 ZScript，主力，词法 `ZlangLexer.g4` + 语法
   `ZlangParser.g4` 均 G4 驱动，`ZHandler` 枚举逐语法点产 `ZOpcode` 指令，`ZOptimizer` 多趟优化，`ZChunk.codeTable()`/`ZCodeTable` 导出码表，`ZVm` 栈式执行含行断点/单步调试；
   AI-friendly：`require`/`ensure` 契约、`check` 断言、`caps` 能力声明、`intent` 意图、结构化诊断 `toDiagnostic()`、`ZLang.manifest()` 机器可读清单，见 `12-zlang-ai-friendly.md`；
   表达式模式 `ZEvaluator` / `ZExpression`、对象整形 `ZShapeEngine` / `ShapeFunction` / `GroupAgg` / `TableSource` 与 `query(sql, tables?)` / `shape(spec, input?, tables?)` 同在一门语言内，见 `13-dsl-fusion.md`）、
   `VirtualTableEngine`（内存 SQL）；
-  原参考宿主模块 `z-util-expr-groovy` / `z-util-expr-lua` / `z-util-expr-js` 已退役删除；`z-util-expr-zlang` 的 test 域直连 `groovy` / `luaj` 做 39 场景三引擎对拍（运行时零第三方依赖）。
+  原参考宿主模块 `z-util-expr-groovy` / `z-util-expr-lua` / `z-util-expr-js` 已退役删除；`z-util-expr` 的 test 域直连 `groovy` / `luaj` 做 39 场景三引擎对拍（运行时零第三方依赖）。
 - **parser（根级聚合件 `z-util-parser`）**：8 种格式各一个解析器（JSON / XML / YAML / CSV / TOML / INI / properties / proto），
   词法层统一走 G4 动态词法（`DynamicLexer` + `.g4`）。
 
@@ -168,16 +165,16 @@ ASM、POI / PDFBox、MyBatis、pinyin4j、github-api、kryo、JUnit4 / vintage-e
 
 ## 5. 技术特点
 
-1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，116 条
+1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，113 条
    `dependencyManagement` 全部自供；发布出去的根 pom 在 repo1 可被任何消费者独立解析。
-   DM 集合 = 已发布集合：83 条自家构件（73 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
-2. **聚合件 10 个、jar 件 73 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
-   `-coder` / `-doc` / `-msg` / `-devops` / `-all` 只做模块编排，不产 jar。
+   DM 集合 = 已发布集合：80 条自家构件坐标，模块 POM 内第三方字面版本 0 处。
+2. **聚合件 8 个、jar 件 72 个**：`-parser` / `-pattern` / `-serialize` /
+   `-coder` / `-doc` / `-msg` / `-devops` / `-all` 只做模块编排，不产 jar；原 `z-util-expr` 空聚合层已删除，其坐标由根级 ZScript 模块占据；原 `z-util-dsl-kernel` 源码完整并入 `z-util-dsl`（不再分子模块）；10 个 pattern 微模块已合并为 `z-util-pattern-classic`；coder-it 载体已拆回各 coder 模块 test 域。
 3. **自研优先的运行时栈**：HTTP 客户端（JDK HttpClient 封装）、JSON（`parser-json`）、连接池
    （`ZPoolDataSource`）、字节码（`z-util-bc`）、文档解析（`z-util-doc`）、脚本语言（ZScript）
    均自研，第三方依赖面收敛到日志 + JUnit + 少量运行时必需件。
-4. **expr 7 引擎各管一种语言、互不共用 SPI**：避免「万能表达式引擎」变成大杂烩；groovy/luaj
-   只留在 test 域做对拍参考。
+4. **表达式 / SQL / 对象整形统一进 ZScript**：根级单模块 `z-util-expr` 承载表达式求值、
+   内存 SQL 引擎（含原生 `SELECT/INSERT/UPDATE/DELETE`）与对象整形；groovy/luaj 只留在 test 域做对拍参考。
 5. **对象整形不带语法解析器**：`ZShapeEngine` 程序形状就是 JSON（保序 Map/List 树），取数链
    「库里取数 → 内存 SQL 出二维表 → ZShapeEngine 抬成渲染结构」三段可独立替换。
 6. **缓存只做进程内**：`z-util-pattern-cache` 明确不引 Redis / 远端后端。
@@ -191,11 +188,8 @@ ASM、POI / PDFBox、MyBatis、pinyin4j、github-api、kryo、JUnit4 / vintage-e
 z-util/
 ├── pom.xml
 ├── z-util-core/src/main/java/com/zifang/util/core/
-├── z-util-dsl/
-│   ├── z-util-dsl-kernel/src/main/java/com/zifang/util/dsl/          # g4/ + token/
-│   └── z-util-expr/
-│       ├── z-util-expr-zlang/src/main/java/com/zifang/util/zlang/    # 含 shape/ 对象整形子包
-│       └── z-util-expr-sql/src/main/java/com/zifang/util/expr/sql/
+├── z-util-dsl/src/main/java/com/zifang/util/dsl/               # g4/ + token/
+├── z-util-expr/src/main/java/com/zifang/util/zlang/            # 含 shape/ 对象整形与 sql/ 内存 SQL 子包
 ├── z-util-parser/
 │   ├── z-util-parser-json/src/main/java/com/zifang/util/json/         # 包名是 json 不是 parser
 │   ├── z-util-parser-xml/src/main/java/com/zifang/util/xml/

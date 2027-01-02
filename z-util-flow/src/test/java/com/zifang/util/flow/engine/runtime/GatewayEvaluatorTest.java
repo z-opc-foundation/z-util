@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * GatewayEvaluator 表达式评估器测试。
- * 基于 z-util-expr-zlang 的 ZLang 表达式模式实现，支持完整的表达式语法：
+ * 基于 z-util-expr 的 ZLang 表达式模式实现，支持完整的表达式语法：
  * - 比较运算符: ==, !=, <, >, <=, >=
  * - 逻辑运算符: &&, ||, !
  * - 字符串匹配: 'text', "text"

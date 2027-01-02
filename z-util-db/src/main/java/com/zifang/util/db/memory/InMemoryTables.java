@@ -6,15 +6,15 @@ import com.zifang.util.db.query.SqlSpec;
 import com.zifang.util.zlang.shape.TableSource;
 import com.zifang.util.zlang.shape.ZShapeEngine;
 import com.zifang.util.zlang.shape.ZShapeException;
-import com.zifang.util.expr.sql.engine.Table;
-import com.zifang.util.expr.sql.engine.VirtualTableEngine;
+import com.zifang.util.zlang.sql.engine.Table;
+import com.zifang.util.zlang.sql.engine.VirtualTableEngine;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * JDBC 取数与内存 SQL 引擎（z-util-expr-sql）的接合层。
+ * JDBC 取数与内存 SQL 引擎（z-util-expr）的接合层。
  * <p>
  * 本层只负责把库里的表搬进内存，join / group by / 聚合 / 表达式函数等复杂处理
  * 全部委托给 {@link VirtualTableEngine}，不重复实现关系算子。

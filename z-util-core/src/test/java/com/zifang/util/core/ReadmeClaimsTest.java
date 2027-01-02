@@ -87,7 +87,6 @@ class ReadmeClaimsTest {
     /** 子模块表：{README 小节标题里点的模块名, 模块目录名}（子模块表只对名单集合，不对顺序）。 */
     private static final String[][] SUB_TABLES = {
             {"z-util-parser", "z-util-parser"},
-            {"z-util-expr", "z-util-expr"},
             {"z-util-devops", "z-util-devops"},
             {"z-util-serialize", "z-util-serialize"},
     };
@@ -652,7 +651,7 @@ class ReadmeClaimsTest {
             }
         }
 
-        // 主张 9：四张子模块表 —— 标题里的 N == 表行数 == 该 pom 的 <modules> 条数
+        // 主张 9：三张子模块表 —— 标题里的 N == 表行数 == 该 pom 的 <modules> 条数
         String[] lines = readme.split("\n", -1);
         for (String[] pair : SUB_TABLES) {
             String heading = "### `" + pair[0] + "` 的 ";

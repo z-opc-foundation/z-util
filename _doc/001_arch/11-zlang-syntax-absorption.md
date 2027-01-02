@@ -1,18 +1,18 @@
 # ZScript 多引擎语法特性对比与吸收建议
 
-> 日期：2026-12-31（2027-01-01 收口：EL 与对象整形能力并入 `z-util-expr-zlang`，`z-util-expr-el` / `z-util-expr-obj` 退场；2027-01-02 退役参考宿主模块 `z-util-expr-groovy` / `z-util-expr-lua` / `z-util-expr-js`）。
-> 对象：`z-util-expr` 家族在役 2 个子件（zlang / sql）；原 js / groovy / lua 仅作为语法参考来源保留在本文档说明中。
+> 日期：2026-12-31（2027-01-01 收口：EL 与对象整形能力并入 `z-util-expr`，`z-util-expr-el` / `z-util-expr-obj` 退场；2027-01-02 退役参考宿主模块 `z-util-expr-groovy` / `z-util-expr-lua` / `z-util-expr-js`，同时原 `z-util-expr-sql` 整体并入 `z-util-expr` 并新增原生 SQL 语句语法面）。
+> 对象：根级模块 `z-util-expr`（2027-01-02 从原 `z-util-dsl/z-util-expr` 聚合层提升并完整占据该坐标；含 shape / sql 子包）；原 js / groovy / lua 仅作为语法参考来源保留在本文档说明中。
 > 结论先行：**吸收 8 项语法糖进 ZScript，未吸收项逐条给出原因**；zlang 的词法、语法、产码、
-> 指令集、优化、执行、断点调试全部自研零依赖（`z-util-expr-zlang` 的 test 域直连 groovy/luaj 做 39 场景对拍，运行时零第三方依赖）。
+> 指令集、优化、执行、断点调试全部自研零依赖（`z-util-expr` 的 test 域直连 groovy/luaj 做 39 场景对拍，运行时零第三方依赖）。
 
 ## 1. 语法面盘点与参考语法来源
 
-> 2027-01-02：原参考宿主模块 `z-util-expr-js` / `z-util-expr-groovy` / `z-util-expr-lua` 已退役删除，`z-util-expr` 仅保留 `z-util-expr-zlang` 与 `z-util-expr-sql`。下表的 Groovy / Lua / JS 行为保留的**参考语法来源**说明；三引擎语义对拍改由 `z-util-expr-zlang` 的 test 域直连 `groovy 3.0.19` / `luaj-jse 3.0.1` 承载（`CrossEngineParityTest`，运行时零第三方依赖）。
+> 2027-01-02：原参考宿主模块 `z-util-expr-js` / `z-util-expr-groovy` / `z-util-expr-lua` 已退役删除，仅保留 `z-util-expr`（已提升为根级模块；含原 `z-util-expr-sql` 的 SQL 引擎与原生 SQL 语法）。下表的 Groovy / Lua / JS 行为保留的**参考语法来源**说明；三引擎语义对拍改由 `z-util-expr` 的 test 域直连 `groovy 3.0.19` / `luaj-jse 3.0.1` 承载（`CrossEngineParityTest`，运行时零第三方依赖）。
 
 | 引擎 / 参考来源 | 定位 | 语法形态 | 对 zlang 的参考价值 |
 |------|------|----------|---------------------|
-| `z-util-expr-zlang`（在役） | 自研主力脚本语言 ZScript | 语句块 `{}`、`if/elif/else`、`while`、`for-in`、`fn`、闭包、list/map/range、字符串插值、Elvis `?:`、安全导航 `?.`、方法式内置调用、Java 互操作 | 承载者：吸收其他语言的优质糖 |
-| `z-util-expr-sql`（在役） | 内存 SQL（VirtualTableEngine） | `select/where/join/group by`、SQL 函数、`in` 谓词 | `in` 成员判定语法来源；SQL 语句面不属于脚本语言吸收范围 |
+| `z-util-expr`（在役） | 自研主力脚本语言 ZScript | 语句块 `{}`、`if/elif/else`、`while`、`for-in`、`fn`、闭包、list/map/range、字符串插值、Elvis `?:`、安全导航 `?.`、方法式内置调用、Java 互操作 | 承载者：吸收其他语言的优质糖 |
+| `z-util-expr`（在役，含 `sql` 子包） | 自研主力脚本语言 ZScript + 内存 SQL（VirtualTableEngine） | 语句块、`if/elif/else`、`while`、`for-in`、`fn`、闭包、list/map/range、插值、Elvis、安全导航、方法式内置调用、原生 SQL 语句（`SELECT/INSERT/UPDATE/DELETE`）、`in` 谓词 | 承载者：吸收其他语言的优质糖；原 SQL 语句面已通过 G4 软关键字 + `sqlStmt` 规则原生融入（详见 `13-dsl-fusion.md`） |
 | Groovy（原 `z-util-expr-groovy`，已退役） | Groovy 3.0.19 参考宿主（原 test 域） | 动态脚本全集：Elvis、安全导航、GString 插值、`**` 幂、`+=` 等复合赋值、`.method()` 链、Map 字面量、闭包 `->` | **主要糖来源**：Elvis/安全导航/方法式调用已吸收，另吸收 `**`/复合赋值/`->` lambda |
 | Lua（原 `z-util-expr-lua`，已退役） | LuaJ 3.0.1 参考宿主（原 test 域） | `and/or` 返回操作数、`not` 关键字、`~=`、`..` 拼接、`#` 长度、表、闭包 | **关键字运算符** `and/or/not` 与「and/or 返回操作数」语义参考 |
 | JS（原 `z-util-expr-js`，已退役） | 自研 JS 引擎雏形（lexer + 指令执行） | 表达式级算术/比较、指令栈 | 作为「指令枚举」先例；其指令模型较薄，不作语法来源 |

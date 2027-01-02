@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * 网关条件评估器。
  * <p>
- * 实现：基于 z-util-expr-zlang 的 ZLang 表达式引擎（表达式模式，无 Spring SpEL 依赖）。
+ * 实现：基于 z-util-expr 的 ZLang 表达式引擎（表达式模式，无 Spring SpEL 依赖）。
  * <p>
  * 支持的语法：
  * <ul>

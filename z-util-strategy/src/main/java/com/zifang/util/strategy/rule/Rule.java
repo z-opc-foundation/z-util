@@ -1,6 +1,6 @@
 package com.zifang.util.strategy.rule;
 
-import com.zifang.util.expr.sql.expression.ExpressionEvaluator;
+import com.zifang.util.zlang.sql.expression.ExpressionEvaluator;
 
 /**
  * 规则：条件 + 效果 + 优先级。构建期就把条件编译成 DSL AST，热路径只求值不重新解析。
