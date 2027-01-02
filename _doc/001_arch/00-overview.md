@@ -20,12 +20,12 @@ JDK `com.sun.net.httpserver`；JSON 主线是自研 `z-util-parser-json`（全�
 `<properties><revision>1.2.23</revision>`。**本仓无 parent** —— 2026-10-03 起根 POM 不写
 `<parent>`、也不 import 外部 BOM，第三方版本全部由本仓根 POM 的 `<properties>` +
 `<dependencyManagement>`（118 条）自供，发布出去的根 pom 在 repo1 可被独立解析。
-根 DM 覆盖 **94** 条自家构件（84 个 jar + 10 个聚合 pom；`z-util-serialize-it` /
+根 DM 覆盖 **92** 条自家构件（82 个 jar + 10 个聚合 pom；`z-util-serialize-it` /
 `z-util-coder-it` 为纯测试载体不发布、不进 DM，其余已发布 jar 均在其中）。
 
-**盘面实测：** 仓内共 **97** 个 `pom.xml`（根 1 + 模块 96），其中 **86** 个 `packaging=jar`、
-**10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **34** 个条目。
-Java 源共 **2,594** 个（`src/main/java` 下 1,681、`src/test/java` 下 913）。
+**盘面实测：** 仓内共 **95** 个 `pom.xml`（根 1 + 模块 94），其中 **84** 个 `packaging=jar`、
+**10** 个 `packaging=pom`（纯聚合件）；根 POM 的 `<modules>` 有 **32** 个条目。
+Java 源共 **2,584** 个（`src/main/java` 下 1,674、`src/test/java` 下 910）。
 
 ## 2. 模块架构
 
@@ -68,9 +68,7 @@ z-util/
 │   └── … chain/command/composite/event/factory/memento/pool/register/spi/state/stream/
 │         strategy/template/validation/visitor/builder/cache
 ├── z-util-ch/                    # 中文工具：中文判断/身份证/金额/星期
-├── z-util-strategy/              # 决策引擎：决策包 / 灰度 / 试运行 / 对照组 / 可解释 trace
-├── z-util-strategy-center/       # 总决策中心统筹层：多场景登记 + 判定分发 + 检索路由
-├── z-util-strategy-admin/        # 总决策中心 REST 面（JDK HttpServer）+ laya 桥接
+├── z-util-strategy/              # 决策引擎（纯工具包）：决策包 / 灰度 / 试运行 / 对照组 / 可解释 trace
 ├── z-util-sensitive/             # 敏感识别引擎：敏感词 DFA + PII 校验位 + 脱敏
 ├── z-util-cli/                   # 命令行解析（Default + OptionGroup + HelpFormatter）
 ├── z-util-bc/                    # 字节码 + 源码工具集（自研 class 模型 / 编织 / 内存编译）
@@ -118,11 +116,11 @@ cron 解析与下次触发同在 core 的 `time.cron` 包：`CronExpression`（`
 - `z-util-kv`：嵌入式 LSM-Tree KV（WAL / MemTable / SSTable / Bloom / 分级压缩 / 快照）。
 - `z-util-serialize`：Z-Serialize 线格式，线格式规范见 `_doc/001_arch/06-wire-format.md`。
 
-### 3.4 决策与风控 `z-util-strategy*` / `z-util-sensitive`
+### 3.4 决策与风控 `z-util-strategy` / `z-util-sensitive`
 
 - `z-util-strategy`：`DecisionEngine`（双槽原子切换）、`DecisionPackage`、`TrafficPolicy`、`ControlPolicy`
-  等；设计见 `_doc/001_arch/04-strategy-engine.md`。
-- `z-util-strategy-center` / `-admin`：多场景决策中心 + 可执行 REST 面；见 `_doc/001_arch/05-strategy-center.md`。
+  等；设计见 `_doc/001_arch/04-strategy-engine.md`。2027-01-02 退役无外部消费的 `z-util-strategy-center` /
+  `z-util-strategy-admin`，决策引擎保持纯工具包定位（安全线等消费方直接引 `z-util-strategy`）。
 - `z-util-sensitive`：`SensitiveDetector` / `DfaMatcher` / `WordDictionary` + PII 规则；见
   `_doc/001_arch/03-sensitive-detect-engine.md`。
 
@@ -150,11 +148,10 @@ cron 解析与下次触发同在 core 的 `time.cron` 包：`CronExpression`（`
 
 ## 4. 对外集成 / 上下游
 
-**本仓无对外 HTTP 边界** —— 这是库，不监听端口。`z-util-http` 的 `AllPathHttpServer` /
-`z-util-strategy-admin` 的 `DecisionCenterHttpServer` 都基于 JDK `com.sun.net.httpserver.HttpServer`，
-**端口由调用方传入**，本仓不设默认端口。
+**本仓无对外 HTTP 边界** —— 这是库，不监听端口。`z-util-http` 的 `AllPathHttpServer`
+基于 JDK `com.sun.net.httpserver.HttpServer`，**端口由调用方传入**，本仓不设默认端口。
 
-**上游第三方依赖（根 POM `<dependencyManagement>` 118 条自供）：** `log4j 2.26.1` / `slf4j 2.0.16`
+**上游第三方依赖（根 POM `<dependencyManagement>` 116 条自供）：** `log4j 2.26.1` / `slf4j 2.0.16`
 （配 `log4j-slf4j2-impl`）/ `junit 5.11.4` / `jol-core 0.17`（test）/ `org.eclipse.jgit 5.13.5` /
 `mysql-connector-j 26.7.0` / `jakarta.persistence-api 3.0.0` / `jakarta.inject-api 2.0.1` /
 `jakarta.annotation-api 2.1.1` / `jakarta.servlet-api 6.0.0`（provided）/ `jakarta.mail 2.0.1`；
@@ -172,10 +169,10 @@ ASM、POI / PDFBox、MyBatis、pinyin4j、github-api、kryo、JUnit4 / vintage-e
 
 ## 5. 技术特点
 
-1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，118 条
+1. **无父链的独立 POM 树**：根 POM 不写 `<parent>`、不 import 外部 BOM，116 条
    `dependencyManagement` 全部自供；发布出去的根 pom 在 repo1 可被任何消费者独立解析。
-   DM 集合 = 已发布集合：94 条自家构件（84 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
-2. **聚合件 10 个、jar 件 86 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
+   DM 集合 = 已发布集合：92 条自家构件（82 jar + 10 聚合 pom），模块 POM 内第三方字面版本 0 处。
+2. **聚合件 10 个、jar 件 84 个**：`z-util-dsl` / `-expr` / `-parser` / `-pattern` / `-serialize` /
    `-coder` / `-doc` / `-msg` / `-devops` / `-all` 只做模块编排，不产 jar。
 3. **自研优先的运行时栈**：HTTP 客户端（JDK HttpClient 封装）、JSON（`parser-json`）、连接池
    （`ZPoolDataSource`）、字节码（`z-util-bc`）、文档解析（`z-util-doc`）、脚本语言（ZScript）
@@ -185,7 +182,6 @@ ASM、POI / PDFBox、MyBatis、pinyin4j、github-api、kryo、JUnit4 / vintage-e
 5. **对象整形不带语法解析器**：`ZShapeEngine` 程序形状就是 JSON（保序 Map/List 树），取数链
    「库里取数 → 内存 SQL 出二维表 → ZShapeEngine 抬成渲染结构」三段可独立替换。
 6. **缓存只做进程内**：`z-util-pattern-cache` 明确不引 Redis / 远端后端。
-7. **决策中心零 Web 栈**：`z-util-strategy-admin` 用 JDK HttpServer，不引 Spring 家族。
 
 ## 6. 目录结构
 
@@ -234,7 +230,7 @@ z-util/
 ├── z-util-distribute/src/main/java/com/zifang/util/distributes/sequence/
 ├── z-util-strategy/src/main/java/com/zifang/util/strategy/{rule,loader}/
 ├── z-util-sensitive/src/main/java/com/zifang/util/sensitive/pii/
-├── z-util-{text,kv,ml,monitor,strategy-center,strategy-admin,cli,ch,flow}/
+├── z-util-{text,kv,ml,monitor,cli,ch,flow}/
 ├── z-util-{ioc,aop}/
 ├── z-util-all/                                                        # 总装件（只含 DM），无源码
 └── _doc/
