@@ -1,11 +1,11 @@
 # z-util
 
-> 一人公司基座的底层 Java 工具库 —— 99 个模块 POM · Java 17 口径 · 按需引用、按需升级。
+> 一人公司基座的底层 Java 工具库 —— 98 个模块 POM · Java 17 口径 · 按需引用、按需升级。
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.yuku123/z-util-core.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.yuku123/z-util-core)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![JDK](https://img.shields.io/badge/compile%20target-JDK%2017-orange.svg)](https://adoptium.net/)
-[![Modules](https://img.shields.io/badge/modules-33-purple.svg)](#-模块清单)
+[![Modules](https://img.shields.io/badge/modules-32-purple.svg)](#-模块清单)
 
 `z-util` 是 z-opc-foundation 的**基础库**：组织内其余仓（z-boot starter 家族、z-opc、z-ctc、z-mq、z-gw…）
 要用到的字符串/集合/IO/加密/JWT、JSON 与多格式解析、表达式与对象整形 DSL、数据源与动态查询、缓存、
@@ -27,23 +27,23 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | **当前版本** | `1.2.23`（根 POM `<properties><revision>`，CI-friendly versions + flatten-maven-plugin `resolveCiFriendliesOnly`；2026-10-19 按 pom 现读订正，此前 README 写的 1.0.16 已过期） |
 | **父项目** | **无**（2026-10-03 起本仓是一棵独立的 POM 树：根 POM 不写 `<parent>`，也不 import 任何外部 BOM，发布的根 pom 在 repo1 可被独立解析） |
 | **Maven Central** | 已发布：实测 `1.0.14` 下 **46 个构件的 `.pom` 全部 HTTP 200**（根 `z-util` + 45 个 reactor 模块）。 |
-| **模块数** | 根 POM `<modules>` **33** 个条目；展开后共 **99 个模块 POM = 89 个 jar + 10 个 pom**（10 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr` / `-parser`）/ `z-util-pattern` / `z-util-serialize` / `z-util-codegen` / `z-util-doc` / `z-util-msg`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个；2026-12-22 收编 `z-kv` 为 `z-util-kv` 后 30 条 / 94 个；2026-12-25 增 `z-util-strategy-center` / `z-util-strategy-admin`（总决策中心，011 ②）后 32 条 / 96 个；2026-12-29 expr 家族增自研语言 `z-util-expr-zlang`（第 7 子件，根条目不变）后 32 条 / 97 个；2026-12-30 增 `z-util-msg`（消息通道家族，core/mail/webhook/sms 4 子件，mail 自 z-util-core 迁入）后 33 条 / 102 个；2027-01-01 删除冗余子件 `z-util-pattern-ioc` 后 101 个；同日 EL/OBJ 能力收口进 `z-util-expr-zlang`、`z-util-expr-el` / `z-util-expr-obj` 退场后 99 个） |
+| **模块数** | 根 POM `<modules>` **32** 个条目；展开后共 **98 个模块 POM = 88 个 jar + 10 个 pom**（10 个聚合件：`z-util-all` / `z-util-devops` / `z-util-dsl`（含 `-expr` / `-parser`）/ `z-util-pattern` / `z-util-serialize` / `z-util-codegen` / `z-util-doc` / `z-util-msg`；2026-11-19 按 pom 现读订正；2026-11-20 `z-util-office` 物理删除后 27 条；2026-12-05 收编 `z-util-text` / `z-util-cron` 后 29 条；2026-12-19 `z-util-wf` 家族收敛为单 jar `z-util-flow` 后 93 个；2026-12-22 收编 `z-kv` 为 `z-util-kv` 后 30 条 / 94 个；2026-12-25 增 `z-util-strategy-center` / `z-util-strategy-admin`（总决策中心，011 ②）后 32 条 / 96 个；2026-12-29 expr 家族增自研语言 `z-util-expr-zlang`（第 7 子件，根条目不变）后 32 条 / 97 个；2026-12-30 增 `z-util-msg`（消息通道家族，core/mail/webhook/sms 4 子件，mail 自 z-util-core 迁入）后 33 条 / 102 个；2027-01-01 删除冗余子件 `z-util-pattern-ioc` 后 101 个；同日 EL/OBJ 能力收口进 `z-util-expr-zlang`、`z-util-expr-el` / `z-util-expr-obj` 退场后 99 个；2027-01-02 `z-util-cron` 并入 `z-util-core` 后 32 条 / 98 个） |
 | **运行口径** | Java 17（`compile.version=17`，根 POM `maven-compiler-plugin` 钉 `source/target=${compile.version}`；与 `z-boot-parent` 1.2.2 火车口径对齐） |
 | **测试运行 JDK** | 全量 `mvn test` 需 JDK 9+，组织口径用 **JDK 17**（原因见「🧪 测试」） |
 | **默认端口** | 无（这是库，不监听端口）。`z-util-http` 的 `AllPathHttpServer` 基于 JDK `com.sun.net.httpserver`，端口由调用方传入 |
-| **最近更新** | 2026-12-30 |
+| **最近更新** | 2027-01-02 |
 
 ---
 
 ## 🧩 模块清单
 
-下表**逐条对齐**根 `pom.xml` 的 `<modules>`（**33** 条 jar/聚合条目，按 POM 内声明顺序），职责取自各模块 POM 的 `<description>`
+下表**逐条对齐**根 `pom.xml` 的 `<modules>`（**32** 条 jar/聚合条目，按 POM 内声明顺序），职责取自各模块 POM 的 `<description>`
 （`<name>` 只留 `仓名 :: 模块` 短标识，不承载说明文字）。
 `z-util-dsl` / `z-util-serialize` / `z-util-devops` 是聚合 POM；`z-util-dsl` 家族收编了 `z-util-dsl-kernel`（原 `z-util-dsl` jar）+ `z-util-expr` + `z-util-parser`，子模块单列在下面子表。
 
 | 模块（`<module>` 顺序） | 类型 | 职责 | 关键入口（实测存在的类） |
 |------|------|------|------|
-| `z-util-core` | jar | 基础工具：集合/字符串/IO/并发/加密/JWT/限流/熔断/调度 | `StringUtil` `CollectionUtil` `BeanUtil` `ReflectUtil` `FileUtil` `ZipUtil` `JarUtil` `XmlUtil` `Assert` `StopWatch` `EventBus`；`jwt.Jwt`/`Claims`/`HmacSha256`；`encrypt.AesUtil`/`RsaUtil`/`MD5Utils`/`Base64Utils`/`HMAC`/`ApiSignUtil`/`Base62`；`ratelimit.SlidingWindowRateLimiter`/`TokenBucketRateLimiter`；`resilience.CircuitBreaker`/`Bulkhead`/`TimeLimiter`；`meta.page.PageResult`；`lang.concurrency.NameThreadFactory`；`lang` 下对标 Guava 的原生工具：`Preconditions`/`Strings`/`Joiner`/`Splitter`/`CaseFormat`/`Suppliers`/`MoreObjects`/`CharMatcher`/`ComparisonChain`/`IntMath`/`LongMath`，`lang.collection` 下 `Range`/`Multiset`/`Multimap`/`BiMap`/`Table`；`pattern.*`（chain/command/composite/factory/state/pool/event/spi） |
+| `z-util-core` | jar | 基础工具：集合/字符串/IO/并发/加密/JWT/限流/熔断/调度/cron 解析 | `StringUtil` `CollectionUtil` `BeanUtil` `ReflectUtil` `FileUtil` `ZipUtil` `JarUtil` `XmlUtil` `Assert` `StopWatch` `EventBus`；`jwt.Jwt`/`Claims`/`HmacSha256`；`encrypt.AesUtil`/`RsaUtil`/`MD5Utils`/`Base64Utils`/`HMAC`/`ApiSignUtil`/`Base62`；`ratelimit.SlidingWindowRateLimiter`/`TokenBucketRateLimiter`；`resilience.CircuitBreaker`/`Bulkhead`/`TimeLimiter`；`meta.page.PageResult`；`lang.concurrency.NameThreadFactory`；`lang` 下对标 Guava 的原生工具：`Preconditions`/`Strings`/`Joiner`/`Splitter`/`CaseFormat`/`Suppliers`/`MoreObjects`/`CharMatcher`/`ComparisonChain`/`IntMath`/`LongMath`，`lang.collection` 下 `Range`/`Multiset`/`Multimap`/`BiMap`/`Table`；`pattern.*`（chain/command/composite/factory/state/pool/event/spi）；`time.cron.CronExpression`（`parsePosix` 5 段 / `parseQuartz` 6-7 段 / `parseSpring` 6 段、`nextFireAfter`）/`Dialect`/`Field`（2027-01-02 自 `z-util-cron` 并入） |
 | `z-util-media` | jar | 图像处理、验证码、GIF、二维码 | `CaptchaUtil`、`GifEncoder`/`GifBuilder`、`ColorUtil`、`graph/QRCode`（encoder + decoder） |
 | `z-util-dsl` | **pom 聚合** | 语言处理家族：`z-util-dsl-kernel`（自研词法/语法/AST + **运行时动态加载 `.g4`**）+ `z-util-expr`（5 引擎）+ `z-util-parser`（8 格式） | kernel：`g4.DynamicLexer`、`DynamicParser`、`G4FileParser`、`ASTFactory`、`ASTNode`、`token.Lexer` |
 | `z-util-flow` | jar | 纯内存工作流工具包：DAG 模型 + BPMN 解析 + 状态机 / token runtime + persistence + interfaces。`JavaEngine`/`PythonEngine` 两个占位实现与 `JavaHandle` 在 test 域（不发布、不挂 @Test） | `components.WorkFlowApplication` / `WorkFlowApplicationContext` / `Task`；`config.WorkflowNode` / `Connector` / `Engine`；`bpmn.Bpmn` / `BpmnDiagram` / `BpmnProcess` / `BpmnModelConverter` / `BpmnXmlParser`；`engine.runtime.WorkflowRuntimeEngine` / `WorkflowExecutionStateMachine` / `WorkflowToken` / `GatewayEvaluator` / `ExecutionResult`；`engine.interfaces.EngineFactory`（自注册，无 reactor cycle）；`persistence.FileWorkflowPersistencePlugin`；`json.WorkflowConfigurationSerializer` |
@@ -60,7 +60,6 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | `z-util-devops` | **pom 聚合** | DevOps 三件：Git (JGit/Shell) + GitHub API、Docker 客户端、Nexus REST | 见下表 |
 | `z-util-distribute` | jar | 分布式 ID：Snowflake / Segment / NanoId / UUID v7 | `sequence.SnowflakeIdWorker`（`(workerId, datacenterId)` → `nextId()`）、`Sequence`、`SegmentIdGenerator`、`NanoId`（`new NanoId(size, alphabet).next()`）、`UuidV7.next()`/`fromMillis`/`toUuid`、`SystemClock` |
 | `z-util-text` | jar | 文本能力：中英混合分词 / Okapi BM25 / token 估算 / 本地哈希向量 + 余弦 / Markdown 切块（2026-12-05 收编 z-kb / z-vector / z-memory / z-llm-gateway 四处重复实现） | `token.MixedTokenizer`（CJK unigram+bigram + 停用词）、`token.TokenEstimator`（CJK 1:1 / 宽字符 2:1 / ASCII 4:1）、`bm25.Bm25Index`（k1/b 可注入）、`vector.HashingEmbedding`（FNV-1a 特征哈希 + L2 归一化）/`vector.Cosine`、`chunk.MarkdownChunker`/`chunk.TextChunk` |
-| `z-util-cron` | jar | cron 解析 + 下次触发（2026-12-05 收编 z-schedule / z-etl / z-team / z-bot 四份实现） | `CronExpression.parsePosix`（5 段，0=SUN）/ `parseQuartz`（6/7 段，1=SUN）、`Dialect`、`matches`、`nextFireAfter`（日/周同时受限取或） |
 | `z-util-kv` | jar | 嵌入式有序 KV 引擎（LSM-Tree）：WAL 崩溃恢复 / MemTable / SSTable 前缀压缩块 + 块级 CRC32 + Bloom + footer / MANIFEST+CURRENT 原子切换 / 快照隔离 / 原子写批 / L0–L3 分级压缩 / verify / backup（2026-12-22 收编自 `z-kv`，零第三方运行时依赖） | `KvStore`（`open`/`inMemory`、`put`/`get`/`delete`/`scan`/`scanPrefix`/`scanPrefix`、`write(WriteBatch)`、`snapshot`、`flush`/`compact`、`verify`/`backup`/`metrics`）、`WriteBatch`、`Snapshot`、`Options`、`BloomFilter`、`Wal`、`MemTable`、`SSTableWriter`/`SSTableReader`、`MergingIterator`/`ReverseMergingIterator`、`Manifest`、`KvMetrics`、`RecoveryReport`/`VerifyReport` |
 | `z-util-pattern` | **pom 聚合** | GoF + 行为模式 + 校验原语聚合件（`z-util-pattern-chain`/`-command`/`-composite`/`-event`/`-factory`/`-memento`/`-pool`/`-register`/`-spi`/`-state`/`-stream`/`-strategy`/`-template`/`-visitor`/`-builder`/`-cache`/`-validation` 等子件各自成坐标） | validation 面：`annotation.NotNull`/`Length`/`Pattern`/`Range`/`Email` 与同名 `*Validator`（2026-10-02 自 `z-util-validation` 降级收编，零内部依赖）；cache 面（`z-util-pattern-cache` 子件）：`MemoryCache`/`WTinyLfuCache`/`CacheBuilder`/`LoadingCache`/`CacheManager`（进程内实现，无 Redis / 远端后端） |
 | `z-util-ch` | jar | 中文工具：中文判断/身份证/金额/星期（2026-12-29 起 pinyin4j 退场，拼音转换移除） | `ChineseTextUtil`、`IdcardUtil`、`MoneyUtil`、`NumberChineseUtil`、`WeekUtil` |
@@ -73,7 +72,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | `z-util-serialize` | **pom 聚合** | 跨语言、schema-first、零拷贝编解码（5 个子模块） | 见下表 |
 | `z-util-codegen` | **pom 聚合** | 编译期代码生成引擎（2026-11-19）：Lombok 性质特性集 + MapStruct 性质转换集 + SPI/元模型集（7 个子模块） | 见下表 |
 | `z-util-doc` | **pom 聚合** | 纯文件解析家族（2026-11-19）：**零 Apache 依赖**（不用 POI/PDFBox，纯 JDK），每种格式一个子模块 + define 通用层；MinerU 形态的组装留给上层 | 见下表 |
-| `z-util-all` | **pom（umbrella）** | 只含 `<dependencyManagement>`，**没有任何 `<dependencies>`、不产出 jar** | 版本表（`<dependencyManagement>`）覆盖 **50 条**坐标（含 `z-util-all` 自身；不是"全部模块"：2026-10-03 删除了已收编的 `z-util-proxy`，2026-10-13 增 `z-util-strategy` 与 `z-util-sensitive`，2026-11-19 增 doc 家族六件，2026-12-25 增 strategy-center / strategy-admin） |
+| `z-util-all` | **pom（umbrella）** | 只含 `<dependencyManagement>`，**没有任何 `<dependencies>`、不产出 jar** | 版本表（`<dependencyManagement>`）覆盖 **49 条**坐标（含 `z-util-all` 自身；不是"全部模块"：2026-10-03 删除了已收编的 `z-util-proxy`，2026-10-13 增 `z-util-strategy` 与 `z-util-sensitive`，2026-11-19 增 doc 家族六件，2026-12-25 增 strategy-center / strategy-admin；2027-01-02 `z-util-cron` 并入 `z-util-core` 后 49 条） |
 | `z-util-ioc` | jar | 轻量 IoC 容器（Guice 形接口 + JSR-330 注解）+ AOP 集成 | `Injector`/`Module`/`Scopes`、`binder.Binder`/`DefaultBinder`/`ConstantBindingBuilder`、`context.ClassPathApplicationContext`、`core.DefaultBeanRegistry`/`BeanDefinition`、`inject.*`、`aop.AopModule`/`AopProxyPostProcessor`/`ClassMatcher` |
 | `z-util-aop` | jar | `@Advise` / `Intercept` 拦截器 + `ProxyFactory`（零内部依赖） | `Advise`、`Intercept`、`ProxyFactory` |
 
@@ -190,7 +189,7 @@ POI/PDFBox 路线的 `z-util-office` 已从仓库删除（模块目录、根 pom
 ```
 z-util/
 ├── pom.xml                # 根聚合 POM：无 parent，<revision> 统一版本，DM 自供全部第三方+自家构件版本
-├── z-util-core/           # 基础库（46 个包：auth/lang/io/jwt/encrypt/ratelimit/resilience/meta/sandbox/...）
+├── z-util-core/           # 基础库（47 个包：auth/lang/io/jwt/encrypt/ratelimit/resilience/meta/sandbox/time/cron/...）
 ├── z-util-{aop,ioc,proxy,cache,validation,bc}/          # 容器、切面、代理、缓存、校验、字节码+源码工具
 ├── z-util-dsl/            # 自研 lexer/parser/AST，运行时加载 .g4
 │   ├── z-util-dsl-kernel/ #   自研词法/语法/AST 内核（DynamicLexer/DynamicParser）
@@ -278,14 +277,14 @@ z-util/
 </dependencies>
 ```
 
-它的版本表实测覆盖 50 条坐标（core / monitor / parser-json / math / media / expr-js / wf /
+它的版本表实测覆盖 49 条坐标（core / monitor / parser-json / math / media / expr-js / wf /
 visualization / jdbc / http / ml / devops / devops-git / devops-docker / devops-nexus / pattern /
 distribute / ch / strategy / sensitive / parser-xml / dsl-kernel / cli / codegen-annotations /
 codegen-core / codegen-bean / codegen-mapper / codegen-service / codegen-meta / z-util-all /
 doc-define / doc-txt / doc-docx / doc-doc / doc-epub / doc-pdf / doc-xlsx / doc-pptx /
 doc-ole / doc-xls / doc-rtf / kv / strategy-center / strategy-admin）。
 `z-util-cache`（已降 `z-util-pattern-cache`）、`z-util-ioc`、`z-util-aop`、`z-util-validation`（已降 `z-util-pattern-validation`）与各 `serialize-*`、`codegen-it`、其余 `parser-*` /
-`expr-*` 子模块**不在** `z-util-all` 里 —— 引这些要么显式写版本，要么直接用根 `z-util` POM 的 DM（那里覆盖 **97** 个自家构件，其中 jar 件 **87** 个、聚合 pom 件 10 个（2026-12-30 补齐 http-core/proxy/server、doc-html、expr-zlang 五件漏登；同日补登 dsl / expr / parser / pattern / codegen / doc / msg 七个聚合 pom 件；2027-01-01 删除 expr-el / expr-obj 两件后 97 / 87，DM 集合 = 已发布集合））。
+`expr-*` 子模块**不在** `z-util-all` 里 —— 引这些要么显式写版本，要么直接用根 `z-util` POM 的 DM（那里覆盖 **96** 个自家构件，其中 jar 件 **86** 个、聚合 pom 件 10 个（2026-12-30 补齐 http-core/proxy/server、doc-html、expr-zlang 五件漏登；同日补登 dsl / expr / parser / pattern / codegen / doc / msg 七个聚合 pom 件；2027-01-01 删除 expr-el / expr-obj 两件后 97 / 87；2027-01-02 `z-util-cron` 并入 core 后 96 / 86，DM 集合 = 已发布集合））。
 
 ### 本地构建
 
@@ -539,7 +538,7 @@ _Maintained by the z-opc-foundation organization._
 | [z-trade](https://github.com/z-opc-foundation/z-trade) | 交易域独立仓——自 z-opc reactor 迁出 |
 | [z-training](https://github.com/z-opc-foundation/z-training) | 培训线——课程/路径/考试/素材/视频/积分（自 z-team-org-learning 独立成仓并更名 training） |
 | [z-tsdb](https://github.com/z-opc-foundation/z-tsdb) | 自研 Java 17 嵌入式时序数据库——标签索引/时间分区/WAL/列式压缩段 + 降采样聚合 |
-| [z-util](https://github.com/z-opc-foundation/z-util) | 底层 Java 工具库——99 个模块 POM，Java 17 口径，按需引用按需升级 **（本仓）** |
+| [z-util](https://github.com/z-opc-foundation/z-util) | 底层 Java 工具库——98 个模块 POM，Java 17 口径，按需引用按需升级 **（本仓）** |
 | [z-vector](https://github.com/z-opc-foundation/z-vector) | 自研 Java 向量数据库——嵌入式+可独立部署，ANN+Payload 过滤，兼容 Qdrant REST |
 | [z-voice-demo](https://github.com/z-opc-foundation/z-voice-demo) | 语音链路 demo——流式识别→kernel LLM→流式 TTS→可打断 的契约验证实现 |
 | [z-webide](https://github.com/z-opc-foundation/z-webide) | 企业级 WebIDE 后端——Git 仓/共享目录秒变 code-server 实例，全生命周期管理 |

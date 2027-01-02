@@ -65,7 +65,6 @@ z-util/
 ├── z-util-devops/                # DevOps 三件（pom 聚合：git / docker / nexus）
 ├── z-util-distribute/            # 分布式 ID：Snowflake / Segment / NanoId / UUID v7
 ├── z-util-text/                  # 分词 / BM25 / token 估算 / 哈希向量 / Markdown 切块
-├── z-util-cron/                  # cron 解析 + 下次触发（POSIX / Quartz 方言）
 ├── z-util-kv/                    # 嵌入式有序 KV（LSM-Tree：WAL/MemTable/SSTable/压缩/快照）
 ├── z-util-pattern/               # GoF + 行为模式 + 校验原语（pom 聚合，17 个子件）
 │   └── … chain/command/composite/event/factory/memento/pool/register/spi/state/stream/
@@ -96,7 +95,8 @@ z-util/
 集合 / 字符串 / IO / 并发 / 加密 / JWT / 限流 / 熔断 / 调度 / 反射 / 序列化工具集，另含对标 Guava 的
 原生 `lang` 工具（`Preconditions` / `Strings` / `Joiner` / `Splitter` / `CaseFormat` / `Multiset` /
 `Multimap` / `BiMap` / `Table` …）。关键入口：`jwt.Jwt`、`encrypt.AesUtil`、`ratelimit.TokenBucketRateLimiter`、
-`resilience.CircuitBreaker`、`lang.concurrency.NameThreadFactory`。
+`resilience.CircuitBreaker`、`lang.concurrency.NameThreadFactory`；
+cron 解析与下次触发同在 core 的 `time.cron` 包：`CronExpression`（`parsePosix` 5 段 / `parseQuartz` 6-7 段 / `parseSpring` 6 段、`matches`、`nextFireAfter`，日/周同时受限取或）、`Dialect`、`Field`（2027-01-02 自独立模块 `z-util-cron` 并入）。
 
 ### 3.2 语言处理家族 `z-util-dsl`（kernel / expr / parser）
 
@@ -138,7 +138,6 @@ z-util/
 | `z-util-ml` | 教学性质的 ML（`nn.Sequential` / `tree.DecisionTree` / `clustering.KMeans` / `reinforcement.QLearning` 等） |
 | `z-util-monitor` | `JvmMonitor` / `OsMonitor` / `NetMonitor` / `MetricsRegistry` + `HtmlExporter` / `JsonExporter` + 告警 |
 | `z-util-text` | `MixedTokenizer` / `Bm25Index` / `TokenEstimator` / `HashingEmbedding` / `MarkdownChunker` |
-| `z-util-cron` | `CronExpression.parsePosix` / `parseQuartz` / `nextFireAfter` |
 | `z-util-kv` | `KvStore` / `WriteBatch` / `Snapshot` / `Options`（WAL + SSTable + 压缩） |
 | `z-util-msg` | 统一消息通道（`msg-core` + mail / webhook / sms 子件）；`Msg` / `MsgRegistry` / `WebhookChannel` 家族 |
 | `z-util-ioc` | `Injector` / `Module` / `Scopes` / `ClassPathApplicationContext` / `AopProxyPostProcessor` |
@@ -239,7 +238,7 @@ z-util/
 ├── z-util-distribute/src/main/java/com/zifang/util/distributes/sequence/
 ├── z-util-strategy/src/main/java/com/zifang/util/strategy/{rule,loader}/
 ├── z-util-sensitive/src/main/java/com/zifang/util/sensitive/pii/
-├── z-util-{text,cron,kv,ml,monitor,strategy-center,strategy-admin,cli,ch,flow}/
+├── z-util-{text,kv,ml,monitor,strategy-center,strategy-admin,cli,ch,flow}/
 ├── z-util-{ioc,aop}/
 ├── z-util-all/                                                        # 总装件（只含 DM），无源码
 └── _doc/

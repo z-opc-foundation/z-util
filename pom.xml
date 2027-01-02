@@ -213,8 +213,7 @@
         <module>z-util-distribute</module>
         <!-- 文本能力：中英分词 / BM25 / token 估算 / 哈希向量 / Markdown 切块 (2026-12-05 收编) -->
         <module>z-util-text</module>
-        <!-- cron：POSIX 5 段 + Quartz 6/7 段两种方言，日/周「或」语义统一 (2026-12-05 收编) -->
-        <module>z-util-cron</module>
+        <!-- cron 已于 2027-01-02 并入 z-util-core（com.zifang.util.core.time.cron），不再单独成模块 -->
         <!-- kv：LSM-Tree 嵌入式有序 KV 引擎，WAL/SSTable/快照/写批/分级压缩 (2026-12-22 收编自 z-kv) -->
         <module>z-util-kv</module>
         <!-- z-util-proxy 已合并到 z-util-bc (2026-10-02) -->
@@ -384,11 +383,6 @@
             <dependency>
                 <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-text</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-cron</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>

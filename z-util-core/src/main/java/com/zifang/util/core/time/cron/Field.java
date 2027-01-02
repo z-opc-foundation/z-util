@@ -1,4 +1,4 @@
-package com.zifang.util.cron;
+package com.zifang.util.core.time.cron;
 
 import java.io.Serializable;
 import java.util.Locale;
