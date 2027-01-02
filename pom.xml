@@ -26,7 +26,7 @@
     <!-- 由 `central` profile 触发，确保 GitHub Packages 流程不受影响         -->
     <!-- ============================================================== -->
     <name>z-util :: root</name>
-    <description>面向日常 Java 开发的多模块工具库集合（core/cache/ioc/aop/dsl/parser/expr/workflow/http/jdbc/math/ml/media/visualization/monitor/devops/distribute/cli/ch 等）</description>
+    <description>面向日常 Java 开发的多模块工具库集合（core/media/dsl/parser/expr/flow/visualization/db/http/math/ml/monitor/msg/devops/distribute/text/kv/pattern/ch/strategy/sensitive/cli/bc/serialize/coder/doc/ioc/aop 等）</description>
     <url>https://github.com/z-opc-foundation/z-util</url>
 
     <licenses>

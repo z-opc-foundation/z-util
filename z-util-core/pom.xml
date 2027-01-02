@@ -45,16 +45,11 @@
         </dependency>
 
         <!-- Jackson（databind + jsr310）已删（2026-10-15）：JsonMapperFactory 退场后
-             本模块零 Jackson 引用。JSON 能力走下方自研 z-util-parser-json。 -->
+             本模块零 Jackson 引用。JSON 解析归 z-util-parser-json；本模块 JWT/动态类
+             自带极简解析器，不依赖它（2027-01-02 复核：main/test 对 parser-json 零 import）。 -->
 
         <!-- javax.inject 整条已删（2026-10-01）：src 对 javax.inject 零引用；JSR-330 的唯一
              使用方是 z-util-ioc，它自己已显式声明。需要钉版的消费方仍可吃根 DM 那格锚点。 -->
-
-        <dependency>
-            <groupId>io.github.yuku123</groupId>
-            <artifactId>z-util-parser-json</artifactId>
-            <version>${revision}</version>
-        </dependency>
 
         <!-- javax.xml.bind 三件（jaxb-api / jaxb-impl / jaxb-core）已删（2026-10-13）：
              唯一使用点是 parser/xml 下的 JAXB 门面与 XmlUtil.beanToXml/xmlToBean，

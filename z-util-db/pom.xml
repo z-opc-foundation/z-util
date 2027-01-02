@@ -11,15 +11,13 @@
     <modelVersion>4.0.0</modelVersion>
 
     <name>z-util :: db</name>
-    <description>DataSource/transaction/annotation Mapper/Repository proxy + lightweight ORM</description>
+    <description>数据源注册 + 多方言动态查询 + 内存 SQL + 极简 ORM + 读写分离/分库分表路由 + 分布式事务编排 + ShardingSphere 风格分片 + 自研 ZPoolDataSource</description>
 
     <artifactId>z-util-db</artifactId>
     <dependencies>
-        <dependency>
-            <groupId>com.mysql</groupId>
-            <artifactId>mysql-connector-j</artifactId>
-            <optional>true</optional>
-        </dependency>
+        <!-- mysql-connector-j 依赖已删（2027-01-02）：本模块代码只以字符串保存驱动类名/URL
+             （MySqlDialect.DRIVER / ConnectionObjectFactory Class.forName），main/test 零 import。
+             JDBC 驱动属于应用层选型，由使用方自行引入；根 DM 仍保留 mysql-connector-j 版本锚点。 -->
 
         <!-- slf4j-api 自报家门（2026-10-01）：main 9 个文件在用，不再靠 aop 代发（版本由根 DM 下发）。 -->
         <dependency>

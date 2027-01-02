@@ -11,7 +11,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <name>z-util :: parser :: yaml</name>
-    <description>YAML parser, ANTLR + SnakeYAML facade</description>
+    <description>YAML parser（自研 G4 引擎，零 SnakeYAML 依赖）</description>
 
     <artifactId>z-util-parser-yaml</artifactId>
 
@@ -22,7 +22,7 @@
         </dependency>
         <dependency>
             <groupId>io.github.yuku123</groupId>
-            <artifactId>z-util-dsl-kernel</artifactId>
+            <artifactId>z-util-dsl</artifactId>
             <version>${revision}</version>
         </dependency>
         <!-- SnakeYAML 已退场（2026-12-29）：YamlParser 改由自研 yaml.core 引擎
