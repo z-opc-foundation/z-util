@@ -57,7 +57,9 @@ KW_SWITCH: 'switch';
 KW_CASE: 'case';
 KW_DEFAULT: 'default';
 KW_IMPORT: 'import';
+KW_EXPORT: 'export';
 KW_AS: 'as';
+KW_FROM: 'from';
 
 // 单字符符号
 ASSIGN: '=';

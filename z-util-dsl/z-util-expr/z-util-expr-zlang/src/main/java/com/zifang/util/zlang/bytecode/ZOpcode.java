@@ -126,7 +126,9 @@ public enum ZOpcode {
     /** 弹出栈顶写入当前帧 lastValue（表达式语句） */
     SET_LAST,
     /** 返回当前帧 lastValue（隐式返回/程序结束） */
-    RETURN_LAST;
+    RETURN_LAST,
+    /** 具名导入：a=常量池中模块名下标，b=常量池中绑定表下标（[importedName, localName] 列表）；解析模块导出并按名绑定 */
+    IMPORT_NAMED;
 
     /** 码表编号：按枚举声明顺序从 0 连续编号，供 ZCodeTable 整型/字节编码使用 */
     public int code() {

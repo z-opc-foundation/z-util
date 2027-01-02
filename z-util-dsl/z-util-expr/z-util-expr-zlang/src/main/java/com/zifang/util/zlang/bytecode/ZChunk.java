@@ -27,6 +27,54 @@ public final class ZChunk {
     public int capabilitiesLine = -1;
     /** try/catch/finally 异常处理表：按编译顺序排列（内层在前），异常时取第一条覆盖当前 PC 的处理器 */
     public final List<TryHandler> handlers = new ArrayList<>();
+    /** 是否出现显式 export 声明（true 时模块只暴露显式导出；false 沿用顶层绑定自动导出的兼容口径） */
+    public boolean explicitExports;
+    /** 显式导出声明列表（模块顶层 export 语句的编译产物，由 VM 在模块加载结束时解析） */
+    public final List<ZExport> exports = new ArrayList<>();
+
+    /** 显式导出声明：本地导出 / 重导出命名 / 星号重导出 / 命名空间重导出 */
+    public static final class ZExport {
+        public enum Kind {
+            LOCAL, REEXPORT, STAR, NAMESPACE
+        }
+
+        public final Kind kind;
+        /** 对外的导出名（STAR 为 null） */
+        public final String exportName;
+        /** 本地绑定名（LOCAL）或来源模块中的导出名（REEXPORT） */
+        public final String localName;
+        /** 重导出/星号重导出的来源模块名 */
+        public final String fromModule;
+        public final int line;
+
+        public ZExport(Kind kind, String exportName, String localName, String fromModule, int line) {
+            this.kind = kind;
+            this.exportName = exportName;
+            this.localName = localName;
+            this.fromModule = fromModule;
+            this.line = line;
+        }
+
+        public static ZExport local(String name, int line) {
+            return new ZExport(Kind.LOCAL, name, name, null, line);
+        }
+
+        public static ZExport localAs(String localName, String exportName, int line) {
+            return new ZExport(Kind.LOCAL, exportName, localName, null, line);
+        }
+
+        public static ZExport reexport(String fromModule, String localName, String exportName, int line) {
+            return new ZExport(Kind.REEXPORT, exportName, localName, fromModule, line);
+        }
+
+        public static ZExport star(String fromModule, int line) {
+            return new ZExport(Kind.STAR, null, null, fromModule, line);
+        }
+
+        public static ZExport namespace(String exportName, String fromModule, int line) {
+            return new ZExport(Kind.NAMESPACE, exportName, null, fromModule, line);
+        }
+    }
 
     /** 异常处理器表项：PC ∈ [start, end) 抛异常时清栈到 stackDepth 并把异常对象压栈后跳到 target */
     public static final class TryHandler {
@@ -139,6 +187,12 @@ public final class ZChunk {
                     Object mod = insn.a < constants.size() ? constants.get(insn.a) : "<bad>";
                     String alias = insn.b < names.size() ? names.get(insn.b) : "<bad>";
                     sb.append(' ').append(mod).append(" as ").append(alias);
+                    break;
+                }
+                case IMPORT_NAMED: {
+                    Object mod = insn.a < constants.size() ? constants.get(insn.a) : "<bad>";
+                    Object spec = insn.b < constants.size() ? constants.get(insn.b) : "<bad>";
+                    sb.append(' ').append(mod).append(' ').append(spec);
                     break;
                 }
                 case MAKE_LIST:

@@ -55,10 +55,18 @@ public abstract class ZProjectLoader<S extends ZProjectLoader<S>> {
         return (S) this;
     }
 
-    /** 指定入口脚本（工程内相对路径）；未指定时沿用入口默认规则 */
+    /** 指定入口脚本（工程内相对路径）；也支持 {@code path#function} 选择入口函数 */
     public S entry(String path) {
-        this.entry = ZProject.normalizePath(path);
+        this.entry = ZProject.normalizeEntrySpec(path);
         return self();
+    }
+
+    /** 指定入口脚本与入口函数（一个工程可含多个 main，按入口选择执行） */
+    public S entry(String path, String function) {
+        if (function == null || function.trim().isEmpty()) {
+            return entry(path);
+        }
+        return entry(path + "#" + function.trim());
     }
 
     /** 替换扫描的脚本扩展名（自动补前导点，如 {@code "zs"} 等价 {@code ".zs"}） */
@@ -159,8 +167,9 @@ public abstract class ZProjectLoader<S extends ZProjectLoader<S>> {
             }
         }
         if (entry != null) {
-            if (!project.hasScript(entry)) {
-                throw ZLangException.of("E_PROJECT", "入口脚本未找到: " + entry
+            String entryScript = ZProject.entryScriptPath(entry);
+            if (!project.hasScript(entryScript)) {
+                throw ZLangException.of("E_PROJECT", "入口脚本未找到: " + entryScript
                         + "（已加载脚本: " + project.scripts() + "）", -1);
             }
             project.entry(entry);
@@ -170,5 +179,28 @@ public abstract class ZProjectLoader<S extends ZProjectLoader<S>> {
         }
         project.maxSteps(maxSteps).maxDepth(maxDepth).timeoutMillis(timeoutMillis);
         return project;
+    }
+
+    /** 加载并直接运行工程（一次性便捷入口） */
+    public Object run() throws IOException {
+        return load().run();
+    }
+
+    /** 从目录/单文件加载并运行（所有配置取默认值：递归、跳过隐藏、单脚本或 main.zs 为入口） */
+    public static Object run(Path root) throws IOException {
+        return of(root).load().run();
+    }
+
+    /** 从目录/单文件加载并按入口声明（{@code path} 或 {@code path#function}）运行 */
+    public static Object run(Path root, String entry) throws IOException {
+        return of(root).entry(entry).load().run();
+    }
+
+    /** 最简形式：直接运行一段脚本源码（单脚本内存工程、默认配置） */
+    public static Object runSource(String source) {
+        if (source == null) {
+            throw new IllegalArgumentException("脚本源码不能为空");
+        }
+        return memory().file("main.zs", source).load().run();
     }
 }

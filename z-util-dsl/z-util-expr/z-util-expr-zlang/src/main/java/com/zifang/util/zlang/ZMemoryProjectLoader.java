@@ -71,6 +71,20 @@ public final class ZMemoryProjectLoader extends ZProjectLoader<ZMemoryProjectLoa
     }
 
     @Override
+    public ZProject load() {
+        try {
+            return super.load();
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("内存加载器不应抛出 IO 异常", e);
+        }
+    }
+
+    @Override
+    public Object run() {
+        return load().run();
+    }
+
+    @Override
     protected Map<String, String> collectSources() {
         Map<String, String> out = new TreeMap<>();
         for (Map.Entry<String, String> entry : files.entrySet()) {

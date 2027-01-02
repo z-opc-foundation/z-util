@@ -4,7 +4,7 @@
 > 结论先行：ZLang（ZScript）收口为唯一表达式/脚本语言后，本轮补齐「脚本执行」五件套——
 > **try/catch/finally + throw**、**switch/case/default**、**import 模块**、**执行预算**、
 > **对象整形算子 + 聚合原生化**；词法/语法仍由 `.g4` 驱动，管线不变
-> （`ZHandler` 43 常量 → `ZOpcode` 50 条指令 → `ZOptimizer` 感知异常处理器 → `ZVm` 异常表分发），
+> （`ZHandler` 44 常量 → `ZOpcode` 51 条指令 → `ZOptimizer` 感知异常处理器 → `ZVm` 异常表分发），
 > 内置函数白名单 40 → **60**，既有 93 个 zlang 测试零改动全绿。
 
 ## 1. 特性一览
@@ -15,7 +15,7 @@
 | 抛出 | `throw expr` | `THROW` 指令：字符串→消息，Map 可带 `code/message/line` | 顶层未捕获为 `ZLangException`（默认码 `E_THROW`） |
 | 异常保证 | `finally` | 正常/异常/catch 三路都执行；`return/break/continue` 退出前内联执行（可嵌套多层） | 异常路径 finally 跑完后原样重抛 |
 | 多分支 | `switch expr { case v: ... default: ... }` | 逐 case 顺序比较、首个命中直接跳入（后续 case 表达式不再求值）、可 fallthrough、`break` 退出 | 无命中且无 default 直接跳过 |
-| 模块 | `import name` / `import name as alias` | 宿主 `ZLang.module(name, source)` 注册源码；独立作用域执行、导出顶层绑定为对象、按 VM 缓存、循环导入报错 | `E_IMPORT` |
+| 模块 | `import name` / `import name as alias` / `import { a, b as c } from name`；`export fn` / `export NAME =` / `export { ... }` / `export ... from` / `export * [as ns] from` | 显式 export 模式只暴露显式导出，无 export 时兼容自动导出顶层绑定；重导出加载结束解析、显式优先于星号；按 VM 缓存、循环导入报错 | `E_IMPORT` / `E_SYNTAX` |
 | 执行预算 | `ZLang.maxSteps(long)` / `maxDepth(int)`（默认 512）/ `timeoutMillis(long)` | 步数每指令检查、深度在闭包调用处检查、墙钟每 1024 条指令检查；每次 run/call 重置 | `E_LIMIT`（脚本 **catch 不可拦截**） |
 | 对象整形原生化 | `rows.select(...)` / `shape` 同款槽位（表达式字符串或 ZScript lambda） | 13 个整形内置 + 7 个聚合内置统一委托 `ZEngine.shapeNative` → `ZShapeEngine` | 与 `shape()` 完全同语义；错误定位到脚本调用点 |
 
@@ -82,7 +82,12 @@ fn parse(text) {
 ## 4. import 模块
 
 - 宿主侧注册：`ZLang.create().module("mathx", "fn add(a,b){ return a+b }\nPI = 3")`；
-  脚本侧 `import mathx` 或 `import mathx as m`。
+  脚本侧 `import mathx`、`import mathx as m` 或具名 `import { add, PI as pi } from mathx`（可多行）。
+- 显式导出：`export fn name(...) {...}`、`export NAME = expr`、`export { local as out }`；模块出现任一显式
+  export 时只暴露显式导出（未导出顶层绑定对导入方不可见）；无 export 语句的模块沿用自动导出全部顶层绑定兼容旧脚本。
+- 重导出：`export { a, b as c } from mod`、`export * from mod`、`export * as ns from mod`；模块加载结束时解析，
+  显式导出优先于星号，星号同名冲突/具名导入缺失导出/导出未定义本地绑定/重导出缺失均报 `E_IMPORT`，
+  重复导出名或 `export` 出现在函数/块内报 `E_SYNTAX`，重导出环沿用 `loadingModules` 检测。
 - 执行模型（`ZVm.loadModule`）：模块源码用同一编译器编译并优化，在独立 `ZScope`（父作用域为宿主 globals）执行，
   顶层绑定（函数/变量）经 `ZScope.ownSnapshot()` 导出为 Map 绑定到当前作用域别名；
   模块导出里的 `ZClosure` 可经成员调用 `m.add(1, 2)`（`CALL_MEMBER` 对 Map 成员为闭包时直调）。
@@ -90,7 +95,7 @@ fn parse(text) {
   `loadingModules` 检测循环导入报 `E_IMPORT`「循环导入模块」；未注册模块报 `E_IMPORT`「未知模块」；
   模块只见宿主 globals 与自身顶层绑定，看不到调用方的局部变量。
 - 模块内写 `caps` 时在模块执行期间临时生效，结束后恢复外层能力集合；模块内 `import` 可嵌套解析（同 VM 缓存/环检测）。
-- 约束：模块源只能由宿主预注册（脚本无文件系统/反射加载面），与 ZScript 安全边界一致。
+- 约束：模块源由宿主预注册或经 `ZProjectLoader` 从工程目录/内存脚本树加载（脚本本身无文件系统/反射加载面），与 ZScript 安全边界一致。
 
 ## 5. 执行预算
 
@@ -164,10 +169,10 @@ Object v = ZLang.create()
 | 错误码 | 触发 | hint |
 |--------|------|------|
 | `E_THROW` | 脚本 `throw` 字符串/未指定 code 的异常 | 用 try/catch 捕获，异常对象含 code/message/line/function/stack/hint |
-| `E_IMPORT` | 未知模块 / 循环导入 | 用 `ZLang.module(name, source)` 预注册模块源码；检查模块名与循环导入 |
+| `E_IMPORT` | 未知模块 / 循环导入 / 模块未导出指定名称 / 重导出缺失 / `export *` 冲突 | 检查模块名、显式 export 名称与重导出链；`ZProject` 的 `dependencies()` 可回读依赖图 |
 | `E_LIMIT` | maxSteps / timeoutMillis / maxDepth 超限 | 检查死循环或无限递归，或调高预算；该码不可被脚本 catch 拦截 |
 
-`E_SYNTAX` 归类补充 `break` / `continue` / `switch ` / `try 至少` / `import ` / `throw 只能` 前缀消息。
+`E_SYNTAX` 归类补充 `break` / `continue` / `switch ` / `try 至少` / `import ` / `export` 非顶层或重复导出名 / `throw 只能` 前缀消息。
 
 ## 8. 测试守卫
 
@@ -177,5 +182,7 @@ Object v = ZLang.create()
   maxSteps/maxDepth/timeout 及不可捕获性、预算不影响正常脚本；
 - 新增 `ZLangShapingNativeTest`（18）：13 整形算子（含方法式链、闭包槽位、map 模式、pivot/unpivot 往返、树、路径 get/set 不可变与模板）、
   7 聚合内置（EL/字段/lambda/标量列表/去重/null 忽略/非数值报错）、与 `shape`/`query` 互操作；
-- 合计：`z-util-expr-zlang` 合并原 `z-util-expr-obj` 的 64 个整形测试后全部测试全绿；
+- 新增 `ZLangModuleSystemTest`（6）与 `ZLangEntryLoaderTest`（5）：显式导出/具名导入/重导出/星号冲突/错误归属、
+  多 `main` 入口选择与入参、会话调试入口归属、简单缺省 API 与本地/内存加载器等价；
+- 合计：`z-util-expr-zlang` 合并原 `z-util-expr-obj` 的 64 个整形测试后全部 321 测试全绿；
   验证命令 `mvn -o test -pl z-util-dsl/z-util-expr/z-util-expr-zlang -am`。

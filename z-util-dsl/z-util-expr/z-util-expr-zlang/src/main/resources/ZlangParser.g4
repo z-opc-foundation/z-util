@@ -40,6 +40,7 @@ statement
     | throwStmt
     | switchStmt
     | importStmt
+    | exportStmt
     | block
     | assignment
     | exprStmt
@@ -100,6 +101,24 @@ switchLabel
 
 importStmt
     : KW_IMPORT IDENT (KW_AS IDENT)?
+    | KW_IMPORT LBRACE (NEWLINE | SEMICOLON)* importSpec
+        ((COMMA | NEWLINE | SEMICOLON)* importSpec)* (COMMA | NEWLINE | SEMICOLON)* RBRACE KW_FROM IDENT
+    ;
+
+importSpec
+    : IDENT (KW_AS IDENT)?
+    ;
+
+exportStmt
+    : KW_EXPORT KW_FN IDENT paramList block
+    | KW_EXPORT IDENT ASSIGN expression
+    | KW_EXPORT LBRACE (NEWLINE | SEMICOLON)* (exportSpec
+        ((COMMA | NEWLINE | SEMICOLON)* exportSpec)* (COMMA | NEWLINE | SEMICOLON)*)? RBRACE (KW_FROM IDENT)?
+    | KW_EXPORT STAR (KW_AS IDENT)? KW_FROM IDENT
+    ;
+
+exportSpec
+    : IDENT (KW_AS IDENT)?
     ;
 
 ifStmt

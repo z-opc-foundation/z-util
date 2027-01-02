@@ -43,10 +43,15 @@ public enum ZHandler {
     BLOCK {
         @Override
         public void compileBlock(ZCompiler c, ASTNode n) {
-            for (ASTNode child : n.getChildren()) {
-                if ("content".equals(child.getType())) {
-                    dispatch(c, child);
+            c.blockDepth++;
+            try {
+                for (ASTNode child : n.getChildren()) {
+                    if ("content".equals(child.getType())) {
+                        dispatch(c, child);
+                    }
                 }
+            } finally {
+                c.blockDepth--;
             }
         }
 
@@ -155,24 +160,7 @@ public enum ZHandler {
     FN_DECL {
         @Override
         public void compile(ZCompiler c, ASTNode n) {
-            List<ASTNode> kids = n.getChildren();
-            String name = null;
-            ASTNode paramList = null;
-            ASTNode block = null;
-            for (ASTNode k : kids) {
-                if ("IDENT".equals(k.getType())) {
-                    name = k.getText();
-                } else if ("paramList".equals(k.getType())) {
-                    paramList = k;
-                } else if ("block".equals(k.getType())) {
-                    block = k;
-                }
-            }
-            List<String> params = parseParams(paramList);
-            var proto = c.compileFunction(name, params, block, n.getLine());
-            int idx = c.chunk().addConst(proto);
-            c.emit(ZOpcode.MAKE_CLOSURE, idx, n.getLine());
-            c.emit(ZOpcode.DEFINE, c.chunk().addName(name), n.getLine());
+            compileFunctionDecl(c, n);
         }
     },
     RETURN {
@@ -495,8 +483,13 @@ public enum ZHandler {
                 } else {
                     c.patch(caseJumps.get(i), bodyStart);
                 }
-                for (ASTNode stmt : caseBodies.get(i)) {
-                    ZHandler.dispatch(c, stmt);
+                c.blockDepth++;
+                try {
+                    for (ASTNode stmt : caseBodies.get(i)) {
+                        ZHandler.dispatch(c, stmt);
+                    }
+                } finally {
+                    c.blockDepth--;
                 }
             }
             int end = c.here();
@@ -511,6 +504,41 @@ public enum ZHandler {
         @Override
         public void compile(ZCompiler c, ASTNode n) {
             List<ASTNode> kids = n.getChildren();
+            boolean named = false;
+            for (ASTNode k : kids) {
+                String t = k.getType();
+                if ("LBRACE".equals(t) || "importSpec".equals(t) || "KW_FROM".equals(t)) {
+                    named = true;
+                    break;
+                }
+            }
+            if (named) {
+                String moduleName = null;
+                boolean seenFrom = false;
+                List<List<String>> specs = new ArrayList<>();
+                java.util.Set<String> locals = new java.util.LinkedHashSet<>();
+                for (ASTNode k : kids) {
+                    String t = k.getType();
+                    if ("KW_FROM".equals(t)) {
+                        seenFrom = true;
+                    } else if (seenFrom && "IDENT".equals(t)) {
+                        moduleName = k.getText();
+                    } else if ("importSpec".equals(t)) {
+                        String[] pair = parseNameSpec(k);
+                        if (!locals.add(pair[1])) {
+                            throw ZLangException.of("E_SYNTAX", "导入绑定名重复: " + pair[1], k.getLine());
+                        }
+                        specs.add(List.of(pair[0], pair[1]));
+                    }
+                }
+                if (moduleName == null) {
+                    throw ZLangException.of("E_SYNTAX", "import { ... } from 缺少模块名", n.getLine());
+                }
+                int modConst = c.chunk().addConst(moduleName);
+                int specConst = c.chunk().addConst(specs);
+                c.emit(ZOpcode.IMPORT_NAMED, modConst, specConst, n.getLine());
+                return;
+            }
             String moduleName = null;
             String alias = null;
             boolean seenAs = false;
@@ -532,6 +560,102 @@ public enum ZHandler {
             int modConst = c.chunk().addConst(moduleName);
             int aliasIdx = c.chunk().addName(alias);
             c.emit(ZOpcode.IMPORT, modConst, aliasIdx, n.getLine());
+        }
+    },
+    EXPORT {
+        @Override
+        public void compile(ZCompiler c, ASTNode n) {
+            if (c.functionDepth > 0 || c.blockDepth > 0) {
+                throw ZLangException.of("E_SYNTAX", "export 只能出现在模块顶层", n.getLine());
+            }
+            List<ASTNode> kids = n.getChildren();
+            boolean hasFn = false;
+            boolean hasLbrace = false;
+            boolean hasStar = false;
+            String fromModule = null;
+            boolean seenFrom = false;
+            for (ASTNode k : kids) {
+                String t = k.getType();
+                if ("KW_FN".equals(t)) {
+                    hasFn = true;
+                } else if ("LBRACE".equals(t)) {
+                    hasLbrace = true;
+                } else if ("STAR".equals(t)) {
+                    hasStar = true;
+                } else if ("KW_FROM".equals(t)) {
+                    seenFrom = true;
+                } else if (seenFrom && "IDENT".equals(t)) {
+                    fromModule = k.getText();
+                }
+            }
+            int line = n.getLine();
+            c.chunk().explicitExports = true;
+            if (hasFn) {
+                String name = compileFunctionDecl(c, n);
+                registerExport(c, ZChunk.ZExport.local(name, line), line);
+                return;
+            }
+            if (hasStar) {
+                if (fromModule == null) {
+                    throw ZLangException.of("E_SYNTAX", "export * from 缺少模块名", line);
+                }
+                String namespace = null;
+                boolean seenAs = false;
+                for (ASTNode k : kids) {
+                    String t = k.getType();
+                    if ("KW_AS".equals(t)) {
+                        seenAs = true;
+                    } else if (seenAs && "IDENT".equals(t)) {
+                        namespace = k.getText();
+                        break;
+                    }
+                }
+                if (namespace != null) {
+                    registerExport(c, ZChunk.ZExport.namespace(namespace, fromModule, line), line);
+                } else {
+                    registerExport(c, ZChunk.ZExport.star(fromModule, line), line);
+                }
+                return;
+            }
+            if (hasLbrace) {
+                List<ASTNode> specs = new ArrayList<>();
+                for (ASTNode k : kids) {
+                    if ("exportSpec".equals(k.getType())) {
+                        specs.add(k);
+                    }
+                }
+                for (ASTNode specNode : specs) {
+                    String[] pair = parseNameSpec(specNode);
+                    int specLine = specNode.getLine();
+                    ZChunk.ZExport spec = fromModule != null
+                            ? ZChunk.ZExport.reexport(fromModule, pair[0], pair[1], specLine)
+                            : ZChunk.ZExport.localAs(pair[0], pair[1], specLine);
+                    registerExport(c, spec, specLine);
+                }
+                return;
+            }
+            String varName = null;
+            ASTNode value = null;
+            boolean seenAssign = false;
+            for (ASTNode k : kids) {
+                String t = k.getType();
+                if ("KW_EXPORT".equals(t)) {
+                    continue;
+                }
+                if ("IDENT".equals(t) && !seenAssign && varName == null) {
+                    varName = k.getText();
+                } else if ("ASSIGN".equals(t)) {
+                    seenAssign = true;
+                } else if (seenAssign && value == null) {
+                    value = k;
+                }
+            }
+            if (varName == null || value == null) {
+                throw ZLangException.of("E_SYNTAX", "export 声明语法不正确", line);
+            }
+            c.compileExpr(value);
+            c.emit(ZOpcode.DEFINE, c.chunk().addName(varName), line);
+            registerExport(c, ZChunk.ZExport.local(varName, line), line);
         }
     },
     ASSIGNMENT {
@@ -948,6 +1072,8 @@ public enum ZHandler {
                 return SWITCH;
             case "importStmt":
                 return IMPORT;
+            case "exportStmt":
+                return EXPORT;
             case "assignment":
                 return ASSIGNMENT;
             case "exprStmt":
@@ -1001,6 +1127,58 @@ public enum ZHandler {
 
     public static void dispatch(ZCompiler c, ASTNode n) {
         of(n.getType()).compile(c, n);
+    }
+
+    static String compileFunctionDecl(ZCompiler c, ASTNode n) {
+        List<ASTNode> kids = n.getChildren();
+        String name = null;
+        ASTNode paramList = null;
+        ASTNode block = null;
+        for (ASTNode k : kids) {
+            if ("IDENT".equals(k.getType())) {
+                name = k.getText();
+            } else if ("paramList".equals(k.getType())) {
+                paramList = k;
+            } else if ("block".equals(k.getType())) {
+                block = k;
+            }
+        }
+        List<String> params = parseParams(paramList);
+        var proto = c.compileFunction(name, params, block, n.getLine());
+        int idx = c.chunk().addConst(proto);
+        c.emit(ZOpcode.MAKE_CLOSURE, idx, n.getLine());
+        c.emit(ZOpcode.DEFINE, c.chunk().addName(name), n.getLine());
+        return name;
+    }
+
+    static void registerExport(ZCompiler c, ZChunk.ZExport spec, int line) {
+        if (spec.kind != ZChunk.ZExport.Kind.STAR) {
+            if (!c.exportedNames.add(spec.exportName)) {
+                throw ZLangException.of("E_SYNTAX", "重复导出名: " + spec.exportName, line);
+            }
+        }
+        c.chunk().exports.add(spec);
+    }
+
+    static String[] parseNameSpec(ASTNode spec) {
+        String first = null;
+        String alias = null;
+        boolean seenAs = false;
+        for (ASTNode k : spec.getChildren()) {
+            if ("KW_AS".equals(k.getType())) {
+                seenAs = true;
+            } else if ("IDENT".equals(k.getType())) {
+                if (first == null) {
+                    first = k.getText();
+                } else if (seenAs) {
+                    alias = k.getText();
+                }
+            }
+        }
+        if (first == null) {
+            throw ZLangException.of("E_SYNTAX", "导入/导出声明缺少名称", spec.getLine());
+        }
+        return new String[]{first, alias == null ? first : alias};
     }
 
     static ASTNode exprOf(ASTNode n) {

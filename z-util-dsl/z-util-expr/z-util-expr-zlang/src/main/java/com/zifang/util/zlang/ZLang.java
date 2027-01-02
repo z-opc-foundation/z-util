@@ -57,6 +57,8 @@ public class ZLang {
     private long maxSteps = 0;
     private int maxDepth = 512;
     private long timeoutMillis = 0;
+    private String entryFunction;
+    private List<Object> entryArgs = java.util.Collections.emptyList();
 
     private ZLang(Map<String, Object> bindings) {
         this.bindings = bindings;
@@ -70,6 +72,11 @@ public class ZLang {
         return new ZLang(bindings == null ? new HashMap<>() : bindings);
     }
 
+    /** 一站式：缺省绑定与默认引擎下直接编译并执行一段脚本（简单场景快捷入口） */
+    public static Object runSource(String source) {
+        return ZLang.create().eval(source);
+    }
+
     /** 绑定变量（Java 对象/集合/标量均可，脚本内以名字访问） */
     public ZLang bind(String name, Object value) {
         bindings.put(name, value);
@@ -77,8 +84,9 @@ public class ZLang {
     }
 
     /**
-     * 注册脚本模块（供 {@code import 名字 [as 别名]} 使用）。
-     * 模块源码在独立作用域执行，顶层绑定作为导出对象；同一次运行内按名缓存、循环导入报错。
+     * 注册脚本模块（供 {@code import 名字 [as 别名]} 或 {@code import { a, b as c } from 名字} 使用）。
+     * 模块源码在独立作用域执行；有显式 {@code export} 时只暴露显式导出（本地/重导出/星号），
+     * 否则兼容隐式导出全部顶层绑定；同一次运行内按名缓存、循环导入报错。
      */
     public ZLang module(String name, String source) {
         return module(name, source, null);
@@ -149,10 +157,39 @@ public class ZLang {
         return this;
     }
 
-    /** 执行已编译脚本，返回最后一个表达式语句的值（run 返回 return 值或 null） */
+    /**
+     * 指定编译产物执行完顶层后的入口函数（对应工程 {@code entry("脚本#函数")}）：
+     * {@link #run()} 先执行顶层绑定（定义函数等），再调用该函数并返回其结果。
+     * 不指定函数（或传 null）恢复为仅执行顶层脚本；参数按值传入。
+     */
+    public ZLang entryFunction(String functionName, Object... args) {
+        if (functionName == null || functionName.trim().isEmpty()) {
+            this.entryFunction = null;
+            this.entryArgs = java.util.Collections.emptyList();
+            return this;
+        }
+        this.entryFunction = functionName.trim();
+        List<Object> list = new ArrayList<>();
+        if (args != null) {
+            list.addAll(Arrays.asList(args));
+        }
+        this.entryArgs = list;
+        return this;
+    }
+
+    /** 当前配置的入口函数名；未指定返回 null */
+    public String entryFunctionName() {
+        return entryFunction;
+    }
+
+    /** 执行已编译脚本：返回顶层最后一个表达式/return 值；配置了入口函数时再调用入口函数并返回其结果 */
     public Object run() {
         requireCompiled();
-        return vm.run(program);
+        Object value = vm.run(program);
+        if (entryFunction != null) {
+            return call(entryFunction, entryArgs.toArray());
+        }
+        return value;
     }
 
     /** 一站式：编译并执行脚本 */

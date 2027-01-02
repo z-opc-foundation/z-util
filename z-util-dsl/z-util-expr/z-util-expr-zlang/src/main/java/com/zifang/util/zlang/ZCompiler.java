@@ -37,8 +37,12 @@ public final class ZCompiler {
     final Deque<ASTNode> pendingFinals = new ArrayDeque<>();
     /** 编译器生成的临时变量序号（switch 判别值 / 异常暂存） */
     private int tempCounter = 0;
-    /** 嵌套函数编译深度：0=程序顶层层（intent/caps 只能在此声明），函数体为 1 */
+    /** 嵌套函数编译深度：0=程序顶层层（intent/caps/export 只能在此声明），函数体为 1 */
     int functionDepth = 0;
+    /** 块嵌套深度：导出声明只允许出现在模块顶层（块内/函数内报错） */
+    int blockDepth = 0;
+    /** 已登记的显式导出名（编译期查重） */
+    final java.util.Set<String> exportedNames = new java.util.LinkedHashSet<>();
     /** 当前嵌套的 for-in 循环数：每个循环在 VM 栈上留下一个迭代器，异常处理器截栈时要保住它们 */
     int iterDepth = 0;
 

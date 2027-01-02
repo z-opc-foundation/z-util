@@ -149,8 +149,12 @@ public class ZTokenizer {
                 return sym(ZTokenType.KW_DEFAULT, t);
             case "KW_IMPORT":
                 return sym(ZTokenType.KW_IMPORT, t);
+            case "KW_EXPORT":
+                return sym(ZTokenType.KW_EXPORT, t);
             case "KW_AS":
                 return sym(ZTokenType.KW_AS, t);
+            case "KW_FROM":
+                return sym(ZTokenType.KW_FROM, t);
             // 单字符符号
             case "ASSIGN":
                 return sym(ZTokenType.ASSIGN, t);
@@ -381,8 +385,12 @@ public class ZTokenizer {
                 return ZTokenType.KW_DEFAULT;
             case "import":
                 return ZTokenType.KW_IMPORT;
+            case "export":
+                return ZTokenType.KW_EXPORT;
             case "as":
                 return ZTokenType.KW_AS;
+            case "from":
+                return ZTokenType.KW_FROM;
             default:
                 return null;
         }

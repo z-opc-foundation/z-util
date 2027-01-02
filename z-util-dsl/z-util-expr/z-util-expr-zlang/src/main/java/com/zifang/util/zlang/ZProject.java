@@ -46,6 +46,7 @@ public final class ZProject {
     private final Map<String, String> moduleToPath = new LinkedHashMap<>();
     private final Map<String, Object> bindings = new LinkedHashMap<>();
     private String entry;
+    private String entryFunction;
     private long maxSteps;
     private int maxDepth = 512;
     private long timeoutMillis;
@@ -96,11 +97,22 @@ public final class ZProject {
         return this;
     }
 
-    /** 指定入口脚本路径（必须已注册） */
+    /** 指定入口脚本路径（必须已注册）；也可用 {@code path#function} 同时指定入口函数 */
     public ZProject entry(String path) {
-        this.entry = normalizePath(path);
+        String normalized = normalizeEntrySpec(path);
+        int hash = normalized.indexOf('#');
+        this.entry = hash < 0 ? normalized : normalized.substring(0, hash);
+        this.entryFunction = hash < 0 ? null : normalized.substring(hash + 1);
         invalidate();
         return this;
+    }
+
+    /** 指定入口脚本与入口函数（工程可含多个 main 函数，按入口选择执行哪一个） */
+    public ZProject entry(String path, String function) {
+        if (function == null || function.trim().isEmpty()) {
+            return entry(path);
+        }
+        return entry(path + "#" + function.trim());
     }
 
     /** 宿主绑定变量（脚本内以名字访问） */
@@ -173,6 +185,17 @@ public final class ZProject {
         return resolveEntry();
     }
 
+    /** 入口函数名（未指定返回 null；指定后 run 会在执行入口脚本顶层代码后调用它） */
+    public String entryFunction() {
+        return entryFunction;
+    }
+
+    /** 入口声明：{@code path} 或 {@code path#function} */
+    public String entrySpec() {
+        String path = resolveEntry();
+        return entryFunction == null ? path : path + "#" + entryFunction;
+    }
+
     // ---------------------------------------------------------------- 编译与依赖
 
     /** 编译全部脚本与入口：语法、未知模块、循环导入在此一次性校验；可重复调用（重新构建） */
@@ -208,10 +231,23 @@ public final class ZProject {
             imports.put(file.path(), Collections.unmodifiableList(modList));
         }
 
+        if (entryFunction != null) {
+            ZChunk entryChunk = compiledChunks.get(entryPath);
+            if (!hasTopLevelFunction(entryChunk, entryFunction)) {
+                ZLangException e = ZLangException.of("E_PROJECT",
+                        "入口函数未找到: " + entryPath + "#" + entryFunction, -1);
+                e.enrich(null, null, entryPath);
+                throw e;
+            }
+        }
+
         List<String> topo = computeOrder(scripts.keySet(), deps, entryPath);
 
         ZLang next = ZLang.of(new LinkedHashMap<>(bindings));
         next.maxSteps(maxSteps).maxDepth(maxDepth).timeoutMillis(timeoutMillis);
+        if (entryFunction != null) {
+            next.entryFunction(entryFunction);
+        }
         for (ZScriptFile file : scripts.values()) {
             next.module(file.moduleName(), file.source(), file.path());
         }
@@ -246,6 +282,18 @@ public final class ZProject {
         }
     }
 
+    private static boolean hasTopLevelFunction(ZChunk chunk, String functionName) {
+        if (chunk == null) {
+            return false;
+        }
+        for (Object constant : chunk.constants) {
+            if (constant instanceof ZFunctionProto && functionName.equals(((ZFunctionProto) constant).name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static final class ImportRef {
         final String name;
         final int line;
@@ -264,11 +312,17 @@ public final class ZProject {
 
     private static void scanImports(ZChunk chunk, Map<String, ImportRef> out) {
         for (ZInsn insn : chunk.code) {
-            if (insn.op == ZOpcode.IMPORT && insn.a >= 0 && insn.a < chunk.constants.size()) {
+            if ((insn.op == ZOpcode.IMPORT || insn.op == ZOpcode.IMPORT_NAMED)
+                    && insn.a >= 0 && insn.a < chunk.constants.size()) {
                 Object constant = chunk.constants.get(insn.a);
                 if (constant instanceof String && !out.containsKey(constant)) {
                     out.put((String) constant, new ImportRef((String) constant, insn.line));
                 }
+            }
+        }
+        for (ZChunk.ZExport spec : chunk.exports) {
+            if (spec.fromModule != null && !out.containsKey(spec.fromModule)) {
+                out.put(spec.fromModule, new ImportRef(spec.fromModule, spec.line));
             }
         }
         for (Object constant : chunk.constants) {
@@ -357,15 +411,31 @@ public final class ZProject {
         return lang;
     }
 
-    /** 同步运行入口脚本并返回结果（首次自动编译） */
+    /** 同步运行入口脚本并返回结果（首次自动编译；配置了入口函数时以其为最终入口） */
     public Object run() {
+        return run(new Object[0]);
+    }
+
+    /** 以参数运行入口函数并返回结果（入口函数参数按位置传入；未指定入口函数时不允许传参） */
+    public Object run(Object... args) {
         ensureCompiled();
-        return lang.run();
+        Object[] actual = args == null ? new Object[0] : args;
+        if (entryFunction == null) {
+            if (actual.length > 0) {
+                throw ZLangException.of("E_PROJECT",
+                        "未指定入口函数，不能传入运行参数（请使用 entry(path#function) 指定入口函数）", -1);
+            }
+            return lang.run();
+        }
+        return lang.entryFunction(entryFunction, actual).run();
     }
 
     /** 基于工程编译产物创建普通执行会话 */
     public ZSession session() {
         ensureCompiled();
+        if (entryFunction != null) {
+            lang.entryFunction(entryFunction);
+        }
         ZSession session = lang.session();
         lastSession = session;
         return session;
@@ -374,6 +444,9 @@ public final class ZProject {
     /** 基于工程编译产物创建交互式调试会话（可按 {@code ZBreakpoint.script(path)} 跨脚本下断点） */
     public ZDebugSession debugSession() {
         ensureCompiled();
+        if (entryFunction != null) {
+            lang.entryFunction(entryFunction);
+        }
         ZDebugSession session = lang.debugSession();
         lastSession = session;
         return session;
@@ -392,6 +465,9 @@ public final class ZProject {
         out.put("language", "zscript-project");
         out.put("version", 1);
         out.put("entry", resolveEntry());
+        if (entryFunction != null) {
+            out.put("entryFunction", entryFunction);
+        }
         List<Map<String, Object>> scriptList = new ArrayList<>();
         for (ZScriptFile file : scripts.values()) {
             Map<String, Object> item = file.toMap();
@@ -480,6 +556,60 @@ public final class ZProject {
         }
         throw ZLangException.of("E_PROJECT",
                 "未指定入口脚本：多脚本工程请调用 entry(path)（或提供 main.zs / main.zlang）", -1);
+    }
+
+    /** 入口声明规范化：支持 {@code path} 或 {@code path#function}，校验函数名为合法标识符 */
+    public static String normalizeEntrySpec(String spec) {
+        if (spec == null) {
+            throw new IllegalArgumentException("入口脚本不能为空");
+        }
+        String raw = spec.trim();
+        if (raw.isEmpty()) {
+            throw new IllegalArgumentException("入口脚本不能为空");
+        }
+        int hash = raw.indexOf('#');
+        if (hash < 0) {
+            return normalizePath(raw);
+        }
+        if (raw.indexOf('#', hash + 1) >= 0) {
+            throw new IllegalArgumentException("入口声明只能包含一个 #: " + spec);
+        }
+        String path = normalizePath(raw.substring(0, hash));
+        String function = raw.substring(hash + 1).trim();
+        if (function.isEmpty()) {
+            throw new IllegalArgumentException("入口函数名不能为空: " + spec);
+        }
+        if (!isIdentifier(function)) {
+            throw new IllegalArgumentException("入口函数名不合法: " + function);
+        }
+        return path + "#" + function;
+    }
+
+    /** 取入口声明中的脚本路径（{@code path#function} 返回 path） */
+    public static String entryScriptPath(String spec) {
+        String normalized = normalizeEntrySpec(spec);
+        int hash = normalized.indexOf('#');
+        return hash < 0 ? normalized : normalized.substring(0, hash);
+    }
+
+    /** 取入口声明中的函数名（无 {@code #function} 返回 null） */
+    public static String entryFunctionName(String spec) {
+        String normalized = normalizeEntrySpec(spec);
+        int hash = normalized.indexOf('#');
+        return hash < 0 ? null : normalized.substring(hash + 1);
+    }
+
+    private static boolean isIdentifier(String value) {
+        if (value.isEmpty() || !(Character.isLetter(value.charAt(0)) || value.charAt(0) == '_')) {
+            return false;
+        }
+        for (int i = 1; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (!(Character.isLetterOrDigit(c) || c == '_')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 工程路径规范化：统一 {@code /}、去掉 {@code ./}、拒绝绝对路径与 {@code ..} */

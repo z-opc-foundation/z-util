@@ -52,7 +52,7 @@
 G4TreeParser + ZlangParser.g4   保留规则层级的语法树（节点类型=规则名）
   │
   ▼
-ZHandler 枚举（43 个常量）        每个语法规则一个 handler：compile(ZCompiler, ASTNode) 发射 ZOpcode
+ZHandler 枚举（44 个常量）        每个语法规则一个 handler：compile(ZCompiler, ASTNode) 发射 ZOpcode
   │  如 RANGE→MAKE_RANGE、COALESCE→DUP/JUMP_IF_NOT_NULL、LAMBDA→compileLambda+MAKE_CLOSURE
   ▼
 ZChunk（code + constants + names）
@@ -61,7 +61,7 @@ ZChunk（code + constants + names）
 ZOptimizer 多趟不动点            常量折叠 → 分支化简 → 跳转线程化 → 死代码消除 → 窥孔
   │  所有改写经 splice 同步重映射跳转目标（含 ITER_NEXT）
   ▼
-ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举；含 ASSERT 契约/断言校验）；帧/词法链/闭包/异常行号
+ZVm 栈式虚拟机                     逐指令执行 ZOpcode（51 个枚举；含 ASSERT 契约/断言校验与 IMPORT_NAMED 具名导入）；帧/词法链/闭包/异常行号
   │  调试面：行断点（按行进入触发一次）、函数断点、单步回调、ZDebugFrame 快照
   ▼
 执行结果
@@ -69,14 +69,14 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
 
 - 词法、语法均由 `.g4` 驱动：`ZlangLexer.g4`（23 个 `.g4` 之一）+ `ZlangParser.g4`；
   新增语法点 = **改 g4 增规则 + 加 ZHandler 常量**，VM 指令集不变时无需改 `ZVm`。
-- 底层最小指令集完全枚举：`ZOpcode` 50 个，编码统一为 `(opcode, a, b, line)`；
+- 底层最小指令集完全枚举：`ZOpcode` 51 个，编码统一为 `(opcode, a, b, line)`；
   `a` 为常量/名字池下标或跳转目标或计数，`b` 为调用参数个数，`line` 为源码行号（调试/报错定位）。
 - 码表：`ZChunk.codeTable()` 导出 `ZCodeTable`，每条指令固定 4 个 int（`opcode.code()`/`a`/`b`/`line`），
   支持 `toWordArray()/fromWords(int[])` 与 `toByteArray()/fromBytes(byte[])`（大端 4 字节/int）无损往返，
   `instructions()` 还原为 `ZInsn` 列表；`ZOpcode.code()/of(int)` 提供码表编号映射。
 - 性能：`ZTokenizer` 通过 `ThreadLocal<DynamicLexer>` 每线程复用已加载 `ZlangLexer.g4` 的词法器（G4 解析与规则正则编译只做一次）；
   `DynamicLexer` 按规则声明顺序缓存规则名与 `Matcher`，每个 token 仅 `reset/region` 复用，不再重复遍历 Map 与创建 Matcher。
-- 后续演进（2027-01-01 脚本执行五件套：try/catch/finally、switch、import 模块、执行预算、对象整形算子与聚合原生化（13 整形内置 + 7 聚合内置））见 `14-zlang-script-execution.md`；`ZHandler` 39→43、`ZOpcode` 48→50、内置白名单 40→60。
+- 后续演进（2027-01-01 脚本执行五件套：try/catch/finally、switch、import 模块、执行预算、对象整形算子与聚合原生化（13 整形内置 + 7 聚合内置））见 `14-zlang-script-execution.md`；2027-01-02 模块系统（显式 export、具名导入、重导出）再增 `EXPORT` handler 与 `IMPORT_NAMED` 指令：`ZHandler` 39→44、`ZOpcode` 48→51、内置白名单 40→60。
 - 优化可观察：`1 + 2 * 3` 被常量折叠成单条 `CONST 7`；`if false {...}` 死分支清除后结果不变。
 
 ## 5. 断点调试面（2026-12-31 新增）
@@ -110,15 +110,28 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
 
 | API | 说明 |
 |-----|------|
-| `ZProject.create()` | 创建工程；`.script(path, source)` 注册脚本（默认以文件名去扩展名作为 import 模块名，重名用 `.script(path, moduleName, source)` 指定），`.entry(path)` 指定入口（缺省单脚本即入口，或多脚本存在 `main.zs`/`main.zlang`） |
-| `ZProjectLoader`（抽象） / `ZLocalProjectLoader` / `ZMemoryProjectLoader` | 工程加载器（类 IDEA 打开工程）：抽象基类统一 `.entry(path)`、`.extensions("zs", ...)`、`.recursive(boolean)`、`.includeHidden(boolean)`、`.bind(...)`/`maxSteps/maxDepth/timeoutMillis` 与重复导入名校验/入口校验/构建流程；本地文件式 `ZProjectLoader.of(dir或file)`/`local(dir)` 扫描目录树或单个脚本文件（每次 `load()` 重新读盘刷新）；内存式 `ZProjectLoader.memory()` 以 `.file(path, source)`（覆盖即更新）、`.files(map)`、`.remove(path)`、`.clear()`、`.paths()`、`.source(path)` 维护虚拟脚本树 |
+| `ZProject.create()` | 创建工程；`.script(path, source)` 注册脚本（默认以文件名去扩展名作为 import 模块名，重名用 `.script(path, moduleName, source)` 指定），`.entry(path)` / `.entry(path#function)` 指定入口脚本与入口函数（缺省单脚本即入口，或多脚本存在 `main.zs`/`main.zlang`） |
+| `ZProjectLoader`（抽象） / `ZLocalProjectLoader` / `ZMemoryProjectLoader` | 工程加载器（类 IDEA 打开工程）：抽象基类统一 `.entry(path)` / `.entry(path#function)` / `.entry(path, function)`、`.extensions("zs", ...)`、`.recursive(boolean)`、`.includeHidden(boolean)`、`.bind(...)`/`maxSteps/maxDepth/timeoutMillis` 与重复导入名校验/入口校验/构建流程；本地文件式 `ZProjectLoader.of(dir或file)`/`local(dir)` 扫描目录树或单个脚本文件（每次 `load()` 重新读盘刷新）；内存式 `ZProjectLoader.memory()` 以 `.file(path, source)`（覆盖即更新）、`.files(map)`、`.remove(path)`、`.clear()`、`.paths()`、`.source(path)` 维护虚拟脚本树；两者均支持一键运行 `.run()`（内存式不抛受检 IOException），并提供静态 `ZProjectLoader.run(dir)` / `run(dir, entrySpec)` / `runSource(source)` |
 | `ZProject.load(Path dir)` / `load(dir, entry)` | 本地加载器 `ZProjectLoader.of(dir)...load()` 的便捷入口：递归扫描 `.zs`/`.zlang`（UTF-8，相对路径作脚本路径，默认跳过隐藏路径段）；本地与内存加载器共用过滤选项与校验口径，生成等价的 `ZProject`（脚本清单/依赖/拓扑/目录树/清单一致） |
 | `ZProject.tree()` / `ZProjectFolder` / `ZScriptFile` | 工程目录树视图：`name()/path()/isRoot()/folders()/scripts()/folder(path)/findScript(path)/allScripts()/scriptCount()/toMap()`；文件夹与脚本按名称排序，清单 `manifest()`/`export()` 同步包含 `tree` |
-| `ZProject.compile()` | 编译全部脚本与入口：一次性校验语法、跨文件 import（未知模块/循环导入报 `E_IMPORT`，错误带脚本路径与行号）、结构错误 `E_PROJECT`；重复调用可重建 |
-| `ZProject.scripts()/script(path)/entryPath()/dependencies()/imports()/executionOrder()/chunks()/chunk(path)` | 脚本清单与描述（路径/模块名/行数）、入口解析、依赖图（脚本→直接依赖脚本路径）、拓扑顺序、各脚本编译字节码 |
-| `ZProject.run()` / `lang()` / `session()` / `debugSession()` / `lastSession()` | 同步运行入口；工程级普通/调试会话（独立 VM 与日志），调试会话可配合 `ZBreakpoint.script(path)` 跨脚本下断点 |
+| `ZProject.compile()` | 编译全部脚本与入口：一次性校验语法、跨文件 import/重导出（未知模块/循环导入报 `E_IMPORT`，错误带脚本路径与行号）、入口函数存在性（缺失报 `E_PROJECT`）、结构错误；重复调用可重建 |
+| `ZProject.scripts()/script(path)/entryPath()/entryFunction()/entrySpec()/dependencies()/imports()/executionOrder()/chunks()/chunk(path)` | 脚本清单与描述（路径/模块名/行数）、入口解析（脚本/函数）、依赖图（脚本→直接依赖脚本路径，含具名导入与重导出）、拓扑顺序、各脚本编译字节码 |
+| `ZProject.run()` / `run(args...)` / `lang()` / `session()` / `debugSession()` / `lastSession()` | 同步运行入口（先跑入口脚本顶层，再以对应参数调用入口函数；未指定入口函数时传参报 `E_PROJECT`）；工程级普通/调试会话（独立 VM 与日志，入口函数同样生效），调试会话可配合 `ZBreakpoint.script(path)` 跨脚本下断点 |
 | 脚本归属 | `ZChunk.sourceName` 随入口/模块/函数体 chunk 传播；`ZSessionLog.script()`、`ZDebugFrame.script()`、`ZDebugSnapshot.script()`、`ZLangException.script()`、调用栈前缀（`脚本:函数:行`）均带来源脚本；`ZBreakpoint` 支持 `script` 属性（`forScript(script, line)` / builder `.script(path)` / `withScript`） |
-| `ZProject.manifest()` / `export()` / `exportJson()` | 确定性 JSON 工程清单（入口/脚本/模块/行数/导入/依赖/指令数/拓扑顺序）与会话合并导出 |
+| `ZProject.manifest()` / `export()` / `exportJson()` | 确定性 JSON 工程清单（入口/入口函数/脚本/模块/行数/导入/依赖/指令数/拓扑顺序）与会话合并导出 |
+| `ZLang.runSource(source)` | 缺省引擎直接编译并运行一段脚本（简单场景一键入口） |
+
+### 5.2 模块系统（2027-01-02 新增，import / export）
+
+- 导入：`import mod` / `import mod as alias`（命名空间对象）；`import { a, b as c } from mod`（具名导入，支持多行与尾逗号）。
+- 导出：`export fn name(...) { ... }`、`export NAME = expr`、`export { a, b as c }`、
+  `export { a, b as c } from mod`、`export * from mod`、`export * as ns from mod`。
+- 口径：模块出现任一显式 `export` 语句时只暴露显式导出（未导出绑定对导入方不可见）；
+  无 `export` 语句的模块沿用兼容口径自动导出全部顶层绑定。
+- 重导出在模块加载结束解析：显式导出优先于 `export *`；`export *` 同名冲突、具名导入不存在的导出、
+  导出未定义本地绑定、重导出缺失绑定均报 `E_IMPORT`；重复导出名、导出名重复导入绑定、`export` 非顶层报 `E_SYNTAX`；
+  重导出环沿用 `loadingModules` 检测报 `E_IMPORT`。
+- 工程依赖扫描覆盖 `IMPORT`、`IMPORT_NAMED` 与重导出 `fromModule`，`dependencies()`/`imports()`/`executionOrder()` 一致。
 
 ## 6. 测试守卫
 
@@ -140,5 +153,9 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
   加载工程的会话日志归属与按脚本断点；
 - `ZLangMemoryProjectLoaderTest`（4）：内存式加载器构建虚拟脚本树与脚本归属日志、覆盖/移除/清空后的重载、
   扩展名/递归/隐藏路径/绑定/预算/入口与重复导入名校验、本地与内存两种加载方式的工程清单与运行结果等价；
-  zlang 模块合计 309 测试全绿；
+- `ZLangModuleSystemTest`（6）：显式导出隐藏私有绑定、具名/别名/多行导入、隐式自动导出兼容、
+  重导出 `export ... from`/`export *`/`export * as` 与依赖拓扑、显式优先与星号冲突、导入导出错误码与脚本归属；
+- `ZLangEntryLoaderTest`（5）：`runSource`/`ZProjectLoader.run`/内存 `.run()` 简单缺省、多 `main` 入口选择、
+  入口参数与编译期校验、入口函数会话/调试归属、本地与内存入口工程等价；
+  zlang 模块合计 321 测试全绿；
 - kernel：`G4TreeParserTest`（6）＋`DynamicLexerTest`（15，含规则/Matcher 跨输入复用）＋全量 130 个测试全绿，支撑 G4 语法树与失败行定位。

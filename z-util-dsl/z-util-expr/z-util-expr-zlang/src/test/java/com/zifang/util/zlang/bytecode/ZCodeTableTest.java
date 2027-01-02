@@ -74,10 +74,10 @@ public class ZCodeTableTest {
         Map<String, Object> engine = ZLangManifest.engine();
         assertEquals(List.of("g4-lexer", "g4-parser", "ZHandler", "ZOpcode", "ZOptimizer", "ZVm"),
                 engine.get("pipeline"));
-        assertEquals(43, engine.get("handlers"));
-        assertEquals(50, engine.get("opcodes"));
+        assertEquals(44, engine.get("handlers"));
+        assertEquals(51, engine.get("opcodes"));
         String json = ZLangManifest.engineJson();
-        assertTrue(json.contains("\"handlers\":43"), json);
-        assertTrue(json.contains("\"opcodes\":50"), json);
+        assertTrue(json.contains("\"handlers\":44"), json);
+        assertTrue(json.contains("\"opcodes\":51"), json);
     }
 }

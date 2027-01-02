@@ -488,7 +488,7 @@ public final class ZVm {
         return ZLangException.of("E_THROW", ZRuntime.str(value), line);
     }
 
-    /** 加载模块（宿主用 ZLang.module 注册的源码）：同 VM 内缓存，循环导入报错，导出模块顶层绑定 */
+    /** 加载模块（宿主用 ZLang.module / ZProject 注册的源码）：同 VM 内缓存，循环导入报错，按显式导出或隐式顶层绑定提供导出面 */
     private Map<String, Object> loadModule(String name, int line) {
         Map<String, Object> cached = loadedModules.get(name);
         if (cached != null) {
@@ -511,17 +511,89 @@ public final class ZVm {
             if (moduleChunk.capabilities != null) {
                 activeCaps = moduleChunk.capabilities;
             }
+            Map<String, Object> exports;
             try {
                 runFrame(new ZFrame("<module " + name + ">", moduleChunk, moduleScope));
+                exports = resolveModuleExports(name, moduleChunk, moduleScope);
+            } catch (ZLangException e) {
+                if (e.script() == null) {
+                    e.enrich(null, null, moduleSourceNames.get(name));
+                }
+                throw e;
             } finally {
                 activeCaps = prevCaps;
             }
-            Map<String, Object> exports = new LinkedHashMap<>(moduleScope.ownSnapshot());
             loadedModules.put(name, exports);
             return exports;
         } finally {
             loadingModules.remove(name);
         }
+    }
+
+    /** 生成模块导出面：有显式 export 时只暴露显式导出（本地/重导出/星号/命名空间），否则兼容隐式导出全部顶层绑定 */
+    private Map<String, Object> resolveModuleExports(String name, ZChunk chunk, ZScope moduleScope) {
+        Map<String, Object> own = moduleScope.ownSnapshot();
+        if (!chunk.explicitExports) {
+            return new LinkedHashMap<>(own);
+        }
+        Map<String, Object> exports = new LinkedHashMap<>();
+        List<ZChunk.ZExport> stars = new ArrayList<>();
+        for (ZChunk.ZExport spec : chunk.exports) {
+            switch (spec.kind) {
+                case LOCAL:
+                    if (!own.containsKey(spec.localName)) {
+                        throw ZLangException.of("E_IMPORT",
+                                "模块 " + name + " 导出的绑定未定义: " + spec.localName, spec.line);
+                    }
+                    exports.put(spec.exportName, own.get(spec.localName));
+                    break;
+                case REEXPORT: {
+                    Map<String, Object> from = loadModule(spec.fromModule, spec.line);
+                    if (!from.containsKey(spec.localName)) {
+                        throw ZLangException.of("E_IMPORT",
+                                "模块 " + spec.fromModule + " 未导出: " + spec.localName
+                                        + "（被模块 " + name + " 重导出）", spec.line);
+                    }
+                    exports.put(spec.exportName, from.get(spec.localName));
+                    break;
+                }
+                case NAMESPACE: {
+                    Map<String, Object> from = loadModule(spec.fromModule, spec.line);
+                    exports.put(spec.exportName, from);
+                    break;
+                }
+                case STAR:
+                    stars.add(spec);
+                    break;
+                default:
+                    break;
+            }
+        }
+        Map<String, Object> starValues = new LinkedHashMap<>();
+        Map<String, String> starSources = new LinkedHashMap<>();
+        for (ZChunk.ZExport spec : stars) {
+            Map<String, Object> from = loadModule(spec.fromModule, spec.line);
+            for (Map.Entry<String, Object> e : from.entrySet()) {
+                String key = e.getKey();
+                if (exports.containsKey(key)) {
+                    continue;
+                }
+                if (starSources.containsKey(key)) {
+                    if (!java.util.Objects.equals(starValues.get(key), e.getValue())) {
+                        throw ZLangException.of("E_IMPORT",
+                                "重导出名称冲突: " + key + "（模块 " + starSources.get(key) + " 与 "
+                                        + spec.fromModule + "）", spec.line);
+                    }
+                    continue;
+                }
+                starSources.put(key, spec.fromModule);
+                starValues.put(key, e.getValue());
+            }
+        }
+        for (Map.Entry<String, Object> e : starValues.entrySet()) {
+            exports.putIfAbsent(e.getKey(), e.getValue());
+        }
+        return exports;
     }
 
     private boolean matchedBreakpoint(ZFrame frame, int line) {
@@ -894,6 +966,22 @@ public final class ZVm {
                 String moduleName = (String) frame.chunk.constants.get(insn.a);
                 String alias = frame.chunk.names.get(insn.b);
                 frame.scope.define(alias, loadModule(moduleName, line));
+                return false;
+            }
+            case IMPORT_NAMED: {
+                String moduleName = (String) frame.chunk.constants.get(insn.a);
+                @SuppressWarnings("unchecked")
+                List<List<String>> specs = (List<List<String>>) frame.chunk.constants.get(insn.b);
+                Map<String, Object> module = loadModule(moduleName, line);
+                for (List<String> spec : specs) {
+                    String imported = spec.get(0);
+                    String local = spec.get(1);
+                    if (!module.containsKey(imported)) {
+                        throw ZLangException.of("E_IMPORT",
+                                "模块 " + moduleName + " 未导出: " + imported, line);
+                    }
+                    frame.scope.define(local, module.get(imported));
+                }
                 return false;
             }
             case MAKE_CLOSURE: {
