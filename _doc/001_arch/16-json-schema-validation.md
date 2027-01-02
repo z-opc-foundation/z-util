@@ -37,7 +37,7 @@ schema 关键字结构在 `JsonSchema.parse`/`of` 构造时即校验（`JsonSche
 ## 测试
 
 ```bash
-JAVA_HOME=<jdk17> mvn -o -q -pl z-util-dsl/z-util-parser/z-util-parser-json test
+JAVA_HOME=<jdk17> mvn -o -q -pl z-util-parser/z-util-parser-json test
 ```
 
 `JsonSchemaValidatorTest` 覆盖合法/多违规路径、required、嵌套对象、`additionalProperties` schema、

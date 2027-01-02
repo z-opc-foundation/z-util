@@ -20,7 +20,7 @@ import java.util.Map;
  * <p>
  * 提供 XML 字符串与 DOM Document 之间转换、Map 与 XML 互转等功能。
  * <p>
- * JavaBean 与 XML 互转由 z-util-dsl 的 z-util-parser-xml 承担（自研 XmlBinding，零 JAXB 依赖）。
+ * JavaBean 与 XML 互转由 z-util-parser 的 z-util-parser-xml 承担（自研 XmlBinding，零 JAXB 依赖）。
  *
  * @author zifang
  * @see Document

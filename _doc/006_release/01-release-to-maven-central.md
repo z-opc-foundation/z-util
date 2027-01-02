@@ -230,7 +230,7 @@ set -a && . ./.env && set +a
 export CENTRAL_GPG_PASSPHRASE="$GPG_PASSPHRASE"
 
 # 4) 可选：先用 central-dryrun 验打包，但它**不验签名**，别拿它当签名预演
-mvn -Pcentral-dryrun -pl z-util-dsl/z-util-parser/z-util-parser-json -am verify -DskipTests
+mvn -Pcentral-dryrun -pl z-util-parser/z-util-parser-json -am verify -DskipTests
 
 # 5) 真发。74 模块，约 4~6 分钟出 deploymentId
 mvn -Pcentral deploy -pl '!z-util-all' -DskipTests | tee /tmp/zutil-deploy-$(date +%m%d).log
@@ -350,8 +350,8 @@ gpg --batch --yes --pinentry-mode loopback --passphrase "$CENTRAL_GPG_PASSPHRASE
 ls -la /tmp/sig.asc        # 几百字节即成功；0 字节 = 没签成
 
 # b) 让 Maven 真签一遍（verify 阶段签名，但**不会上传**）
-mvn -Pcentral -pl z-util-dsl/z-util-parser/z-util-parser-json -am verify -DskipTests
-ls z-util-dsl/z-util-parser/z-util-parser-json/target/*.asc
+mvn -Pcentral -pl z-util-parser/z-util-parser-json -am verify -DskipTests
+ls z-util-parser/z-util-parser-json/target/*.asc
 # 期望 4 个：jar / sources / javadoc / pom
 ```
 
