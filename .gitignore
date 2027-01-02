@@ -23,6 +23,7 @@
 
 # IntelliJ / JetBrains
 .idea/
+.openidea/
 *.iml
 
 # Eclipse
