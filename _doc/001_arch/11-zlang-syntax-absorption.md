@@ -1,19 +1,21 @@
 # ZScript 多引擎语法特性对比与吸收建议
 
-> 日期：2026-12-31（2027-01-01 收口：EL 与对象整形能力并入 `z-util-expr-zlang`，`z-util-expr-el` / `z-util-expr-obj` 退场）。
-> 对象：`z-util-expr` 家族 5 个子件（zlang / js / groovy / lua / sql）。
+> 日期：2026-12-31（2027-01-01 收口：EL 与对象整形能力并入 `z-util-expr-zlang`，`z-util-expr-el` / `z-util-expr-obj` 退场；2027-01-02 退役参考宿主模块 `z-util-expr-groovy` / `z-util-expr-lua` / `z-util-expr-js`）。
+> 对象：`z-util-expr` 家族在役 2 个子件（zlang / sql）；原 js / groovy / lua 仅作为语法参考来源保留在本文档说明中。
 > 结论先行：**吸收 8 项语法糖进 ZScript，未吸收项逐条给出原因**；zlang 的词法、语法、产码、
-> 指令集、优化、执行、断点调试全部自研零依赖（groovy/luaj 仅 test 域参考）。
+> 指令集、优化、执行、断点调试全部自研零依赖（`z-util-expr-zlang` 的 test 域直连 groovy/luaj 做 39 场景对拍，运行时零第三方依赖）。
 
-## 1. 五引擎语法面盘点
+## 1. 语法面盘点与参考语法来源
 
-| 引擎 | 定位 | 语法形态 | 对 zlang 的参考价值 |
+> 2027-01-02：原参考宿主模块 `z-util-expr-js` / `z-util-expr-groovy` / `z-util-expr-lua` 已退役删除，`z-util-expr` 仅保留 `z-util-expr-zlang` 与 `z-util-expr-sql`。下表的 Groovy / Lua / JS 行为保留的**参考语法来源**说明；三引擎语义对拍改由 `z-util-expr-zlang` 的 test 域直连 `groovy 3.0.19` / `luaj-jse 3.0.1` 承载（`CrossEngineParityTest`，运行时零第三方依赖）。
+
+| 引擎 / 参考来源 | 定位 | 语法形态 | 对 zlang 的参考价值 |
 |------|------|----------|---------------------|
-| `z-util-expr-zlang` | 自研主力脚本语言 ZScript | 语句块 `{}`、`if/elif/else`、`while`、`for-in`、`fn`、闭包、list/map/range、字符串插值、Elvis `?:`、安全导航 `?.`、方法式内置调用、Java 互操作 | 承载者：吸收其他引擎的优质糖 |
-| `z-util-expr-js` | 自研 JS 引擎雏形（lexer + 指令执行） | 表达式级算术/比较、指令栈 | 作为「指令枚举」先例；其指令模型较薄，不作语法来源 |
-| `z-util-expr-groovy` | Groovy 参考宿主（test 域） | 动态脚本全集：Elvis、安全导航、GString 插值、`**` 幂、`+=` 等复合赋值、`.method()` 链、Map 字面量、闭包 `->` | **主要糖来源**：Elvis/安全导航/方法式调用已吸收，本轮再吸收 `**`/复合赋值/`->` lambda |
-| `z-util-expr-lua` | Lua 参考宿主（test 域） | `and/or` 返回操作数、`not` 关键字、`~=`、`..` 拼接、`#` 长度、表、闭包 | **关键字运算符** `and/or/not` 与「and/or 返回操作数」语义参考 |
-| `z-util-expr-sql` | 内存 SQL（VirtualTableEngine） | `select/where/join/group by`、SQL 函数、`in` 谓词 | `in` 成员判定语法来源；SQL 语句面不属于脚本语言吸收范围 |
+| `z-util-expr-zlang`（在役） | 自研主力脚本语言 ZScript | 语句块 `{}`、`if/elif/else`、`while`、`for-in`、`fn`、闭包、list/map/range、字符串插值、Elvis `?:`、安全导航 `?.`、方法式内置调用、Java 互操作 | 承载者：吸收其他语言的优质糖 |
+| `z-util-expr-sql`（在役） | 内存 SQL（VirtualTableEngine） | `select/where/join/group by`、SQL 函数、`in` 谓词 | `in` 成员判定语法来源；SQL 语句面不属于脚本语言吸收范围 |
+| Groovy（原 `z-util-expr-groovy`，已退役） | Groovy 3.0.19 参考宿主（原 test 域） | 动态脚本全集：Elvis、安全导航、GString 插值、`**` 幂、`+=` 等复合赋值、`.method()` 链、Map 字面量、闭包 `->` | **主要糖来源**：Elvis/安全导航/方法式调用已吸收，另吸收 `**`/复合赋值/`->` lambda |
+| Lua（原 `z-util-expr-lua`，已退役） | LuaJ 3.0.1 参考宿主（原 test 域） | `and/or` 返回操作数、`not` 关键字、`~=`、`..` 拼接、`#` 长度、表、闭包 | **关键字运算符** `and/or/not` 与「and/or 返回操作数」语义参考 |
+| JS（原 `z-util-expr-js`，已退役） | 自研 JS 引擎雏形（lexer + 指令执行） | 表达式级算术/比较、指令栈 | 作为「指令枚举」先例；其指令模型较薄，不作语法来源 |
 
 ## 2. 吸收清单（本轮落地 8 项）
 
@@ -135,7 +137,7 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（51 个枚举�
 
 ## 6. 测试守卫
 
-- `ZLangTest`（22）＋ `CrossEngineParityTest`（39 场景 zlang/groovy/lua 三引擎对拍）保持全绿；
+- `ZLangTest`（22）＋ `CrossEngineParityTest`（39 场景 zlang/groovy/lua 三引擎对拍，zlang test 域直连 groovy/luaj）保持全绿；
 - `ZLangPipelineTest`（15）：管线/枚举指令/常量折叠/优化幂等/8 项语法糖/语法错误中文消息/复用词法器重复编译；
 - `ZCodeTableTest`（4）：码表整型与大端字节往返、opcode 编号、非法码表拒绝、engine manifest 管线元数据；
 - `ZLangDebugTest`（9）：行断点单次命中、函数断点变量与栈、循环多次命中、通配断点、单步、
