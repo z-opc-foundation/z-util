@@ -877,12 +877,12 @@
                  也是过去最容易被 fleet 的旧 DM 压版本的一簇，故整族补齐。 -->
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-builder</artifactId>
+                <artifactId>z-util-pattern-chain</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-chain</artifactId>
+                <artifactId>z-util-pattern-classic</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>
@@ -897,16 +897,6 @@
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-event</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-factory</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-pattern-memento</artifactId>
                 <version>${revision}</version>
             </dependency>
@@ -917,42 +907,7 @@
             </dependency>
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-register</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-spi</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-state</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-strategy</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-stream</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-template</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
                 <artifactId>z-util-pattern-validation</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-pattern-visitor</artifactId>
                 <version>${revision}</version>
             </dependency>
 
