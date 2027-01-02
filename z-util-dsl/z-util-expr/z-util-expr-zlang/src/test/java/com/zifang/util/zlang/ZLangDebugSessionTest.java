@@ -1,10 +1,13 @@
 package com.zifang.util.zlang;
 
+import com.zifang.util.zlang.vm.ZBreakpoint;
 import com.zifang.util.zlang.vm.ZDebugSession;
 import com.zifang.util.zlang.vm.ZDebugSnapshot;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -104,10 +107,10 @@ public class ZLangDebugSessionTest {
 
         session.start().awaitPaused();
         assertEquals(1, session.snapshot().line());
-        assertEquals(Arrays.asList("*:1"), session.breakpoints());
+        assertEquals(Arrays.asList("*:1"), session.breakpointLabels());
 
         session.breakpoint(3);
-        assertEquals(Arrays.asList("*:1", "*:3"), session.breakpoints());
+        assertEquals(Arrays.asList("*:1", "*:3"), session.breakpointLabels());
         session.resume().awaitPaused();
         assertEquals(3, session.snapshot().line());
 
@@ -177,5 +180,89 @@ public class ZLangDebugSessionTest {
         assertTrue(json.contains("f:2"), json);
         session.resume().awaitTerminated();
         assertEquals(3, session.result());
+    }
+
+    @Test
+    public void breakpointObjectsCarryPropertiesAndSupportMultipleAndUpdate() {
+        ZDebugSession session = ZLang.create().debugSession("a = 1\nb = 2\nc = 3\nc");
+        ZBreakpoint cond = ZBreakpoint.builder()
+                .id("on-a").line(2).condition("a == 1").build();
+        ZBreakpoint disabled = ZBreakpoint.builder()
+                .id("off").line(3).enabled(false).build();
+        ZBreakpoint wrongFn = ZBreakpoint.builder()
+                .id("never").function("noFn").line(4).build();
+        session.addBreakpoint(cond).addBreakpoint(disabled).addBreakpoint(wrongFn);
+        assertEquals(3, session.breakpoints().size());
+        assertEquals("on-a", session.breakpointById("on-a").id());
+        assertEquals("*:2", cond.label());
+        assertEquals("noFn:4", wrongFn.label());
+
+        session.start().awaitPaused();
+        assertEquals(2, session.snapshot().line());
+        assertEquals(Arrays.asList("on-a"), ids(session.snapshot().triggered()));
+        assertEquals(1, session.hits("on-a"));
+
+        session.updateBreakpoint(cond.withEnabled(false));
+        session.updateBreakpoint(disabled.withEnabled(true));
+        assertEquals(Arrays.asList("*:2", "*:3", "noFn:4"), session.breakpointLabels());
+        session.resume().awaitPaused();
+        assertEquals(3, session.snapshot().line());
+        assertEquals(Arrays.asList("off"), ids(session.snapshot().triggered()));
+        assertEquals(1, session.hits("off"));
+
+        session.removeBreakpoint("off");
+        assertEquals(2, session.breakpoints().size());
+        session.resume().awaitTerminated();
+        assertEquals(ZDebugSession.Status.FINISHED, session.status());
+        assertEquals(3, session.result());
+        String exported = session.exportJson();
+        assertTrue(exported.contains("\"id\":\"on-a\""), exported);
+        assertTrue(exported.contains("\"condition\":\"a == 1\""), exported);
+        assertTrue(exported.contains("\"hits\":1"), exported);
+    }
+
+    @Test
+    public void conditionFiltersHitsAndHitCountTriggersOnce() {
+        ZDebugSession condSession = ZLang.create().debugSession(
+                "s = 0\nfor i in 1..3 {\n  s += i\n}\ns")
+                .addBreakpoint(ZBreakpoint.builder()
+                        .id("only-i2").line(3).condition("i == 2").build());
+        condSession.start().awaitPaused();
+        assertEquals(3, condSession.snapshot().line());
+        assertEquals(2, condSession.snapshot().variables().get("i"));
+        assertEquals(1, condSession.snapshot().variables().get("s"));
+        condSession.resume().awaitTerminated();
+        assertEquals(6, condSession.result());
+        assertEquals(1, condSession.hits("only-i2"), "条件为假的命中不计入有效命中");
+
+        ZDebugSession hitSession = ZLang.create().debugSession(
+                "s = 0\nfor i in 1..3 {\n  s += i\n}\ns")
+                .addBreakpoint(ZBreakpoint.builder()
+                        .id("second-hit").line(3).hitCount(2).build());
+        hitSession.start().awaitPaused();
+        assertEquals(2, hitSession.hits("second-hit"));
+        assertEquals(2, hitSession.snapshot().variables().get("i"));
+        hitSession.resume().awaitTerminated();
+        assertEquals(6, hitSession.result());
+        assertEquals(3, hitSession.hits("second-hit"), "第三次命中超过 hitCount=2 后不再暂停");
+    }
+
+    @Test
+    public void legacyLangBreakpointsAreImportedIntoSession() {
+        ZLang lang = ZLang.create().breakpoint(2);
+        ZDebugSession session = lang.debugSession("a = 1\nb = 2\nb");
+        assertEquals(Arrays.asList("*:2"), session.breakpointLabels());
+        session.start().awaitPaused();
+        assertEquals(2, session.snapshot().line());
+        session.resume().awaitTerminated();
+        assertEquals(2, session.result());
+    }
+
+    private static List<String> ids(List<ZBreakpoint> breakpoints) {
+        List<String> out = new ArrayList<>();
+        for (ZBreakpoint breakpoint : breakpoints) {
+            out.add(breakpoint.id());
+        }
+        return out;
     }
 }

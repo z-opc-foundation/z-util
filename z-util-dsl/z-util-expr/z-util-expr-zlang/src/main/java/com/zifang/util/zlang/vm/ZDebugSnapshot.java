@@ -23,13 +23,14 @@ public final class ZDebugSnapshot {
     private final int depth;
     private final Map<String, Object> variables;
     private final String stackTrace;
-    private final List<String> breakpoints;
+    private final List<ZBreakpoint> breakpoints;
+    private final List<ZBreakpoint> triggered;
     private final long steps;
 
     ZDebugSnapshot(ZDebugSession.Status status, ZDebugSession.StopReason stopReason, int sequence,
                    String function, int line, int pc, int depth,
                    Map<String, Object> variables, String stackTrace,
-                   List<String> breakpoints, long steps) {
+                   List<ZBreakpoint> breakpoints, List<ZBreakpoint> triggered, long steps) {
         this.status = status;
         this.stopReason = stopReason;
         this.sequence = sequence;
@@ -40,6 +41,7 @@ public final class ZDebugSnapshot {
         this.variables = Collections.unmodifiableMap(new LinkedHashMap<>(variables));
         this.stackTrace = stackTrace == null ? "" : stackTrace;
         this.breakpoints = Collections.unmodifiableList(new ArrayList<>(breakpoints));
+        this.triggered = Collections.unmodifiableList(new ArrayList<>(triggered));
         this.steps = steps;
     }
 
@@ -80,8 +82,14 @@ public final class ZDebugSnapshot {
         return stackTrace;
     }
 
-    public List<String> breakpoints() {
+    /** 事件发生时已注册的断点对象列表 */
+    public List<ZBreakpoint> breakpoints() {
         return new ArrayList<>(breakpoints);
+    }
+
+    /** 触发本次暂停的断点对象（单步/结束事件为空） */
+    public List<ZBreakpoint> triggered() {
+        return new ArrayList<>(triggered);
     }
 
     public long steps() {
@@ -99,7 +107,16 @@ public final class ZDebugSnapshot {
         out.put("depth", depth);
         out.put("variables", new LinkedHashMap<>(variables));
         out.put("stackTrace", stackTrace);
-        out.put("breakpoints", new ArrayList<>(breakpoints));
+        List<Map<String, Object>> bps = new ArrayList<>();
+        for (ZBreakpoint breakpoint : breakpoints) {
+            bps.add(breakpoint.toMap());
+        }
+        out.put("breakpoints", bps);
+        List<Map<String, Object>> hit = new ArrayList<>();
+        for (ZBreakpoint breakpoint : triggered) {
+            hit.add(breakpoint.toMap());
+        }
+        out.put("triggered", hit);
         out.put("steps", steps);
         return out;
     }

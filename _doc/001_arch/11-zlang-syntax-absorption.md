@@ -93,7 +93,9 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
 | `ZLang.debugSession(source)` / `debugSession()` | 创建交互式 `ZDebugSession`（后台线程执行，暂停后等待外部命令） |
 | `ZDebugSession.start()/awaitPaused()/awaitTerminated()` | 启动与等待暂停/结束；`status()` 为 `NEW/RUNNING/PAUSED/FINISHED/FAILED/ABORTED` |
 | `ZDebugSession.resume()/stepInto()/stepOver()/stepOut()/abort()` | 从暂停点继续、单步进入/跳过/跳出、中止执行 |
-| `ZDebugSession.breakpoint()/clearBreakpoints()/breakpoints()` | 暂停期间动态增删断点与查询断点标签 |
+| `ZDebugSession.addBreakpoint(ZBreakpoint)` / `updateBreakpoint` / `removeBreakpoint` / `clearBreakpoints` | 注册/替换/移除断点对象；暂停期间也可动态增删改，`breakpoint(int)`/`breakpoint(fn,int)` 为便捷重载 |
+| `ZBreakpoint` | 断点对象：`id`、`line`、`function`（null=任意函数）、`enabled`、`condition`（ZScript 条件表达式，当前帧变量上下文求值）、`hitCount`（0=每次；N=第 N 次条件命中停一次）、`label()`/`withXxx()`；会话支持多个断点同会话并存 |
+| `ZDebugSession.breakpoints()/breakpointLabels()/breakpointById()/hits()` | 断点对象列表、标签、按 id 查询与有效命中计数 |
 | `ZDebugSession.snapshot()` / `history()` | 最近一次/全部 `ZDebugSnapshot`（状态、停止原因、帧、变量、调用栈、断点、步数） |
 | `ZDebugSession.export()` / `exportJson()` | 导出完整会话状态与历史轨迹（确定性 JSON，零依赖） |
 

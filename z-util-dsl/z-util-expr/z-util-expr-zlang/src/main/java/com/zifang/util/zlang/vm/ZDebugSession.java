@@ -10,9 +10,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 交互式 ZScript 调试会话：脚本在独立后台线程执行，命中行断点或单步边界时暂停并阻塞，
+ * 交互式 ZScript 调试会话：脚本在独立后台线程执行，命中 {@link ZBreakpoint} 或单步边界时暂停并阻塞，
  * 外部通过 {@link #resume()} / {@link #stepOver()} / {@link #stepInto()} / {@link #stepOut()}
- * 从暂停点继续，{@link #abort()} 中止；暂停期间可动态增删断点，并可导出当前快照与历史轨迹。
+ * 从暂停点继续，{@link #abort()} 中止；暂停期间可动态增删改断点，并可导出当前快照与历史轨迹。
  * <p>
  * 典型用法：
  * <pre>
@@ -50,6 +50,8 @@ public final class ZDebugSession implements AutoCloseable {
     private ZDebugFrame currentFrame;
     private ZDebugSnapshot current;
     private final List<ZDebugSnapshot> history = new ArrayList<>();
+    private final Map<String, ZBreakpoint> breakpoints = new LinkedHashMap<>();
+    private final Map<String, Integer> hitCounts = new LinkedHashMap<>();
     private Object result;
     private Throwable error;
 
@@ -60,27 +62,117 @@ public final class ZDebugSession implements AutoCloseable {
         this.lang = lang;
         this.vm = lang.vm();
         vm.setDebugSession(this);
+        importLegacyBreakpoints();
+    }
+
+    private void importLegacyBreakpoints() {
+        for (String label : vm.breakpointList()) {
+            int colon = label.lastIndexOf(':');
+            if (colon <= 0) {
+                continue;
+            }
+            String fn = label.substring(0, colon);
+            int line;
+            try {
+                line = Integer.parseInt(label.substring(colon + 1));
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            ZBreakpoint bp = ZBreakpoint.builder()
+                    .function("*".equals(fn) ? null : fn)
+                    .line(line)
+                    .build();
+            breakpoints.put(bp.id(), bp);
+            hitCounts.put(bp.id(), 0);
+        }
     }
 
     // ---------------------------------------------------------------- 断点管理
 
+    /** 便捷：注册任意函数行断点（等价于 addBreakpoint(ZBreakpoint.of(line))） */
     public ZDebugSession breakpoint(int line) {
-        vm.addBreakpoint(line);
-        return this;
+        return addBreakpoint(ZBreakpoint.of(line));
     }
 
+    /** 便捷：注册指定函数行断点（等价于 addBreakpoint(ZBreakpoint.of(fn, line))） */
     public ZDebugSession breakpoint(String functionName, int line) {
-        vm.addBreakpoint(functionName, line);
-        return this;
+        return addBreakpoint(ZBreakpoint.of(functionName, line));
+    }
+
+    /** 注册断点对象；相同 id 已存在时按新属性替换（热更新） */
+    public ZDebugSession addBreakpoint(ZBreakpoint breakpoint) {
+        if (breakpoint == null) {
+            throw new IllegalArgumentException("断点对象不能为 null");
+        }
+        synchronized (lock) {
+            breakpoints.put(breakpoint.id(), breakpoint);
+            hitCounts.putIfAbsent(breakpoint.id(), 0);
+            return this;
+        }
+    }
+
+    /** 按相同 id 替换断点属性（等价于 addBreakpoint） */
+    public ZDebugSession updateBreakpoint(ZBreakpoint breakpoint) {
+        return addBreakpoint(breakpoint);
+    }
+
+    /** 按 id 移除断点 */
+    public ZDebugSession removeBreakpoint(String id) {
+        synchronized (lock) {
+            if (id != null) {
+                breakpoints.remove(id);
+                hitCounts.remove(id);
+            }
+            return this;
+        }
+    }
+
+    /** 按对象 id 移除断点 */
+    public ZDebugSession removeBreakpoint(ZBreakpoint breakpoint) {
+        return breakpoint == null ? this : removeBreakpoint(breakpoint.id());
     }
 
     public ZDebugSession clearBreakpoints() {
-        vm.clearBreakpoints();
-        return this;
+        synchronized (lock) {
+            breakpoints.clear();
+            hitCounts.clear();
+            return this;
+        }
     }
 
-    public List<String> breakpoints() {
-        return vm.breakpointList();
+    /** 当前会话内的断点对象列表（按注册顺序） */
+    public List<ZBreakpoint> breakpoints() {
+        synchronized (lock) {
+            return Collections.unmodifiableList(new ArrayList<>(breakpoints.values()));
+        }
+    }
+
+    /** 当前断点标签列表（{@code 函数:行}，通配函数为 {@code *:行}） */
+    public List<String> breakpointLabels() {
+        synchronized (lock) {
+            List<String> out = new ArrayList<>();
+            for (ZBreakpoint breakpoint : breakpoints.values()) {
+                out.add(breakpoint.label());
+            }
+            return out;
+        }
+    }
+
+    public ZBreakpoint breakpointById(String id) {
+        synchronized (lock) {
+            return id == null ? null : breakpoints.get(id);
+        }
+    }
+
+    /** 某断点累计有效命中次数（条件通过且行/函数匹配时计数） */
+    public int hits(String id) {
+        synchronized (lock) {
+            return hitCounts.getOrDefault(id, 0);
+        }
+    }
+
+    public int hits(ZBreakpoint breakpoint) {
+        return breakpoint == null ? 0 : hits(breakpoint.id());
     }
 
     // ---------------------------------------------------------------- 生命周期
@@ -127,7 +219,7 @@ public final class ZDebugSession implements AutoCloseable {
                 status = Status.FINISHED;
                 stopReason = StopReason.FINISHED;
             }
-            recordSnapshotLocked(stopReason, currentFrame);
+            recordSnapshotLocked(stopReason, currentFrame, Collections.emptyList());
             lock.notifyAll();
         }
     }
@@ -136,8 +228,8 @@ public final class ZDebugSession implements AutoCloseable {
         return e instanceof ZLangException && "E_DEBUG_ABORT".equals(((ZLangException) e).code());
     }
 
-    /** VM 指令边界回调：命中断点/单步边界或收到中止请求时暂停等待外部命令 */
-    void onInstruction(ZFrame frame, int depth, int line, boolean lineEntry, boolean breakHit) {
+    /** VM 指令边界回调：命中断点对象/单步边界或收到中止请求时暂停等待外部命令 */
+    void onInstruction(ZFrame frame, int depth, int line, boolean lineEntry) {
         synchronized (lock) {
             if (abortRequested) {
                 throw abortException(line);
@@ -146,9 +238,12 @@ public final class ZDebugSession implements AutoCloseable {
                 return;
             }
             StopReason reason = null;
+            List<ZBreakpoint> triggered = Collections.emptyList();
             if (lineEntry) {
-                if (breakHit) {
+                List<ZBreakpoint> hit = matchBreakpointsLocked(frame, depth, line);
+                if (!hit.isEmpty()) {
                     reason = StopReason.BREAKPOINT;
+                    triggered = hit;
                 } else if (mode == StepMode.STEP_INTO) {
                     reason = StopReason.STEP;
                 } else if (mode == StepMode.STEP_OVER && depth <= stepDepth) {
@@ -166,7 +261,7 @@ public final class ZDebugSession implements AutoCloseable {
             mode = StepMode.NONE;
             status = Status.PAUSED;
             stopReason = reason;
-            recordSnapshotLocked(reason, snapshotFrame);
+            recordSnapshotLocked(reason, snapshotFrame, triggered);
             lock.notifyAll();
             while (status == Status.PAUSED && !abortRequested) {
                 try {
@@ -182,14 +277,56 @@ public final class ZDebugSession implements AutoCloseable {
         }
     }
 
+    private List<ZBreakpoint> matchBreakpointsLocked(ZFrame frame, int depth, int line) {
+        if (breakpoints.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ZBreakpoint> matched = new ArrayList<>();
+        ZDebugFrame conditionFrame = null;
+        for (ZBreakpoint bp : new ArrayList<>(breakpoints.values())) {
+            if (!bp.enabled() || bp.line() != line) {
+                continue;
+            }
+            if (bp.function() != null && !bp.function().equals(frame.functionName)) {
+                continue;
+            }
+            if (conditionFrame == null) {
+                conditionFrame = new ZDebugFrame(vm, frame, line, depth);
+            }
+            if (!conditionMatches(bp, conditionFrame, line)) {
+                continue;
+            }
+            int count = hitCounts.getOrDefault(bp.id(), 0) + 1;
+            hitCounts.put(bp.id(), count);
+            if (bp.hitCount() > 0 && count != bp.hitCount()) {
+                continue;
+            }
+            matched.add(bp);
+        }
+        return matched;
+    }
+
+    private static boolean conditionMatches(ZBreakpoint bp, ZDebugFrame frame, int line) {
+        if (bp.condition() == null) {
+            return true;
+        }
+        try {
+            Object value = ZLang.of(new LinkedHashMap<>(frame.variables())).eval(bp.condition());
+            return ZRuntime.truthy(value);
+        } catch (RuntimeException e) {
+            String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+            throw ZLangException.of("E_DEBUG_CONDITION",
+                    "断点条件求值失败 [" + bp.id() + "]: " + msg, line);
+        }
+    }
+
     private static ZLangException abortException(int line) {
         return ZLangException.of("E_DEBUG_ABORT", "调试器中止执行", line);
     }
 
-    private void recordSnapshotLocked(StopReason reason, ZDebugFrame frame) {
-        ZDebugSession.Status snapshotStatus = status;
+    private void recordSnapshotLocked(StopReason reason, ZDebugFrame frame, List<ZBreakpoint> triggered) {
         ZDebugSnapshot snapshot = new ZDebugSnapshot(
-                snapshotStatus,
+                status,
                 reason,
                 history.size() + 1,
                 frame == null ? null : frame.function(),
@@ -198,7 +335,8 @@ public final class ZDebugSession implements AutoCloseable {
                 frame == null ? 0 : frame.depth(),
                 frame == null ? Collections.emptyMap() : frame.variables(),
                 frame == null ? "" : frame.stackTrace(),
-                vm.breakpointList(),
+                new ArrayList<>(breakpoints.values()),
+                triggered,
                 vm.steps());
         current = snapshot;
         history.add(snapshot);
@@ -267,7 +405,7 @@ public final class ZDebugSession implements AutoCloseable {
             if (status == Status.NEW) {
                 status = Status.ABORTED;
                 stopReason = StopReason.ABORTED;
-                recordSnapshotLocked(StopReason.ABORTED, currentFrame);
+                recordSnapshotLocked(StopReason.ABORTED, currentFrame, Collections.emptyList());
                 lock.notifyAll();
             } else {
                 lock.notifyAll();
@@ -392,7 +530,13 @@ public final class ZDebugSession implements AutoCloseable {
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("status", status.name());
             out.put("stopReason", stopReason == null ? null : stopReason.name());
-            out.put("breakpoints", vm.breakpointList());
+            List<Map<String, Object>> bps = new ArrayList<>();
+            for (ZBreakpoint breakpoint : breakpoints.values()) {
+                Map<String, Object> item = breakpoint.toMap();
+                item.put("hits", hitCounts.getOrDefault(breakpoint.id(), 0));
+                bps.add(item);
+            }
+            out.put("breakpoints", bps);
             out.put("current", current == null ? null : current.toMap());
             List<Map<String, Object>> trail = new ArrayList<>();
             for (ZDebugSnapshot snapshot : history) {

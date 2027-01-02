@@ -332,16 +332,17 @@ public final class ZVm {
             }
             // 行边界命中断点：同一行内只在进入该行时触发一次；跳转（含循环回边）落地后视为重新进入
             boolean lineEntry = insn.line >= 0 && insn.line != prevLine;
-            boolean breakHit = lineEntry && matchedBreakpoint(frame, insn.line);
-            if (breakHit && debugSession == null) {
-                hookBreak(frame, depth);
+            if (debugSession != null) {
+                debugSession.onInstruction(frame, depth, insn.line, lineEntry);
+            } else {
+                if (lineEntry && matchedBreakpoint(frame, insn.line)) {
+                    hookBreak(frame, depth);
+                }
+                if (stepHook != null) {
+                    stepHook.onStep(new ZDebugFrame(this, frame, insn.line, depth));
+                }
             }
             prevLine = insn.line;
-            if (debugSession != null) {
-                debugSession.onInstruction(frame, depth, insn.line, lineEntry, breakHit);
-            } else if (stepHook != null) {
-                stepHook.onStep(new ZDebugFrame(this, frame, insn.line, depth));
-            }
             int execPc = frame.pc;
             boolean jumped;
             try {

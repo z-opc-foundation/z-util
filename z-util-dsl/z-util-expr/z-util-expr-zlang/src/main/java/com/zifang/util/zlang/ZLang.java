@@ -320,7 +320,8 @@ public class ZLang {
 
     /**
      * 基于当前已编译脚本创建交互式调试会话（后台线程执行，断点/单步暂停后等待外部恢复）。
-     * 会话断点沿用当前 VM 上已注册断点，也可通过 {@link ZDebugSession#breakpoint(int)} 动态增删。
+     * 会话断点沿用当前 VM 上已注册断点，也可通过
+     * {@link ZDebugSession#addBreakpoint(com.zifang.util.zlang.vm.ZBreakpoint)} 传入带属性的断点对象。
      */
     public ZDebugSession debugSession() {
         requireCompiled();
