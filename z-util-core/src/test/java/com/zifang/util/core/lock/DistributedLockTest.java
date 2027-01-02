@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * 文件锁测试（自研，对标 Redisson FileLock）。
  * <p>
- * DB 分布式锁已迁移到 z-util-jdbc 的 {@code com.zifang.util.db.lock.DbDistributedLock}。
+ * DB 分布式锁已迁移到 z-util-db 的 {@code com.zifang.util.db.lock.DbDistributedLock}。
  */
 public class DistributedLockTest {
 

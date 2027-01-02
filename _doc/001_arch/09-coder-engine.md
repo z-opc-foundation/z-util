@@ -78,7 +78,7 @@ IDEA 开注解处理即零爆红，与 AST 注入特性形成互补。
 对标 JPA Metamodel / QueryDSL 字段引用：`@ZMetaModel` 标在实体类上，
 生成同包 `{SimpleName}_`——每个实例字段一个 `public static final String`
 （常量名 UPPER_SNAKE_CASE，值 = 字段名，camelCase 与 URL 连写两种形态都处理），
-外加 `ENTITY`（类全名）与 `ALL`（按声明序的全字段名数组）。给 `z-util-jdbc`
+外加 `ENTITY`（类全名）与 `ALL`（按声明序的全字段名数组）。给 `z-util-db`
 的动态查询用：`QueryUser_.USER_NAME` 代替裸 `"userName"`，字段改名即编译错。
 
 ## 3. 模块与依赖

@@ -5,7 +5,7 @@ z-util（组织底层 Java 工具库）的**独立运行壳**（lead 005 §9.1 s
 
 - **npm 包名**：`@yuku123/z-util-suit`（`private: true`，**不发布 npm**）
 - **宿主接入**：无（独立壳）。仓内对外出口是 `src/index.js`（页面清单 + 文档页）
-- **后端**：⚠ **本仓后端不是 z-util** —— z-util 是**纯 Java 工具库**（`z-util-core` / `z-util-http` / `z-util-jdbc` … 等
+- **后端**：⚠ **本仓后端不是 z-util** —— z-util 是**纯 Java 工具库**（`z-util-core` / `z-util-http` / `z-util-db` … 等
   一组 jar 模块，无 web 层、无 Controller、无监听端口）。本壳 dev proxy 的 `/api` 指向
   `http://localhost:8888`（平台侧通用地址），当前页面**没有调用任何业务 API**
 - **技术栈**：React 19 + antd 6 + react-router-dom 7 + vite（**应用层**，基座内联进 bundle）

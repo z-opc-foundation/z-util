@@ -50,7 +50,7 @@ z-util/
 │   └── z-util-parser-proto/      #   ProtoParser / ProtoG4Parser
 ├── z-util-flow/                  # 内存工作流工具包（DAG + BPMN 解析 + 状态机/token runtime）
 ├── z-util-visualization/         # Swing 图表与算法可视化
-├── z-util-jdbc/                  # 数据源注册 + 动态查询 + 内存 SQL + ORM + 读写分离/分片/分布式事务 + 自研 ZPoolDataSource
+├── z-util-db/                  # 数据源注册 + 动态查询 + 内存 SQL + ORM + 读写分离/分片/分布式事务 + 自研 ZPoolDataSource
 ├── z-util-http/                  # HTTP 聚合壳 + 四个子件（根 <modules> 直接列出四子件）
 │   ├── z-util-http-common/       #   公共注解 + 请求/响应对象定义（零内部依赖）
 │   ├── z-util-http-core/         #   JDK HttpClient 执行器 / curl 解析 / SSE
@@ -106,9 +106,9 @@ cron 解析与下次触发同在 core 的 `time.cron` 包：`CronExpression`（`
 - **parser（根级聚合件 `z-util-parser`）**：8 种格式各一个解析器（JSON / XML / YAML / CSV / TOML / INI / properties / proto），
   词法层统一走 G4 动态词法（`DynamicLexer` + `.g4`）。
 
-### 3.3 数据与存储 `z-util-jdbc` / `z-util-pattern-cache` / `z-util-bc` / `z-util-kv` / `z-util-serialize`
+### 3.3 数据与存储 `z-util-db` / `z-util-pattern-cache` / `z-util-bc` / `z-util-kv` / `z-util-serialize`
 
-- `z-util-jdbc`：`context.DataSourceRegistry`（默认数据源为自研 `ZPoolDataSource`）、`dialect.Dialects`、
+- `z-util-db`：`context.DataSourceRegistry`（默认数据源为自研 `ZPoolDataSource`）、`dialect.Dialects`、
   `query.Query` / `Criteria` / `QueryCompiler`、`memory.InMemoryTables`、`repository.CrudRepository`、
   读写分离 / 分库分表 / 分布式事务 / 自研注释 ORM（`@Select`/`@Insert` 等，MyBatis 注解已退场）。
 - `z-util-pattern-cache`：进程内缓存（TTL + LRU / W-TinyLFU + builder），无 Redis / 远端后端。
@@ -208,7 +208,7 @@ z-util/
 │   ├── z-util-http-core/src/main/java/com/zifang/util/http/{client,parser,sse}/
 │   ├── z-util-http-proxy/src/main/java/com/zifang/util/http/{base,client}/
 │   └── z-util-http-server/src/main/java/com/zifang/util/http/server/
-├── z-util-jdbc/src/main/java/com/zifang/util/db/                       # 包名是 db 不是 jdbc
+├── z-util-db/src/main/java/com/zifang/util/db/                       # Java 包名为 com.zifang.util.db
 ├── z-util-pattern/z-util-pattern-*/src/main/java/com/zifang/util/pattern/<模式名>/
 ├── z-util-serialize/
 │   ├── z-util-serialize-core/src/main/java/com/zifang/util/serialize/core/{compress,crypto}/

@@ -198,7 +198,7 @@
         <!-- z-util-expr 仍收编在 z-util-dsl 家族之下；z-util-parser 已于 2027-01-02 提升为根级模块 -->
         <module>z-util-flow</module>
         <module>z-util-visualization</module>
-        <module>z-util-jdbc</module>
+        <module>z-util-db</module>
         <module>z-util-http</module>
         <!-- z-util-http 四件 (2026-10-10 三拆，2027-01-02 抽出 common)：common=注解与请求/响应对象定义（零内部依赖），
              core=执行器/SSE/curl，proxy=注解代理层，server=服务端代理；
@@ -397,7 +397,7 @@
             <!-- z-util-aop 已合并到 z-util-bc (2026-10-02) -->
             <dependency>
                 <groupId>io.github.yuku123</groupId>
-                <artifactId>z-util-jdbc</artifactId>
+                <artifactId>z-util-db</artifactId>
                 <version>${revision}</version>
             </dependency>
 

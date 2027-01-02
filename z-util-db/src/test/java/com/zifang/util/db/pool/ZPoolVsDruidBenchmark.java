@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 与 Alibaba Druid 的性能对比基准（H2 内存库）。
  * druid 与 HikariCP 一样仅作对照基准依赖（test scope），运行期零依赖。
- * 运行：mvn -o -pl z-util-jdbc test -Dtest=ZPoolVsDruidBenchmark
+ * 运行：mvn -o -pl z-util-db test -Dtest=ZPoolVsDruidBenchmark
  */
 public class ZPoolVsDruidBenchmark {
 

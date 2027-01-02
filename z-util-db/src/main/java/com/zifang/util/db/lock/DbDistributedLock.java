@@ -31,8 +31,8 @@ import java.util.concurrent.ConcurrentMap;
  * }</pre>
  *
  * <h3>位置说明</h3>
- * 本类归属 z-util-jdbc 模块：DB 锁天然依赖 DataSource / Connection 生命周期，
- * 与 z-util-jdbc 的 connection pool / transaction 管理同源。z-util-lock 只保留
+ * 本类归属 z-util-db 模块：DB 锁天然依赖 DataSource / Connection 生命周期，
+ * 与 z-util-db 的 connection pool / transaction 管理同源。z-util-lock 只保留
  * 不依赖数据源的文件锁 / 进程锁实现。
  */
 public class DbDistributedLock implements DistributedLock {

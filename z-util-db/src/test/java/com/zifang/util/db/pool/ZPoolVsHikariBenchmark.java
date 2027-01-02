@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 与 HikariCP 6.3.3 的性能对比基准（H2 内存库）。
- * 运行：mvn -o -pl z-util-jdbc test -Dtest=ZPoolVsHikariBenchmark
+ * 运行：mvn -o -pl z-util-db test -Dtest=ZPoolVsHikariBenchmark
  */
 public class ZPoolVsHikariBenchmark {
 

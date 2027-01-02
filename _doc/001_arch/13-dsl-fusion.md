@@ -113,4 +113,4 @@ Object out = ZLang.create().eval("""
 ## 7. 测试守卫
 
 - `z-util-expr-zlang`（`shape` 子包测试已随能力并入同模块）：`ZLangFusionTest`（14）：表达式即原生表达式、`query` 建表与聚合、`shape` 表达式字符串槽位与 lambda 槽位、闭包捕获作用域、group/fold/pivot/keyBy/tree/set/map 函数槽位、`from.table`/`from.sql` 配 `tables`、错误行号与错误码、`caps []` 放行纯计算；`ShapeFunctionTest` 覆盖行级/聚合级/模板级函数槽位与 resolver 解析宿主可调用值；
-- 下游回归：`z-util-flow`（272）、`z-util-jdbc`（176）、`z-util-strategy`（137）全绿，`z-util-expr-sql` 去掉 core 依赖（TRIM 内联 JDK trim）后 358 个测试保持全绿。
+- 下游回归：`z-util-flow`（272）、`z-util-db`（176）、`z-util-strategy`（137）全绿，`z-util-expr-sql` 去掉 core 依赖（TRIM 内联 JDK trim）后 358 个测试保持全绿。

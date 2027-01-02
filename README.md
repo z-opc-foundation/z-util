@@ -14,7 +14,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 它解决的具体问题是**同一件小事在全站被写 N 遍**。收编之后只有一份口径：
 分页只剩 `core.meta.page.PageResult`，JWT 只剩 `core.jwt.Jwt`（z-ctc 的 `JwtUtil` 已改成门面委托它），
 分布式 ID 只剩 `distributes.sequence.*`，"库里取数 → 内存 SQL → 对象整形"这条链只剩
-`z-util-jdbc` + `z-util-expr-sql` + `z-util-expr-zlang`。
+`z-util-db` + `z-util-expr-sql` + `z-util-expr-zlang`。
 
 ---
 
@@ -49,7 +49,7 @@ IoC/AOP/代理、二进制序列化、监控、Office、图像、数学与 ML，
 | `z-util-parser` | **pom 聚合** | 格式解析家族（根级聚合件）：JSON、XML、YAML、Properties、INI、CSV、TOML、Proto 8 种静态解析器，词法层统一走 G4 动态词法 | `JSONParser`、`JsonObject`、`JsonUtil`、`XDocument`、`YamlG4Parser`、`CsvReader`、`TomlParser`、`IniParser`、`PropertiesParser`、`ProtoParser` |
 | `z-util-flow` | jar | 纯内存工作流工具包：DAG 模型 + BPMN 解析 + 状态机 / token runtime + persistence + interfaces。`JavaEngine`/`PythonEngine` 两个占位实现与 `JavaHandle` 在 test 域（不发布、不挂 @Test） | `components.WorkFlowApplication` / `WorkFlowApplicationContext` / `Task`；`config.WorkflowNode` / `Connector` / `Engine`；`bpmn.Bpmn` / `BpmnDiagram` / `BpmnProcess` / `BpmnModelConverter` / `BpmnXmlParser`；`engine.runtime.WorkflowRuntimeEngine` / `WorkflowExecutionStateMachine` / `WorkflowToken` / `GatewayEvaluator` / `ExecutionResult`；`engine.interfaces.EngineFactory`（自注册，无 reactor cycle）；`persistence.FileWorkflowPersistencePlugin`；`json.WorkflowConfigurationSerializer` |
 | `z-util-visualization` | jar | Swing 图表与算法可视化 | `chart.*`、`swing.AlgoFrame`/`AlgoVisHelper`/`AlgoVisualizer`、`robot.*` |
-| `z-util-jdbc` | jar | 数据源注册 + 多方言动态查询 + 内存 SQL + 极简 ORM + 读写分离/分库分表路由 + 分布式事务编排 + ShardingSphere 风格分片（SQL 解析/路由/改写/归并/主键） | `context.DataSourceRegistry`/`DatasourceContextManager`/`PoolSpec`；`routing.ReadWriteDataSource`/`ShardingDataSource`/`ShardingTableRouter`/`RoutingContext`；`sharding.jdbc.ShardingJdbcDataSource`/`ShardingJdbcExecutor`、`sharding.route.ShardingRouter`、`sharding.rule.ShardingRule`、`sharding.config.ShardingRuleConfiguration`/`TableRuleConfiguration`、`sharding.merge.ResultMerger`、`sharding.algorithm.ModShardingAlgorithm`/`InlineShardingAlgorithm`/`HintManager`、`sharding.keygen.KeyGenerators`；`dtx.SagaCoordinator`/`TccCoordinator`/`AtCoordinator`；`dialect.Dialects`/`MySqlDialect`/`PostgresDialect`/`H2Dialect`；`query.Query`/`Criteria`/`QueryCompiler`/`SqlTemplate`/`DynamicQuery`；`memory.InMemoryTables`；`repository.CrudRepository`；`@Select`/`@Insert`/`@Update`/`@Delete` + `@Transactional`/`TransactionManager`；`plugin.PaginationInterceptor`；`generater.JpaStratege`/`MybaitsStratige` |
+| `z-util-db` | jar | 数据源注册 + 多方言动态查询 + 内存 SQL + 极简 ORM + 读写分离/分库分表路由 + 分布式事务编排 + ShardingSphere 风格分片（SQL 解析/路由/改写/归并/主键） | `context.DataSourceRegistry`/`DatasourceContextManager`/`PoolSpec`；`routing.ReadWriteDataSource`/`ShardingDataSource`/`ShardingTableRouter`/`RoutingContext`；`sharding.jdbc.ShardingJdbcDataSource`/`ShardingJdbcExecutor`、`sharding.route.ShardingRouter`、`sharding.rule.ShardingRule`、`sharding.config.ShardingRuleConfiguration`/`TableRuleConfiguration`、`sharding.merge.ResultMerger`、`sharding.algorithm.ModShardingAlgorithm`/`InlineShardingAlgorithm`/`HintManager`、`sharding.keygen.KeyGenerators`；`dtx.SagaCoordinator`/`TccCoordinator`/`AtCoordinator`；`dialect.Dialects`/`MySqlDialect`/`PostgresDialect`/`H2Dialect`；`query.Query`/`Criteria`/`QueryCompiler`/`SqlTemplate`/`DynamicQuery`；`memory.InMemoryTables`；`repository.CrudRepository`；`@Select`/`@Insert`/`@Update`/`@Delete` + `@Transactional`/`TransactionManager`；`plugin.PaginationInterceptor`；`generater.JpaStratege`/`MybaitsStratige` |
 | `z-util-http` | jar | 聚合壳（无自有源码，只为 classpath 兼容把四个子件一起拉进来） | 见下面四行 `z-util-http/z-util-http-common` / `-core` / `-proxy` / `-server` |
 | `z-util-http/z-util-http-common` | jar | HTTP 公共定义（零内部依赖）：注解 + 请求/响应对象模型 | `base.define` 注解（`RestController`/`RequestMapping`/`GetMapping`/`PostMapping`/`PathVariable`/`RequestBody` 等）与 `RequestMethod`；`base.pojo.HttpRequestDefinition`/`HttpRequestLine`/`HttpRequestHeader`/`HttpRequestBody`；`client.HttpExecutionResult` |
 | `z-util-http/z-util-http-core` | jar | HTTP 客户端内核 + curl 解析 + SSE | `client.HttpExecutor`；`parser.curl.CurlParser`/`CurlBuilder`；`sse.SseParser`/`SseFrame`/`SseEvent` |
@@ -194,7 +194,7 @@ z-util/
 │   ├── z-util-dsl-kernel/ #   自研词法/语法/AST 内核（DynamicLexer/DynamicParser）
 │   └── z-util-expr/       #   聚合 POM → 2 个表达式子模块（-sql / -zlang）
 ├── z-util-parser/         # 聚合 POM → 8 个格式子模块
-├── z-util-jdbc/           # 数据源/方言/动态查询/内存表/ORM/分页插件/代码生成/读写分离/分库分表/分布式事务
+├── z-util-db/           # 数据源/方言/动态查询/内存表/ORM/分页插件/代码生成/读写分离/分库分表/分布式事务
 ├── z-util-http/           # JDK HttpClient 封装 + curl 解析 + JDK http server + SSE
 │   ├── z-util-http-common/#   公共注解 + 请求/响应对象定义（零内部依赖）
 │   ├── z-util-http-core/  #   执行器 / curl 解析 / SSE
@@ -232,7 +232,7 @@ z-util/
 | JSON | 自研 `z-util-parser-json`（`.g4` + 自研 DSL 解析器，非 Jackson）；**全仓零 Jackson**（2026-10-15 起 `jackson.version` 与 4 条 DM 已撤，JSON 能力全走自研件） |
 | 解析 | ANTLR `.g4` 语法定义 + 自研 `z-util-dsl-kernel` 动态词法/语法解析（DynamicLexer/DynamicParser 运行时构建，非 ANTLR 代码生成）；ANTLR runtime / jsoup / Guava 孤儿 DM 已删（2026-12-29）。**家族路线统一（2026-12-29）**：全部格式/语言解析器词法层一律走 G4 动态词法（`DynamicLexer` + `.g4`）——parser 家族 8 格式（json/xml/yaml/ini/toml/csv/properties/proto）与 zlang 均已落地；缩进与编程语言类语法层保持手写递归下降。**脚本语言（2026-12-29）**：ZScript 为自研主力脚本引擎；groovy/luaj 降 test 域参考，39 场景三引擎对拍锁定语义一致性，groovy/lua 的舒适语法（Elvis/安全导航/方法式调用）已吸收进 ZScript。**编程语言语法层 G4 化（2026-12-31）**：ZScript 词法与语法均由 `.g4` 驱动（`ZlangLexer.g4` + `ZlangParser.g4` + `G4TreeParser`），编译走 `ZHandler` 枚举 → `ZOpcode` → `ZOptimizer` → `ZVm` 字节码管线，并支持源码行断点与单步调试 |
 | HTTP | JDK 17 `java.net.http.HttpClient`（client，SSE/multipart/超时映射由 z-util-http-core 自研补齐，OkHttp 全线退场 2026-12-30）、JDK `com.sun.net.httpserver`（server）；netty 孤儿 DM 已删（2026-12-29，全仓无一处 `io.netty` 代码） |
-| 数据 | `z-util-jdbc`：mysql-connector-j 26.7.0 + `jakarta.persistence-api` 3.0.0（compile）+ H2 2.2.224（`test` scope）。**连接池自研（2026-12-30）**：默认数据源为 `ZPoolDataSource`（`pattern-pool` 的 ObjectPool 之上，`ZPoolConfig` Hikari 风格配置面 + `ZPoolMetrics`），`DataSourceRegistry` 已切自研池；Druid 1.2.28 与 HikariCP 6.3.3 同降 `test` scope，仅作对照基准（`ZPoolVsDruidBenchmark` / `ZPoolVsHikariBenchmark`），运行期零连接池第三方依赖。MyBatis 已完全移除（2026-12-29）：注解集收敛为自研 `define.*`（`@ResultMap`/`@MapKey` 补齐 XML resultMap 复用与 Map 聚合键），运行期按类名反射兼容外部 MyBatis 注解的字符串匹配逻辑保留（零依赖） |
+| 数据 | `z-util-db`：mysql-connector-j 26.7.0 + `jakarta.persistence-api` 3.0.0（compile）+ H2 2.2.224（`test` scope）。**连接池自研（2026-12-30）**：默认数据源为 `ZPoolDataSource`（`pattern-pool` 的 ObjectPool 之上，`ZPoolConfig` Hikari 风格配置面 + `ZPoolMetrics`），`DataSourceRegistry` 已切自研池；Druid 1.2.28 与 HikariCP 6.3.3 同降 `test` scope，仅作对照基准（`ZPoolVsDruidBenchmark` / `ZPoolVsHikariBenchmark`），运行期零连接池第三方依赖。MyBatis 已完全移除（2026-12-29）：注解集收敛为自研 `define.*`（`@ResultMap`/`@MapKey` 补齐 XML resultMap 复用与 Map 聚合键），运行期按类名反射兼容外部 MyBatis 注解的字符串匹配逻辑保留（零依赖） |
 | Office | 零 Apache 依赖（POI/PDFBox 路线已随 `z-util-office` 删除，孤儿 DM 已于 2026-12-29 清理；文档解析由 `z-util-doc` 家族纯 JDK 实现） |
 | 字节码 | 全自研（`z-util-bc`：class 模型/解析器/写入器/帧计算/CodeShift 重排/编织；2026-12-28 org.ow2.asm 9.7 依赖退场，cglib/javassist/javaparser 早已无消费方，孤儿 DM 已删）、jol-core 0.17（`test` scope） |
 | 运维 | JGit 5.13.5.202508271544-r（根 DM 属性 `jgit.version`）、Docker CLI/HTTP、Nexus REST、GitHub 自研 REST 封装（github-api 孤儿 DM 已删 2026-12-29） |
@@ -275,7 +275,7 @@ z-util/
 <dependencies>
     <dependency>
         <groupId>io.github.yuku123</groupId>
-        <artifactId>z-util-jdbc</artifactId>   <!-- 版本由上面的 BOM 提供 -->
+        <artifactId>z-util-db</artifactId>   <!-- 版本由上面的 BOM 提供 -->
     </dependency>
 </dependencies>
 ```
@@ -334,11 +334,11 @@ mvn test -Dtest=JsonUtilTest -pl z-util-parser/z-util-parser-json
 ```
 
 - 规模（2027-01-01 实测）：主源 **1653** 个 `.java`、测试 **914** 个 `.java`；
-  `z-util-core`(235)、`z-util-dsl`(116)、`z-util-ml`(86)、`z-util-bc`(78)、`z-util-jdbc`(43)/`z-util-monitor`(42) 占了大头（按测试文件数）。
-  `@Disabled` 共 5 处，全部是有理由的：需 MySQL 连接（`z-util-jdbc` 2 处）、故意触发 OOM / StackOverflow 的 JVM 作业（`z-util-core` 2 处）、Lambda 泛型擦除作业（`z-util-core` 1 处）。
+  `z-util-core`(235)、`z-util-dsl`(116)、`z-util-ml`(86)、`z-util-bc`(78)、`z-util-db`(43)/`z-util-monitor`(42) 占了大头（按测试文件数）。
+  `@Disabled` 共 5 处，全部是有理由的：需 MySQL 连接（`z-util-db` 2 处）、故意触发 OOM / StackOverflow 的 JVM 作业（`z-util-core` 2 处）、Lambda 泛型擦除作业（`z-util-core` 1 处）。
 - surefire `argLine` 只留 `-Xss4m`（无 `--add-opens`）：项目口径是 Java 17（`compile.version=17`），全量 `mvn test` 需在 JDK 17 上跑。
 - 部分用例碰外部世界，离线或无凭据环境会红：`z-util-devops`（GitHub API / docker 命令）、
-  `z-util-jdbc`（MySQL 连接串，另有一批走 H2）。这类失败不代表代码坏了，验证时可以先按模块跑：
+  `z-util-db`（MySQL 连接串，另有一批走 H2）。这类失败不代表代码坏了，验证时可以先按模块跑：
   `mvn test -pl z-util-core,z-util-parser/z-util-parser-json,z-util-dsl/z-util-expr/z-util-expr-zlang`。
 - `z-util-http` 全量零出网：client 侧测试内自建 `com.sun.net.httpserver.HttpServer` 对它打接口
   （`HttpExecutorTest`/`HttpExecutorFullLoopTest`/`HttpExecutorTracePropagationTest`/`HttpExecutorWriteTimeoutTest`），

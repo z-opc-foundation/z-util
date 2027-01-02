@@ -201,8 +201,7 @@ final class ZPooledConnection implements Connection {
         return wrapped;
     }
 
-    private ResultSet trackResultSet(final ResultSet resultSet, final Object statementProxy,
-                                     final boolean[] statementClosed) {
+    private ResultSet trackResultSet(final ResultSet resultSet, final Object statementProxy, final boolean[] statementClosed) {
         openResultSets.add(resultSet);
         final boolean[] rsClosed = {false};
         final Object[] proxyRef = new Object[1];

@@ -3,7 +3,7 @@ package com.zifang.util.db.dialect;
 import com.zifang.util.db.meta.DataSourceDTO;
 
 /**
- * MySQL 方言。驱动与连接参数沿用 z-util-jdbc 既有约定。
+ * MySQL 方言。驱动与连接参数沿用 z-util-db 既有约定。
  *
  * @author zifang
  */
