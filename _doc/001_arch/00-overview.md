@@ -130,7 +130,7 @@ cron 解析与下次触发同在 core 的 `time.cron` 包：`CronExpression`（`
 |---|---|
 | `z-util-flow` | 内存工作流：`bpmn.BpmnXmlParser` / `engine.runtime.WorkflowRuntimeEngine` / `FileWorkflowPersistencePlugin` |
 | `z-util-media` | 图像处理、验证码、GIF、二维码（encoder + decoder） |
-| `z-util-math` | 数学与表格数据能力（`array` / `linalg` / `fft` / `random` / `dataframe` / `series` / `matrix` / `io` 等能力分包） |
+| `z-util-math` | 数学与表格数据能力（`array` / `linalg` / `fft` / `random` / `dataframe` / `series` / `matrix` / `io` / `complex` / `fraction` / `primes` / `special` / `distribution` / `analysis` / `stats` / `optim` / `ode` / `filter` 等能力分包） |
 | `z-util-ml` | 教学性质的 ML（`nn.Sequential` / `tree.DecisionTree` / `clustering.KMeans` / `reinforcement.QLearning` 等） |
 | `z-util-monitor` | `JvmMonitor` / `OsMonitor` / `NetMonitor` / `MetricsRegistry` + `HtmlExporter` / `JsonExporter` + 告警 |
 | `z-util-text` | `MixedTokenizer` / `Bm25Index` / `TokenEstimator` / `HashingEmbedding` / `MarkdownChunker` |
@@ -224,7 +224,7 @@ z-util/
 │   ├── z-util-devops-git/src/main/java/com/zifang/util/devops/git/
 │   ├── z-util-devops-docker/src/main/java/com/zifang/util/devops/docker/
 │   └── z-util-devops-nexus/src/main/java/com/zifang/util/devops/nexus/
-├── z-util-math/src/main/java/com/zifang/util/math/{array,linalg,fft,random,dataframe,series,matrix,num,stats,io,window,transform,interpolate,discretize,str,time,generator}/
+├── z-util-math/src/main/java/com/zifang/util/math/{array,linalg,fft,random,dataframe,series,matrix,num,stats,io,window,transform,interpolate,discretize,str,time,generator,complex,fraction,primes,special,distribution,analysis,optim,ode,filter}/
 ├── z-util-media/src/main/java/com/zifang/util/media/
 ├── z-util-visualization/src/main/java/com/zifang/util/visualization/
 ├── z-util-distribute/src/main/java/com/zifang/util/distributes/sequence/

@@ -11,7 +11,7 @@
     <modelVersion>4.0.0</modelVersion>
 
     <name>z-util :: math</name>
-    <description>capability-based math toolkit: array/linalg/fft/random/dataframe/series/matrix/stats</description>
+    <description>capability-based math toolkit: array/linalg/fft/random/dataframe/series/matrix/stats/complex/fraction/primes/special/distribution/analysis/optim/ode/filter</description>
 
     <artifactId>z-util-math</artifactId>
 
