@@ -34,4 +34,9 @@ public final class ZFrame {
     public Object peek() {
         return stack.get(stack.size() - 1);
     }
+
+    /** 当前帧所属来源脚本名（工程内脚本路径/模块名；单脚本为 null） */
+    public String scriptName() {
+        return chunk == null ? null : chunk.sourceName;
+    }
 }

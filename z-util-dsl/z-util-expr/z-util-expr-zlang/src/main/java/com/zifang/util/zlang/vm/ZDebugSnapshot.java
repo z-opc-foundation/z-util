@@ -17,6 +17,7 @@ public final class ZDebugSnapshot {
     private final ZSession.Status status;
     private final ZSession.StopReason stopReason;
     private final int sequence;
+    private final String script;
     private final String function;
     private final int line;
     private final int pc;
@@ -28,12 +29,13 @@ public final class ZDebugSnapshot {
     private final long steps;
 
     ZDebugSnapshot(ZSession.Status status, ZSession.StopReason stopReason, int sequence,
-                   String function, int line, int pc, int depth,
+                   String script, String function, int line, int pc, int depth,
                    Map<String, Object> variables, String stackTrace,
                    List<ZBreakpoint> breakpoints, List<ZBreakpoint> triggered, long steps) {
         this.status = status;
         this.stopReason = stopReason;
         this.sequence = sequence;
+        this.script = script;
         this.function = function;
         this.line = line;
         this.pc = pc;
@@ -56,6 +58,11 @@ public final class ZDebugSnapshot {
     /** 会话内事件序号（从 1 递增，每次暂停/结束一条） */
     public int sequence() {
         return sequence;
+    }
+
+    /** 当前帧所属来源脚本（工程内脚本路径；单脚本为 null） */
+    public String script() {
+        return script;
     }
 
     public String function() {
@@ -101,6 +108,7 @@ public final class ZDebugSnapshot {
         out.put("status", status.name());
         out.put("stopReason", stopReason == null ? null : stopReason.name());
         out.put("sequence", sequence);
+        out.put("script", script);
         out.put("function", function);
         out.put("line", line);
         out.put("pc", pc);
@@ -126,7 +134,8 @@ public final class ZDebugSnapshot {
         return writeJson(toMap());
     }
 
-    static String writeJson(Object value) {
+    /** 确定性 JSON 序列化（供会话/工程导出复用） */
+    public static String writeJson(Object value) {
         StringBuilder sb = new StringBuilder();
         appendJson(sb, value, new IdentityHashMap<>(), 0);
         return sb.toString();

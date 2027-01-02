@@ -29,6 +29,7 @@ public final class ZCompiler {
     private static final ThreadLocal<G4TreeParser> PARSER = ThreadLocal.withInitial(ZCompiler::newParser);
 
     private final ZChunk chunk;
+    private String sourceName;
     private final List<LoopContext> loops = new ArrayList<>();
     /** break 作用域栈：循环与 switch 共享 break 目标；continue 只认 loops */
     private final Deque<BreakContext> breakScopes = new ArrayDeque<>();
@@ -88,9 +89,16 @@ public final class ZCompiler {
     }
 
     public static ZChunk compile(String source) {
+        return compile(source, null);
+    }
+
+    /** 编译脚本并附带来源脚本名（工程多脚本场景：函数体 chunk 一并继承来源名） */
+    public static ZChunk compile(String source, String sourceName) {
         String src = source == null ? "" : source;
         ASTNode program = parseTree(new ZTokenizer(src).tokenize(), "program", src);
         ZCompiler compiler = new ZCompiler();
+        compiler.sourceName = sourceName;
+        compiler.chunk.sourceName = sourceName;
         ZHandler.PROGRAM.compile(compiler, program);
         compiler.emitImplicitReturn();
         return compiler.chunk;
@@ -368,7 +376,9 @@ public final class ZCompiler {
     private ZFunctionProto compileFunctionBody(String name, List<String> params, ASTNode blockNode,
                                                List<ASTNode> requires, List<ASTNode> ensures, int line) {
         ZChunk body = new ZChunk();
+        body.sourceName = sourceName;
         ZCompiler fnCompiler = new ZCompiler(body);
+        fnCompiler.sourceName = sourceName;
         fnCompiler.functionDepth = 1;
         fnCompiler.activeEnsures = ensures;
         for (ASTNode req : requires) {
@@ -401,7 +411,9 @@ public final class ZCompiler {
     /** lambda 体为单个表达式：编译后直接 RETURN */
     ZFunctionProto compileLambda(List<String> params, ASTNode bodyExpr, int line) {
         ZChunk body = new ZChunk();
+        body.sourceName = sourceName;
         ZCompiler fnCompiler = new ZCompiler(body);
+        fnCompiler.sourceName = sourceName;
         fnCompiler.functionDepth = 1;
         fnCompiler.compileExpr(bodyExpr);
         body.emit(ZOpcode.RETURN, bodyExpr.getLine());

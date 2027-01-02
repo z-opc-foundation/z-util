@@ -49,6 +49,7 @@ public class ZLang {
 
     private final Map<String, Object> bindings;
     private final Map<String, String> modules = new java.util.LinkedHashMap<>();
+    private final Map<String, String> moduleSourceNames = new java.util.LinkedHashMap<>();
     private ZChunk program;
     private ZVm vm;
     private ZSession lastSession;
@@ -80,6 +81,11 @@ public class ZLang {
      * 模块源码在独立作用域执行，顶层绑定作为导出对象；同一次运行内按名缓存、循环导入报错。
      */
     public ZLang module(String name, String source) {
+        return module(name, source, null);
+    }
+
+    /** 注册脚本模块并附带来源脚本名（工程多脚本场景：日志/错误/断点按脚本名归属） */
+    public ZLang module(String name, String source, String scriptName) {
         if (name == null || name.trim().isEmpty()) {
             throw new ZLangException("模块名不能为空");
         }
@@ -87,6 +93,14 @@ public class ZLang {
             throw new ZLangException("模块源码不能为空: " + name);
         }
         modules.put(name, source);
+        if (scriptName == null) {
+            moduleSourceNames.remove(name);
+        } else {
+            moduleSourceNames.put(name, scriptName);
+        }
+        if (vm != null) {
+            vm.registerModuleSourceName(name, scriptName);
+        }
         return this;
     }
 
@@ -119,9 +133,14 @@ public class ZLang {
 
     /** 编译脚本（语法错误在此抛出）；保留已注册的断点与调试回调 */
     public ZLang compile(String source) {
-        this.program = ZCompiler.compile(source);
+        return compile(source, null);
+    }
+
+    /** 编译脚本并附带来源脚本名（工程多脚本场景：错误/日志/快照带脚本归属） */
+    public ZLang compile(String source, String sourceName) {
+        this.program = ZCompiler.compile(source, sourceName);
         ZOptimizer.optimize(program);
-        ZVm next = new ZVm(bindings, modules);
+        ZVm next = new ZVm(bindings, modules, moduleSourceNames);
         if (vm != null) {
             vm.copyDebugStateTo(next);
         }
@@ -363,7 +382,7 @@ public class ZLang {
 
     private ZVm ensureVm() {
         if (vm == null) {
-            vm = new ZVm(bindings, modules);
+            vm = new ZVm(bindings, modules, moduleSourceNames);
             vm.setMaxSteps(maxSteps).setMaxDepth(maxDepth).setTimeoutMillis(timeoutMillis);
         }
         return vm;

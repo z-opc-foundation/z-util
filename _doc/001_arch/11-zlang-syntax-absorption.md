@@ -106,6 +106,18 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
 常量折叠后原行号被保留，断点仍落在对应源码行。交互式会话在测试/宿主编排侧可阻塞等待暂停后按步进命令恢复，
 且会话暂停/终止快照可导出给界面、日志或外部调试器消费。
 
+### 5.1 多脚本工程（2027-01-02 新增，像大项目一样组织脚本集合）
+
+| API | 说明 |
+|-----|------|
+| `ZProject.create()` | 创建工程；`.script(path, source)` 注册脚本（默认以文件名去扩展名作为 import 模块名，重名用 `.script(path, moduleName, source)` 指定），`.entry(path)` 指定入口（缺省单脚本即入口，或多脚本存在 `main.zs`/`main.zlang`） |
+| `ZProject.load(Path dir)` / `load(dir, entry)` | 递归扫描目录 `.zs`/`.zlang`（UTF-8，相对路径作脚本路径），支持 `.bind(name, value)` / `maxSteps/maxDepth/timeoutMillis` |
+| `ZProject.compile()` | 编译全部脚本与入口：一次性校验语法、跨文件 import（未知模块/循环导入报 `E_IMPORT`，错误带脚本路径与行号）、结构错误 `E_PROJECT`；重复调用可重建 |
+| `ZProject.scripts()/script(path)/entryPath()/dependencies()/imports()/executionOrder()/chunks()/chunk(path)` | 脚本清单与描述（路径/模块名/行数）、入口解析、依赖图（脚本→直接依赖脚本路径）、拓扑顺序、各脚本编译字节码 |
+| `ZProject.run()` / `lang()` / `session()` / `debugSession()` / `lastSession()` | 同步运行入口；工程级普通/调试会话（独立 VM 与日志），调试会话可配合 `ZBreakpoint.script(path)` 跨脚本下断点 |
+| 脚本归属 | `ZChunk.sourceName` 随入口/模块/函数体 chunk 传播；`ZSessionLog.script()`、`ZDebugFrame.script()`、`ZDebugSnapshot.script()`、`ZLangException.script()`、调用栈前缀（`脚本:函数:行`）均带来源脚本；`ZBreakpoint` 支持 `script` 属性（`forScript(script, line)` / builder `.script(path)` / `withScript`） |
+| `ZProject.manifest()` / `export()` / `exportJson()` | 确定性 JSON 工程清单（入口/脚本/模块/行数/导入/依赖/指令数/拓扑顺序）与会话合并导出 |
+
 ## 6. 测试守卫
 
 - `ZLangTest`（22）＋ `CrossEngineParityTest`（39 场景 zlang/groovy/lua 三引擎对拍）保持全绿；
@@ -117,5 +129,9 @@ ZVm 栈式虚拟机                     逐指令执行 ZOpcode（50 个枚举�
   会话导出；调试会话共享同一会话抽象与日志/vm 信息；
 - `ZLangDebugSessionTest`（11）：暂停/恢复、Step Over/Into/Out、暂停期动态断点、断点对象属性
   （id/函数/启用/条件/hitCount/多断点/替换/移除）、条件与命中计数门控、旧断点导入、中止、脚本错误终态、
-  非法控制调用、快照与历史 JSON 导出；zlang 模块合计 290 测试全绿；
+  非法控制调用、快照与历史 JSON 导出；
+- `ZLangProjectTest`（10）：多脚本入口/传递 import/依赖图与拓扑顺序、绑定与预算、未知模块与循环导入
+  校验（含脚本与行号）、结构错误 `E_PROJECT`、重名与显式模块名、单脚本/`main.zs` 默认入口、语法错误脚本归属、
+  会话日志/错误/调用栈/导出脚本归属、按脚本断点与快照、目录加载（含重复导入名/空目录）；
+  zlang 模块合计 300 测试全绿；
 - kernel：`G4TreeParserTest`（6）＋`DynamicLexerTest`（15，含规则/Matcher 跨输入复用）＋全量 130 个测试全绿，支撑 G4 语法树与失败行定位。

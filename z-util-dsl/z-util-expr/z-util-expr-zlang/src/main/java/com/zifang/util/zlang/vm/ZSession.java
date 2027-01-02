@@ -61,7 +61,17 @@ public class ZSession implements AutoCloseable {
         this.mode = mode == null ? "run" : mode;
         this.sessionId = "zs-" + SEQ.incrementAndGet();
         this.vm = lang.vm();
-        this.vm.setLogListener(this::appendLog);
+        this.vm.setLogListener(new ZVm.LogListener() {
+            @Override
+            public void onLog(String level, String message, int line) {
+                appendLog(level, message, line);
+            }
+
+            @Override
+            public void onLog(String level, String message, int line, String script) {
+                appendLog(level, message, line, script);
+            }
+        });
     }
 
     // ---------------------------------------------------------------- 会话信息
@@ -149,8 +159,13 @@ public class ZSession implements AutoCloseable {
 
     /** 宿主/内部追加会话日志 */
     public ZSession appendLog(String level, String message, int line) {
+        return appendLog(level, message, line, null);
+    }
+
+    /** 追加带来源脚本归属的会话日志（多脚本工程） */
+    public ZSession appendLog(String level, String message, int line, String script) {
         synchronized (lock) {
-            logs.add(new ZSessionLog(++logSequence, System.currentTimeMillis(), level, message, line));
+            logs.add(new ZSessionLog(++logSequence, System.currentTimeMillis(), level, message, line, script));
         }
         return this;
     }
@@ -265,10 +280,21 @@ public class ZSession implements AutoCloseable {
             status = Status.FAILED;
             stopReason = StopReason.FAILED;
             finishedAtMillis = System.currentTimeMillis();
-            appendLog("error", failure.getMessage() == null ? failure.toString() : failure.getMessage(), -1);
+            appendFailureLog(failure);
             recordSnapshotLocked(StopReason.FAILED, currentFrame,
                     new ArrayList<>(), Collections.emptyList());
             lock.notifyAll();
+        }
+    }
+
+    /** 失败日志携带错误行号与来源脚本（ZLangException 已补全时） */
+    protected void appendFailureLog(Throwable failure) {
+        String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
+        if (failure instanceof com.zifang.util.zlang.ZLangException) {
+            com.zifang.util.zlang.ZLangException zle = (com.zifang.util.zlang.ZLangException) failure;
+            appendLog("error", message, zle.line(), zle.script());
+        } else {
+            appendLog("error", message, -1);
         }
     }
 
@@ -314,6 +340,7 @@ public class ZSession implements AutoCloseable {
                 status,
                 reason,
                 history.size() + 1,
+                frame == null ? null : frame.script(),
                 frame == null ? null : frame.function(),
                 frame == null ? -1 : frame.line(),
                 frame == null ? -1 : frame.pc(),

@@ -17,6 +17,8 @@ public final class ZChunk {
     public final List<String> names = new ArrayList<>();
     /** 表达式模式（单表达式求值）：仅此 chunk 启用表达式语义（真除、宽松变量、表达式口径真值/比较/访问） */
     public boolean expressionMode;
+    /** 来源脚本名（工程内脚本路径/模块名；单脚本为 null），用于日志、错误、快照与按脚本断点归属 */
+    public String sourceName;
     /** 程序级意图声明（intent "..."，null=未声明；仅顶层 chunk 使用） */
     public String intent;
     /** 程序级能力声明（caps [...], null=未声明=不受限；仅顶层 chunk 使用） */

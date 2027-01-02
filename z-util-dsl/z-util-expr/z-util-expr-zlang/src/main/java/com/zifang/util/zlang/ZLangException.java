@@ -17,6 +17,7 @@ public class ZLangException extends RuntimeException {
     private final String rawMessage;
     private String code;
     private String function;
+    private String script;
     private String stack;
 
     public ZLangException(String message) {
@@ -71,6 +72,11 @@ public class ZLangException extends RuntimeException {
         return function;
     }
 
+    /** 出错时所在来源脚本（工程内脚本路径；单脚本为 null） */
+    public String script() {
+        return script;
+    }
+
     /** 出错时 ZScript 调用栈（各帧「函数名:行号」自顶向下）；未补全返回 null */
     public String stack() {
         return stack;
@@ -111,7 +117,9 @@ public class ZLangException extends RuntimeException {
             case "E_LIMIT":
                 return "执行预算耗尽（maxSteps/timeoutMillis/maxDepth）；检查死循环或无限递归，或通过 ZLang 调高预算";
             case "E_IMPORT":
-                return "用 ZLang.module(name, source) 预注册模块源码；检查模块名拼写与循环导入";
+                return "用 ZLang.module(name, source) 或 ZProject.script(path, source) 预注册模块源码；检查模块名拼写与循环导入";
+            case "E_PROJECT":
+                return "检查工程脚本路径、入口 entry 与跨脚本 import 的模块名（脚本文件名去扩展名）";
             case "E_DEBUG_ABORT":
                 return "调试器 hook 返回 false 主动中止执行";
             default:
@@ -119,12 +127,13 @@ public class ZLangException extends RuntimeException {
         }
     }
 
-    /** 机器可读诊断：code / message / line / function / stack / hint */
+    /** 机器可读诊断：code / message / line / script / function / stack / hint */
     public Map<String, Object> toDiagnostic() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", code);
         out.put("message", rawMessage);
         out.put("line", line);
+        out.put("script", script);
         out.put("function", function);
         out.put("stack", stack);
         out.put("hint", hint());
@@ -133,9 +142,17 @@ public class ZLangException extends RuntimeException {
 
     /** VM 在抛出边界补全出错函数与调用栈（只补一次，返回自身便于 throw） */
     public ZLangException enrich(String functionName, String stackTrace) {
+        return enrich(functionName, stackTrace, null);
+    }
+
+    /** 补全出错函数、调用栈与来源脚本（工程多脚本场景） */
+    public ZLangException enrich(String functionName, String stackTrace, String scriptName) {
         if (this.function == null && functionName != null) {
             this.function = functionName;
             this.stack = stackTrace;
+            this.script = scriptName;
+        } else if (this.script == null && scriptName != null) {
+            this.script = scriptName;
         }
         return this;
     }

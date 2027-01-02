@@ -11,13 +11,15 @@ public final class ZSessionLog {
     private final String level;
     private final String message;
     private final int line;
+    private final String script;
 
-    ZSessionLog(int sequence, long timestampMillis, String level, String message, int line) {
+    ZSessionLog(int sequence, long timestampMillis, String level, String message, int line, String script) {
         this.sequence = sequence;
         this.timestampMillis = timestampMillis;
         this.level = level == null ? "info" : level;
         this.message = message == null ? "" : message;
         this.line = line;
+        this.script = script == null || script.trim().isEmpty() ? null : script;
     }
 
     public int sequence() {
@@ -40,11 +42,17 @@ public final class ZSessionLog {
         return line;
     }
 
+    /** 日志所属来源脚本（工程内脚本路径；单脚本与宿主日志为 null） */
+    public String script() {
+        return script;
+    }
+
     public Map<String, Object> toMap() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("sequence", sequence);
         out.put("timestampMillis", timestampMillis);
         out.put("level", level);
+        out.put("script", script);
         out.put("message", message);
         out.put("line", line);
         return out;
@@ -52,6 +60,7 @@ public final class ZSessionLog {
 
     @Override
     public String toString() {
-        return "[" + level + "]" + (line >= 0 ? " @" + line : "") + " " + message;
+        String location = line >= 0 ? (script == null ? "@" + line : "@" + script + ":" + line) : "";
+        return "[" + level + "]" + (location.isEmpty() ? "" : " " + location) + " " + message;
     }
 }

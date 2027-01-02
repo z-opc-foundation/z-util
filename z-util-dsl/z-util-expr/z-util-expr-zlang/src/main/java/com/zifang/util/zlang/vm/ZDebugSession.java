@@ -192,7 +192,7 @@ public final class ZDebugSession extends ZSession {
             } else if (failure != null) {
                 status = Status.FAILED;
                 stopReason = StopReason.FAILED;
-                appendLog("error", failure.getMessage() == null ? failure.toString() : failure.getMessage(), -1);
+                appendFailureLog(failure);
             } else {
                 status = Status.FINISHED;
                 stopReason = StopReason.FINISHED;
@@ -240,7 +240,10 @@ public final class ZDebugSession extends ZSession {
             stepMode = StepMode.NONE;
             status = Status.PAUSED;
             stopReason = reason;
-            appendLog("debug", "暂停 " + reason + " @ " + snapshotFrame.function() + ":" + line, line);
+            String location = snapshotFrame.script() == null
+                    ? snapshotFrame.function() + ":" + line
+                    : snapshotFrame.script() + ":" + snapshotFrame.function() + ":" + line;
+            appendLog("debug", "暂停 " + reason + " @ " + location, line, snapshotFrame.script());
             recordSnapshotLocked(reason, snapshotFrame,
                     new ArrayList<>(breakpoints.values()), triggered);
             lock.notifyAll();
@@ -264,8 +267,12 @@ public final class ZDebugSession extends ZSession {
         }
         List<ZBreakpoint> matched = new ArrayList<>();
         ZDebugFrame conditionFrame = null;
+        String script = frame.scriptName();
         for (ZBreakpoint bp : new ArrayList<>(breakpoints.values())) {
             if (!bp.enabled() || bp.line() != line) {
+                continue;
+            }
+            if (bp.script() != null && !bp.script().equals(script)) {
                 continue;
             }
             if (bp.function() != null && !bp.function().equals(frame.functionName)) {

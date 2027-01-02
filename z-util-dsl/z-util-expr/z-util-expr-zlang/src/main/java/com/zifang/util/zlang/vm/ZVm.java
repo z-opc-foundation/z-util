@@ -40,10 +40,15 @@ public final class ZVm {
         void onStep(ZDebugFrame frame);
     }
 
-    /** 会话日志监听：接收脚本 print 输出与 trace 指令日志 */
+    /** 会话日志监听：接收脚本 print 输出与 trace 指令日志（含来源脚本） */
     @FunctionalInterface
     public interface LogListener {
         void onLog(String level, String message, int line);
+
+        /** 带来源脚本的日志回调；默认退化为不带脚本的回调 */
+        default void onLog(String level, String message, int line, String script) {
+            onLog(level, message, line);
+        }
     }
 
     private final Map<String, Object> globals;
@@ -54,6 +59,8 @@ public final class ZVm {
     private java.util.Set<String> activeCaps;
     /** 宿主注册的模块源码（模块名 → 源码），import 语句从这里解析 */
     private final Map<String, String> moduleSources;
+    /** 模块来源脚本名（模块名 → 工程脚本路径；单脚本模块可缺省） */
+    private final Map<String, String> moduleSourceNames;
     private final Map<String, Map<String, Object>> loadedModules = new LinkedHashMap<>();
     private final java.util.Set<String> loadingModules = new java.util.HashSet<>();
 
@@ -82,8 +89,14 @@ public final class ZVm {
     }
 
     public ZVm(Map<String, Object> bindings, Map<String, String> modules) {
+        this(bindings, modules, null);
+    }
+
+    public ZVm(Map<String, Object> bindings, Map<String, String> modules,
+               Map<String, String> moduleSourceNames) {
         this.globals = bindings == null ? new LinkedHashMap<>() : bindings;
         this.moduleSources = modules == null ? new LinkedHashMap<>() : modules;
+        this.moduleSourceNames = moduleSourceNames == null ? new LinkedHashMap<>() : moduleSourceNames;
     }
 
     // ---------------------------------------------------------------- 资源预算
@@ -198,6 +211,18 @@ public final class ZVm {
         this.debugSession = session;
     }
 
+    /** 动态注册模块来源脚本名（ZLang 在创建 VM 之后注册模块时同步） */
+    public void registerModuleSourceName(String moduleName, String scriptName) {
+        if (moduleName == null) {
+            return;
+        }
+        if (scriptName == null) {
+            moduleSourceNames.remove(moduleName);
+        } else {
+            moduleSourceNames.put(moduleName, scriptName);
+        }
+    }
+
     /** 断点命中时记录快照供 lastBreakFrame() 回看 */
     void recordBreakFrame(ZDebugFrame snapshot) {
         this.lastBreakFrame = snapshot;
@@ -298,17 +323,18 @@ public final class ZVm {
         }
     }
 
-    /** 抛出边界补全 ZLangException 的 function 与 ZScript 调用栈（只补一次） */
+    /** 抛出边界补全 ZLangException 的 function、来源脚本与 ZScript 调用栈（只补一次） */
     private RuntimeException enrichIfZLang(RuntimeException e) {
         if (e instanceof ZLangException) {
             ZLangException zle = (ZLangException) e;
             String fn = frames.isEmpty() ? null : frames.peek().functionName;
-            zle.enrich(fn, stackTraceText());
+            String script = frames.isEmpty() ? null : frames.peek().scriptName();
+            zle.enrich(fn, stackTraceText(), script);
         }
         return e;
     }
 
-    /** 当前调用栈文本：各帧「函数名:行号」（<main> 在前、被调帧在后，与 ZDebugFrame 一致） */
+    /** 当前调用栈文本：各帧「函数名:行号」，多脚本工程前置「脚本:」（<main> 在前、被调帧在后） */
     private String stackTraceText() {
         List<ZFrame> stack = new ArrayList<>(frames);
         StringBuilder sb = new StringBuilder();
@@ -317,9 +343,18 @@ public final class ZVm {
             if (sb.length() > 0) {
                 sb.append("\n at ");
             }
+            if (f.scriptName() != null) {
+                sb.append(f.scriptName()).append(":");
+            }
             sb.append(f.functionName).append(":").append(f.lastLine);
         }
         return sb.toString();
+    }
+
+    /** 当前执行帧的来源脚本名；无帧为 null */
+    private String currentScriptName() {
+        ZFrame top = frames.peek();
+        return top == null ? null : top.scriptName();
     }
 
     private Object callFnValue(Object callee, List<Object> args, int line) {
@@ -345,7 +380,7 @@ public final class ZVm {
                         + " pc=" + frame.pc + " " + insn;
                 LogListener listener = logListener;
                 if (listener != null) {
-                    listener.onLog("trace", traceMessage, insn.line);
+                    listener.onLog("trace", traceMessage, insn.line, frame.scriptName());
                 } else {
                     System.out.println(traceMessage);
                 }
@@ -467,7 +502,7 @@ public final class ZVm {
             throw ZLangException.of("E_IMPORT", "循环导入模块: " + name, line);
         }
         try {
-            ZChunk moduleChunk = ZCompiler.compile(source);
+            ZChunk moduleChunk = ZCompiler.compile(source, moduleSourceNames.get(name));
             ZOptimizer.optimize(moduleChunk);
             ZScope base = new ZScope(null);
             base.putAll(globals);
@@ -933,7 +968,7 @@ public final class ZVm {
         public void output(String text, int line) {
             LogListener listener = logListener;
             if (listener != null) {
-                listener.onLog("output", text, line);
+                listener.onLog("output", text, line, currentScriptName());
             } else {
                 System.out.println(text);
             }

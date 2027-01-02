@@ -13,6 +13,7 @@ public final class ZDebugFrame {
     private final ZFrame frame;
     private final int line;
     private final int depth;
+    private final String script;
     private final Map<String, Object> variables;
     private final String stackTrace;
 
@@ -21,12 +22,18 @@ public final class ZDebugFrame {
         this.frame = frame;
         this.line = line;
         this.depth = depth;
+        this.script = frame.scriptName();
         this.variables = frame.scope.snapshot();
         this.stackTrace = buildStackTrace(vm, line);
     }
 
     public int line() {
         return line;
+    }
+
+    /** 当前帧所属来源脚本（工程内脚本路径；单脚本为 null） */
+    public String script() {
+        return script;
     }
 
     public String function() {
@@ -74,6 +81,9 @@ public final class ZDebugFrame {
             ZFrame f = stack.get(i);
             if (sb.length() > 0) {
                 sb.append("\n at ");
+            }
+            if (f.scriptName() != null) {
+                sb.append(f.scriptName()).append(":");
             }
             sb.append(f.functionName).append(":").append(i == stack.size() - 1 ? line : f.lastLine);
         }
