@@ -143,7 +143,7 @@ public class ZLangProjectLoaderTest {
     public void loaderReloadsChangedFilesOnDemand(@TempDir Path dir) throws IOException {
         Path main = dir.resolve("main.zs");
         write(main, "1 + 1\n");
-        ZProjectLoader loader = ZProjectLoader.of(dir);
+        ZLocalProjectLoader loader = ZProjectLoader.of(dir);
 
         ZProject first = loader.load();
         assertEquals(2, first.run());

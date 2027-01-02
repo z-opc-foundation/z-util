@@ -1,25 +1,19 @@
 package com.zifang.util.zlang;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
 
 /**
- * 工程加载器：像 IDEA 打开工程一样，把一个目录树（或单个脚本文件）加载为 {@link ZProject}。
+ * 工程加载器抽象：像 IDEA 打开工程一样，把一组脚本源加载为 {@link ZProject}。
  * <p>
- * 默认递归扫描 {@code .zs}/{@code .zlang}（跳过隐藏目录/文件），工程相对路径作为脚本路径，
- * 默认入口沿用工程规则（单脚本、main.zs/main.zlang），也可 {@link #entry(String)} 指定运行入口；
- * 支持 {@link #bind(String, Object)} 与预算配置；重复调用 {@link #load()} 会重新读取磁盘，可用于刷新工程。
+ * 本地文件式见 {@link ZLocalProjectLoader}（{@link #of(Path)} / {@link #local(Path)}），
+ * 内存式见 {@link ZMemoryProjectLoader}（{@link #memory()}）。两者共用入口、扩展名、递归、
+ * 隐藏路径、绑定与预算配置，以及重复导入名校验与工程构建流程。
  * <p>
  * 用法：
  * <pre>
@@ -30,9 +24,8 @@ import java.util.stream.Stream;
  * ZProjectFolder tree = project.tree();
  * </pre>
  */
-public final class ZProjectLoader {
+public abstract class ZProjectLoader<S extends ZProjectLoader<S>> {
 
-    private final Path root;
     private final Set<String> extensions = new LinkedHashSet<>(Arrays.asList(".zs", ".zlang"));
     private final Map<String, Object> bindings = new LinkedHashMap<>();
     private boolean recursive = true;
@@ -42,30 +35,34 @@ public final class ZProjectLoader {
     private int maxDepth = 512;
     private long timeoutMillis;
 
-    private ZProjectLoader(Path root) {
-        if (root == null) {
-            throw new IllegalArgumentException("工程路径不能为空");
-        }
-        this.root = root;
+    /** 指向工程目录或单个脚本文件的本地加载器 */
+    public static ZLocalProjectLoader of(Path root) {
+        return new ZLocalProjectLoader(root);
     }
 
-    /** 指向工程目录或单个脚本文件 */
-    public static ZProjectLoader of(Path root) {
-        return new ZProjectLoader(root);
+    /** 本地文件式加载器（{@link #of(Path)} 的别称） */
+    public static ZLocalProjectLoader local(Path root) {
+        return new ZLocalProjectLoader(root);
     }
 
-    public Path root() {
-        return root;
+    /** 内存式加载器：脚本源由 {@link ZMemoryProjectLoader#file(String, String)} 等直接提供，不读磁盘 */
+    public static ZMemoryProjectLoader memory() {
+        return new ZMemoryProjectLoader();
+    }
+
+    @SuppressWarnings("unchecked")
+    private S self() {
+        return (S) this;
     }
 
     /** 指定入口脚本（工程内相对路径）；未指定时沿用入口默认规则 */
-    public ZProjectLoader entry(String path) {
+    public S entry(String path) {
         this.entry = ZProject.normalizePath(path);
-        return this;
+        return self();
     }
 
     /** 替换扫描的脚本扩展名（自动补前导点，如 {@code "zs"} 等价 {@code ".zs"}） */
-    public ZProjectLoader extensions(String... extensions) {
+    public S extensions(String... extensions) {
         if (extensions == null || extensions.length == 0) {
             throw new IllegalArgumentException("至少指定一个脚本扩展名");
         }
@@ -79,109 +76,58 @@ public final class ZProjectLoader {
         }
         this.extensions.clear();
         this.extensions.addAll(next);
-        return this;
+        return self();
     }
 
-    /** 是否递归子目录（默认 true；false 只扫描根目录直属脚本） */
-    public ZProjectLoader recursive(boolean recursive) {
+    /** 是否递归子目录（默认 true；false 只加载根目录直属脚本） */
+    public S recursive(boolean recursive) {
         this.recursive = recursive;
-        return this;
+        return self();
     }
 
     /** 是否包含隐藏目录/文件（默认 false，跳过 . 开头的路径段） */
-    public ZProjectLoader includeHidden(boolean includeHidden) {
+    public S includeHidden(boolean includeHidden) {
         this.includeHidden = includeHidden;
-        return this;
+        return self();
     }
 
-    public ZProjectLoader bind(String name, Object value) {
+    public S bind(String name, Object value) {
         bindings.put(name, value);
-        return this;
+        return self();
     }
 
-    public ZProjectLoader maxSteps(long maxSteps) {
+    public S maxSteps(long maxSteps) {
         this.maxSteps = maxSteps < 0 ? 0 : maxSteps;
-        return this;
+        return self();
     }
 
-    public ZProjectLoader maxDepth(int maxDepth) {
+    public S maxDepth(int maxDepth) {
         this.maxDepth = maxDepth < 0 ? 0 : maxDepth;
-        return this;
+        return self();
     }
 
-    public ZProjectLoader timeoutMillis(long timeoutMillis) {
+    public S timeoutMillis(long timeoutMillis) {
         this.timeoutMillis = timeoutMillis < 0 ? 0 : timeoutMillis;
-        return this;
+        return self();
     }
 
-    /** 读取目录树/单文件并构建工程（每次调用都重新读盘） */
-    public ZProject load() throws IOException {
-        Path base = root.toAbsolutePath().normalize();
-        if (!Files.exists(base)) {
-            throw new IOException("工程路径不存在: " + base);
+    /** 收集候选脚本源（路径→源码），由具体加载器实现；每次 {@link #load()} 重新获取 */
+    protected abstract Map<String, String> collectSources() throws IOException;
+
+    /** 按相对路径判断是否纳入工程：扩展名、隐藏路径段与递归开关的统一口径 */
+    protected boolean accepts(String relativePath) {
+        if (!recursive && relativePath.contains("/")) {
+            return false;
         }
-        ZProject project = ZProject.create();
-        if (Files.isRegularFile(base)) {
-            loadSingleFile(project, base);
-        } else if (Files.isDirectory(base)) {
-            loadDirectory(project, base);
-        } else {
-            throw new IOException("工程路径既不是文件也不是目录: " + base);
+        if (!includeHidden && hasHiddenSegment(relativePath)) {
+            return false;
         }
-        if (entry != null) {
-            if (!project.hasScript(entry)) {
-                throw ZLangException.of("E_PROJECT", "入口脚本未找到: " + entry
-                        + "（已加载脚本: " + project.scripts() + "）", -1);
-            }
-            project.entry(entry);
-        }
-        for (Map.Entry<String, Object> binding : bindings.entrySet()) {
-            project.bind(binding.getKey(), binding.getValue());
-        }
-        project.maxSteps(maxSteps).maxDepth(maxDepth).timeoutMillis(timeoutMillis);
-        return project;
+        return matchesExtension(relativePath);
     }
 
-    private void loadSingleFile(ZProject project, Path base) throws IOException {
-        String fileName = base.getFileName().toString();
-        addScript(project, fileName, base);
-        if (entry == null) {
-            project.entry(fileName);
-        }
-    }
-
-    private void loadDirectory(ZProject project, Path base) throws IOException {
-        List<String> relativePaths = new ArrayList<>();
-        if (recursive) {
-            try (Stream<Path> stream = Files.walk(base)) {
-                stream.filter(Files::isRegularFile).forEach(path -> collect(base, path, relativePaths));
-            }
-        } else {
-            try (Stream<Path> stream = Files.list(base)) {
-                stream.filter(Files::isRegularFile).forEach(path -> collect(base, path, relativePaths));
-            }
-        }
-        Collections.sort(relativePaths);
-        for (String relative : relativePaths) {
-            addScript(project, relative, base.resolve(relative));
-        }
-    }
-
-    private void collect(Path base, Path file, List<String> out) {
-        String relative = base.relativize(file).toString().replace('\\', '/');
-        String fileName = file.getFileName().toString();
-        if (!matchesExtension(fileName)) {
-            return;
-        }
-        if (!includeHidden && hasHiddenSegment(relative)) {
-            return;
-        }
-        out.add(relative);
-    }
-
-    private boolean matchesExtension(String fileName) {
+    private boolean matchesExtension(String path) {
         for (String extension : extensions) {
-            if (fileName.endsWith(extension)) {
+            if (path.endsWith(extension)) {
                 return true;
             }
         }
@@ -197,12 +143,32 @@ public final class ZProjectLoader {
         return false;
     }
 
-    private void addScript(ZProject project, String relativePath, Path file) throws IOException {
-        String source = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
-        try {
-            project.script(relativePath, source);
-        } catch (IllegalArgumentException e) {
-            throw ZLangException.of("E_PROJECT", e.getMessage(), -1);
+    protected boolean isRecursive() {
+        return recursive;
+    }
+
+    /** 按统一校验与配置构建工程：注册脚本、校验入口、绑定与预算 */
+    public ZProject load() throws IOException {
+        Map<String, String> sources = collectSources();
+        ZProject project = ZProject.create();
+        for (Map.Entry<String, String> source : sources.entrySet()) {
+            try {
+                project.script(source.getKey(), source.getValue());
+            } catch (IllegalArgumentException e) {
+                throw ZLangException.of("E_PROJECT", e.getMessage(), -1);
+            }
         }
+        if (entry != null) {
+            if (!project.hasScript(entry)) {
+                throw ZLangException.of("E_PROJECT", "入口脚本未找到: " + entry
+                        + "（已加载脚本: " + project.scripts() + "）", -1);
+            }
+            project.entry(entry);
+        }
+        for (Map.Entry<String, Object> binding : bindings.entrySet()) {
+            project.bind(binding.getKey(), binding.getValue());
+        }
+        project.maxSteps(maxSteps).maxDepth(maxDepth).timeoutMillis(timeoutMillis);
+        return project;
     }
 }
